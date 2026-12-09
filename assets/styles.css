@@ -1,0 +1,72 @@
+.material-symbols-outlined,
+.material-symbols-rounded,
+.material-symbols-sharp,
+.material-icons {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  line-height: 1 !important;
+  box-sizing: content-box;
+  overflow: hidden;
+  white-space: nowrap;
+  direction: ltr;
+  vertical-align: middle;
+}
+
+.upload-zone {
+  transition: border-color 120ms ease-out, background-color 120ms ease-out, box-shadow 120ms ease-out;
+}
+
+.upload-zone.dragover {
+  border-color: #335337;
+  background-color: #E9F0E7;
+  box-shadow: 0 0 0 3px rgba(51, 83, 55, 0.12);
+}
+
+.method-card.is-active {
+  border-color: #335337;
+  background-color: #E9F0E7;
+}
+
+.timeline-col.is-selected .timeline-bar-wrap {
+  box-shadow: 0 0 0 2px #335337;
+}
+
+.toast-banner {
+  transition: opacity 150ms ease-out, transform 220ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.toast-banner.hidden-toast {
+  opacity: 0;
+  transform: translateY(8px);
+  pointer-events: none;
+}
+
+input[type="date"]::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  opacity: 0.7;
+}
+
+input[type="date"]::-webkit-calendar-picker-indicator:hover {
+  opacity: 1;
+}
+
+#previewCanvas,
+#previewCanvas *,
+#blogCanvas,
+#blogCanvas * {
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+
+#previewCanvas h3,
+#previewCanvas h4,
+#blogCanvas h3,
+#blogCanvas h4 {
+  text-wrap: balance;
+}
+
+#previewCanvas p,
+#blogCanvas p {
+  text-wrap: pretty;
+}

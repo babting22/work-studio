@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>상세페이지 기반 네이버 블로그 자동 생성 — 루아에프앤비 업무자동화</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script src="./assets/tailwind-config.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&family=Red+Hat+Display:wght@600;700&family=Source+Code+Pro:wght@500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <link rel="stylesheet" href="./assets/styles.css">
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-screen flex flex-col lg:flex-row bg-light-surface">
+
+    <!-- Mobile Top Bar -->
+    <header class="lg:hidden flex items-center justify-between px-lg py-md bg-light-surface-container-lowest border-b border-light-outline-variant sticky top-0 z-30">
+      <div class="flex items-center gap-sm">
+        <div class="w-8 h-8 rounded bg-light-primary text-light-on-primary flex items-center justify-center">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">eco</span>
+        </div>
+        <div class="flex flex-col">
+          <span class="font-title text-title-md text-light-on-surface">루아에프앤비</span>
+          <span class="font-label text-label-md text-light-on-surface-variant">밥상충전소 업무자동화</span>
+        </div>
+      </div>
+      <button id="mobile-menu-btn" type="button" aria-label="메뉴 열기" aria-expanded="false" class="inline-flex items-center justify-center w-10 h-10 rounded bg-light-surface-container-low text-light-on-surface border border-light-outline-variant">
+        <span class="material-symbols-outlined text-title-lg" aria-hidden="true">menu</span>
+      </button>
+    </header>
+
+    <!-- Persistent Left Sidebar (Shell Parity) -->
+    <aside id="app-sidebar" class="hidden lg:flex lg:w-64 shrink-0 bg-light-surface-container-lowest border-r border-light-outline-variant flex-col justify-between p-lg lg:min-h-screen lg:sticky lg:top-0 lg:h-screen">
+      <div class="flex flex-col gap-xl">
+        <!-- Brand Header -->
+        <div class="flex items-center gap-md px-sm py-xs">
+          <div class="w-10 h-10 rounded-md bg-light-primary text-light-on-primary flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-headline-md" aria-hidden="true">eco</span>
+          </div>
+          <div class="flex flex-col min-w-0">
+            <span class="font-title text-title-md text-light-on-surface">루아에프앤비</span>
+            <span class="font-label text-label-md text-light-on-surface-variant">밥상충전소 자동화</span>
+          </div>
+        </div>
+
+        <!-- Primary Navigation -->
+        <nav aria-label="업무 자동화 메뉴" class="flex flex-col gap-xs">
+          <span class="px-md py-xs font-label text-label-md text-light-on-surface-variant">업무 자동화 모듈</span>
+
+          <a href="./index.html" class="flex items-center gap-md px-md py-md rounded text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-lg shrink-0" aria-hidden="true">account_balance_wallet</span>
+            <span class="font-label text-label-lg truncate">정산 예정 대시보드</span>
+          </a>
+
+          <a href="./detail-builder.html" class="flex items-center gap-md px-md py-md rounded text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-lg shrink-0" aria-hidden="true">auto_awesome_mosaic</span>
+            <span class="font-label text-label-lg truncate">상세페이지 자동 구성</span>
+          </a>
+
+          <a href="./blog-generator.html" aria-current="page" class="flex items-center gap-md px-md py-md rounded bg-light-primary text-light-on-primary transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-lg shrink-0" style="font-variation-settings: 'FILL' 1;" aria-hidden="true">article</span>
+            <span class="font-label text-label-lg truncate">네이버 블로그 생성</span>
+          </a>
+
+          <a href="./shorts-generator.html" class="flex items-center gap-md px-md py-md rounded text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-lg shrink-0" aria-hidden="true">movie</span>
+            <span class="font-label text-label-lg truncate">숏츠 영상 자동 제작</span>
+          </a>
+        </nav>
+      </div>
+
+      <!-- Workspace Footer Info -->
+      <div class="flex flex-col gap-md pt-lg border-t border-light-outline-variant">
+        <div class="flex items-center justify-between gap-sm px-md py-sm rounded bg-light-surface-container-low">
+          <div class="flex items-center gap-sm min-w-0">
+            <span class="material-symbols-outlined text-light-primary text-title-md" aria-hidden="true">storefront</span>
+            <span class="font-label text-label-md text-light-on-surface">밥상충전소 자사몰</span>
+          </div>
+          <span class="font-label text-label-md text-light-success">로컬 저장</span>
+        </div>
+
+        <div class="flex items-center gap-md px-sm">
+          <div class="w-9 h-9 rounded-full bg-light-surface-container-high text-light-primary flex items-center justify-center shrink-0">
+            <span class="font-label text-label-lg">루</span>
+          </div>
+          <div class="flex flex-col min-w-0">
+            <span class="font-label text-label-lg text-light-on-surface">(주)루아에프앤비</span>
+            <span class="font-label text-label-md text-light-on-surface-variant">통합 운영 워크스페이스</span>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <main class="flex-1 min-w-0 p-lg lg:p-2xl">
+      <div class="max-w-7xl mx-auto flex flex-col gap-xl">
+
+        <!-- Page Header -->
+        <header class="flex flex-col xl:flex-row xl:items-end justify-between gap-lg">
+          <div class="flex flex-col gap-xs">
+            <div class="flex flex-wrap items-center gap-sm">
+              <span class="px-md py-xs rounded-full bg-light-surface-container text-light-primary font-label text-label-md">네이버 SEO · 블로그 자동화</span>
+              <span id="blog-status-text" class="font-mono text-mono-md text-light-on-surface-variant tabular-nums">STEP 03 · 상세페이지 연동</span>
+            </div>
+            <h1 class="font-headline text-headline-lg text-light-on-surface text-balance">네이버 블로그 자동 생성 스튜디오</h1>
+            <p class="font-body text-body-md text-light-on-surface-variant text-pretty">
+              상세페이지 연동 상품 글은 물론, 맛집·여행·제철 건강·살림 꿀팁 같은 독립 유입형 블로그 원고까지 웹서치 키워드와 스튜디오 카드로 자동 생성합니다.
+            </p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-sm">
+            <button type="button" id="copy-all-btn" class="inline-flex items-center justify-center gap-sm px-lg py-md rounded bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-title-md text-light-primary" aria-hidden="true">content_copy</span>
+              <span class="font-label text-label-lg">원고 전체 복사</span>
+            </button>
+
+            <button type="button" id="download-blog-btn" class="inline-flex items-center justify-center gap-sm px-md py-md rounded bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low transition-colors duration-state-change" title="블로그 원고 텍스트 파일 저장">
+              <span class="material-symbols-outlined text-title-md text-light-secondary" aria-hidden="true">download</span>
+              <span class="font-label text-label-lg">원고 저장</span>
+            </button>
+
+            <button type="button" id="publish-draft-btn" class="inline-flex items-center justify-center gap-sm px-lg py-md rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">send</span>
+              <span class="font-label text-label-lg">블로그 초안 저장</span>
+            </button>
+          </div>
+        </header>
+
+        <!-- Two-Column Workbench -->
+        <div class="grid grid-cols-1 xl:grid-cols-12 gap-xl items-start">
+
+          <!-- Left Column: Linked Product & SEO Settings (5 cols) -->
+          <div class="xl:col-span-5 flex flex-col gap-lg">
+
+            <!-- Linked Product or Independent Topic Card -->
+            <section aria-label="블로그 작성 모드 및 포스팅 설정" class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-xl flex flex-col gap-lg">
+              <header class="flex items-center justify-between gap-sm">
+                <h2 class="font-title text-title-lg text-light-on-surface">1. 블로그 작성 모드</h2>
+                <div class="flex items-center gap-xs">
+                  <span id="link-status-badge" role="status" class="inline-flex items-center gap-xs px-md py-xs rounded-full bg-light-success-container text-light-on-success-container whitespace-nowrap font-label text-label-md">연동 완료</span>
+                </div>
+              </header>
+
+              <!-- Mode Switcher: Product Linked vs Independent Topic -->
+              <div role="tablist" aria-label="블로그 소스 선택" class="grid grid-cols-2 gap-xs p-xs rounded bg-light-surface-container-low border border-light-outline-variant">
+                <button type="button" role="tab" data-blog-source="product" aria-selected="true" class="source-mode-tab inline-flex items-center justify-center gap-xs px-sm py-sm rounded-sm bg-light-primary text-light-on-primary font-label text-label-md transition-colors duration-state-change">
+                  <span class="material-symbols-outlined text-body-lg" aria-hidden="true">inventory_2</span>
+                  상세페이지 연동
+                </button>
+                <button type="button" role="tab" data-blog-source="topic" aria-selected="false" class="source-mode-tab inline-flex items-center justify-center gap-xs px-sm py-sm rounded-sm text-light-on-surface-variant font-label text-label-md transition-colors duration-state-change">
+                  <span class="material-symbols-outlined text-body-lg" aria-hidden="true">explore</span>
+                  독립 주제 (맛집·여행)
+                </button>
+              </div>
+
+              <!-- Panel A: Linked Product Summary -->
+              <div id="productSourcePanel" class="p-md rounded bg-light-surface-container-low border border-light-outline-variant flex items-center gap-md">
+                <img id="linked-thumb" src="./assets/images/product_eggs_main.jpg" alt="연동된 상품 대표 이미지" class="w-16 h-16 rounded object-cover shrink-0 border border-light-outline-variant">
+                <div class="flex flex-col gap-xs min-w-0 flex-1">
+                  <span id="linked-product-name" class="font-label text-label-lg text-light-on-surface truncate">[난각번호 1번] 자연방사 무항생제 유정란 20구</span>
+                  <span id="linked-product-meta" class="font-body text-body-md text-light-on-surface-variant tabular-nums">11,900원 · 이미지 2장 · 키워드 3건</span>
+                  <div class="flex flex-wrap items-center gap-sm pt-0.5">
+                    <button type="button" id="sync-detail-btn" class="inline-flex items-center gap-xs font-label text-label-sm text-light-primary hover:underline">
+                      <span class="material-symbols-outlined text-label-lg" aria-hidden="true">sync</span>
+                      상세페이지 최신 동기화
+                    </button>
+                    <a href="./detail-builder.html" class="font-label text-label-sm text-light-secondary hover:underline">상세페이지 수정</a>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Panel B: Independent Topic Inputs (Restaurant / Travel / Health / Lifestyle / Free) -->
+              <div id="topicSourcePanel" class="hidden p-md rounded bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-md">
+                <div class="flex flex-col gap-xs">
+                  <span class="font-label text-label-sm text-light-on-surface-variant">유입형 콘텐츠 주제 선택</span>
+                  <div id="topicCategoryChips" class="flex flex-wrap gap-xs">
+                    <button type="button" data-topic-cat="foodspot" class="topic-cat-chip px-sm py-1 rounded-full bg-light-primary text-light-on-primary font-label text-label-sm transition-colors duration-state-change">맛집 탐방</button>
+                    <button type="button" data-topic-cat="travel" class="topic-cat-chip px-sm py-1 rounded-full bg-light-surface-container-lowest text-light-on-surface-variant border border-light-outline-variant font-label text-label-sm transition-colors duration-state-change">국내 여행</button>
+                    <button type="button" data-topic-cat="health" class="topic-cat-chip px-sm py-1 rounded-full bg-light-surface-container-lowest text-light-on-surface-variant border border-light-outline-variant font-label text-label-sm transition-colors duration-state-change">제철·건강</button>
+                    <button type="button" data-topic-cat="lifestyle" class="topic-cat-chip px-sm py-1 rounded-full bg-light-surface-container-lowest text-light-on-surface-variant border border-light-outline-variant font-label text-label-sm transition-colors duration-state-change">살림·주방팁</button>
+                    <button type="button" data-topic-cat="free" class="topic-cat-chip px-sm py-1 rounded-full bg-light-surface-container-lowest text-light-on-surface-variant border border-light-outline-variant font-label text-label-sm transition-colors duration-state-change">자유 주제</button>
+                  </div>
+                </div>
+
+                <div class="flex flex-col gap-xs">
+                  <label for="topic-title-input" class="font-label text-label-sm text-light-on-surface-variant">주제 / 장소 / 핵심 키워드</label>
+                  <input id="topic-title-input" type="text" placeholder="예: 성수동 점심 한정식 맛집 추천, 강릉 1박 2일 가족 여행 코스" class="w-full px-md py-sm rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:outline-none focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-sm">
+                  <div class="flex flex-col gap-xs">
+                    <label for="topic-region-input" class="font-label text-label-sm text-light-on-surface-variant">지역 · 타겟 독자 (선택)</label>
+                    <input id="topic-region-input" type="text" placeholder="예: 서울 성수동 · 가족/직장인" class="w-full px-sm py-xs rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-label-md focus:outline-none focus:border-light-primary">
+                  </div>
+                  <div class="flex flex-col gap-xs">
+                    <label for="topic-notes-input" class="font-label text-label-sm text-light-on-surface-variant">꼭 넣을 핵심 포인트 (선택)</label>
+                    <input id="topic-notes-input" type="text" placeholder="예: 주차 가능, 웨이팅 팁, 대표메뉴 가격" class="w-full px-sm py-xs rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-label-md focus:outline-none focus:border-light-primary">
+                  </div>
+                </div>
+
+                <label class="inline-flex items-center gap-xs cursor-pointer select-none">
+                  <input id="topic-brand-cta-toggle" type="checkbox" checked class="rounded border-light-outline text-light-primary focus:ring-light-primary">
+                  <span class="font-label text-label-sm text-light-on-surface">하단에 <strong class="text-light-primary">밥상충전소 자사몰 자연 유입 배너</strong> 함께 넣기</span>
+                </label>
+              </div>
+
+              <!-- Direct Blog Photo Strip (Drag & Drop or Add Photos for Naver Upload) -->
+              <div id="blogPhotoDropZone" class="upload-zone p-md rounded bg-light-surface-container-low border border-dashed border-light-outline flex flex-col gap-sm">
+                <div class="flex items-center justify-between gap-sm">
+                  <span id="blog-photo-count" class="font-label text-label-md text-light-on-surface-variant">블로그 첨부 사진 (0장)</span>
+                  <div class="flex items-center gap-xs">
+                    <button type="button" id="gen-blog-photos-btn" class="inline-flex items-center gap-xs px-sm py-1 rounded bg-light-secondary text-light-on-secondary hover:opacity-90 font-label text-label-sm disabled:opacity-60 transition-opacity duration-state-change">
+                      <span class="material-symbols-outlined text-label-lg" aria-hidden="true">auto_awesome</span>
+                      <span id="gen-blog-photos-label">AI 사진 생성</span>
+                    </button>
+                    <label class="inline-flex items-center gap-xs px-sm py-1 rounded bg-light-surface-container-lowest text-light-primary border border-light-outline-variant hover:border-light-primary font-label text-label-sm cursor-pointer">
+                      <span class="material-symbols-outlined text-label-lg" aria-hidden="true">add_photo_alternate</span>
+                      사진 추가
+                      <input id="blog-photo-input" type="file" accept="image/*" multiple class="hidden">
+                    </label>
+                  </div>
+                </div>
+                <div id="blogPhotoList" class="grid grid-cols-5 gap-xs"></div>
+                <p id="blog-photo-hint" class="font-label text-label-sm text-light-on-surface-variant m-0">
+                  사진을 드래그해 놓거나 [사진 추가]로 올리면 크롬 확장을 통해 네이버 블로그에 바로 삽입할 수 있습니다.
+                </p>
+              </div>
+
+              <!-- Blog Tone Selection -->
+              <div class="flex flex-col gap-xs">
+                <span class="font-label text-label-md text-light-on-surface-variant">포스팅 스타일</span>
+                <div id="styleChips" class="flex flex-wrap gap-xs">
+                  <button type="button" data-style="review" class="style-chip px-md py-xs rounded-full bg-light-primary text-light-on-primary font-label text-label-md transition-colors duration-state-change">육아·주부 후기형 (해요체)</button>
+                  <button type="button" data-style="recipe" class="style-chip px-md py-xs rounded-full bg-light-surface-container-low text-light-on-surface-variant border border-light-outline-variant font-label text-label-md transition-colors duration-state-change">레시피·정보형</button>
+                  <button type="button" data-style="story" class="style-chip px-md py-xs rounded-full bg-light-surface-container-low text-light-on-surface-variant border border-light-outline-variant font-label text-label-md transition-colors duration-state-change">산지직송 스토리</button>
+                </div>
+              </div>
+
+              <!-- SEO Keywords -->
+              <div class="flex flex-col gap-xs">
+                <label for="main-keyword" class="font-label text-label-md text-light-on-surface-variant">대표 검색 키워드 (SEO)</label>
+                <input id="main-keyword" type="text" placeholder="예: 유기농 떡국떡, 난각번호 1번 유정란" class="w-full px-md py-sm rounded bg-light-surface-container-low border border-light-outline-variant text-light-on-surface font-body text-body-md focus:outline-none focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+                <div id="subKeywordChips" class="flex flex-wrap gap-xs pt-xs"></div>
+                <form id="subKeywordForm" class="flex gap-xs pt-xs">
+                  <input id="subKeywordInput" type="text" placeholder="인기 키워드 추가 (쉼표로 여러 개 입력 가능)" class="flex-1 min-w-0 px-sm py-xs rounded bg-light-surface-container-low border border-light-outline-variant text-light-on-surface font-body text-label-md focus:outline-none focus:border-light-primary">
+                  <button type="submit" class="px-md py-xs rounded bg-light-surface-container-lowest text-light-primary border border-light-outline-variant hover:bg-light-surface-container font-label text-label-md shrink-0">추가</button>
+                </form>
+              </div>
+
+              <!-- Product Store URL -->
+              <div class="flex flex-col gap-xs">
+                <label for="store-url" class="font-label text-label-md text-light-on-surface-variant">밥상충전소 상품 링크 (구매 전환 CTA 삽입)</label>
+                <input id="store-url" type="url" placeholder="https://babsang.co.kr/product/..." class="w-full px-md py-sm rounded bg-light-surface-container-low border border-light-outline-variant text-light-on-surface font-mono text-label-md focus:outline-none focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+              </div>
+
+              <!-- Optional Gemini AI Status -->
+              <div class="flex items-center justify-between gap-sm px-md py-sm rounded bg-light-surface-container-low border border-light-outline-variant">
+                <div class="flex flex-col">
+                  <span class="font-label text-label-md text-light-on-surface-variant">원고 생성 엔진 · 목표 분량</span>
+                  <span id="blog-engine-sub" class="font-label text-label-sm text-light-on-surface-variant">1,800~2,800자 · 단계별 가이드 · 조합 노하우</span>
+                </div>
+                <span id="blog-engine-pill" class="px-sm py-0.5 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm shrink-0">기본 SEO 엔진</span>
+              </div>
+
+              <button type="button" id="regenerate-blog-btn" class="w-full inline-flex items-center justify-center gap-sm px-lg py-md rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors duration-state-change disabled:opacity-60">
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">auto_awesome</span>
+                <span id="regenerate-blog-label" class="font-label text-label-lg">인기 키워드 반영 장문 원고 생성</span>
+              </button>
+            </section>
+
+            <!-- Live Web Search & Naver DataLab Keyword Research Card -->
+            <section aria-label="웹서치 및 네이버 데이터랩 인기 키워드 리서치" class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-xl flex flex-col gap-md">
+              <header class="flex items-center justify-between gap-sm">
+                <div class="flex items-center gap-sm min-w-0">
+                  <span class="material-symbols-outlined text-light-secondary text-title-lg shrink-0" aria-hidden="true">trending_up</span>
+                  <div class="flex flex-col min-w-0">
+                    <h2 class="font-title text-title-md text-light-on-surface">2. 웹서치 · 네이버 인기 키워드</h2>
+                    <span class="font-label text-label-sm text-light-on-surface-variant">검색량이 높은 롱테일 키워드를 선택해 본문에 반영</span>
+                  </div>
+                </div>
+                <button type="button" id="research-trends-btn" class="inline-flex items-center gap-xs px-md py-xs rounded bg-light-secondary text-light-on-secondary hover:opacity-90 font-label text-label-md shrink-0 disabled:opacity-60 transition-opacity duration-state-change">
+                  <span class="material-symbols-outlined text-body-lg" aria-hidden="true">travel_explore</span>
+                  <span id="research-trends-label">웹서치 분석</span>
+                </button>
+              </header>
+
+              <!-- Direct Naver DataLab & Search Quick Links -->
+              <div class="flex flex-wrap items-center gap-xs">
+                <a id="datalab-trend-link" href="https://datalab.naver.com/keyword/trendSearch.naver" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-xs px-sm py-1 rounded bg-light-surface-container-low border border-light-outline-variant hover:border-light-primary font-label text-label-sm text-light-on-surface">
+                  <span class="material-symbols-outlined text-label-lg text-light-primary" aria-hidden="true">query_stats</span>
+                  네이버 데이터랩 트렌드
+                  <span class="material-symbols-outlined text-label-sm text-light-on-surface-variant" aria-hidden="true">open_in_new</span>
+                </a>
+                <a id="datalab-shop-link" href="https://datalab.naver.com/shoppingInsight/sCategory.naver" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-xs px-sm py-1 rounded bg-light-surface-container-low border border-light-outline-variant hover:border-light-primary font-label text-label-sm text-light-on-surface">
+                  <span class="material-symbols-outlined text-label-lg text-light-secondary" aria-hidden="true">shopping_bag</span>
+                  쇼핑인사이트
+                  <span class="material-symbols-outlined text-label-sm text-light-on-surface-variant" aria-hidden="true">open_in_new</span>
+                </a>
+                <a id="naver-blog-search-link" href="https://search.naver.com/search.naver?where=blog&query=" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-xs px-sm py-1 rounded bg-light-surface-container-low border border-light-outline-variant hover:border-light-primary font-label text-label-sm text-light-on-surface">
+                  <span class="material-symbols-outlined text-label-lg text-light-tertiary" aria-hidden="true">search</span>
+                  네이버 상위글 확인
+                  <span class="material-symbols-outlined text-label-sm text-light-on-surface-variant" aria-hidden="true">open_in_new</span>
+                </a>
+              </div>
+
+              <!-- Trend Insight Summary -->
+              <div id="trend-summary-box" class="p-md rounded bg-light-surface-container-low border border-light-outline-variant font-body text-label-md text-light-on-surface-variant leading-relaxed">
+                상품과 연관된 네이버 인기 검색 키워드·레시피 의도를 분석해 두었습니다. [웹서치 분석]을 누르면 실시간 웹 트렌드를 반영해 갱신합니다.
+              </div>
+
+              <!-- Clickable Popular Keyword Chips -->
+              <div class="flex flex-col gap-xs">
+                <div class="flex items-center justify-between gap-sm">
+                  <span class="font-label text-label-sm text-light-on-surface-variant">추천 인기 키워드 (클릭하여 본문 반영 선택/해제)</span>
+                  <button type="button" id="apply-all-trends-btn" class="font-label text-label-sm text-light-primary hover:underline">전체 반영</button>
+                </div>
+                <div id="trendKeywordChips" class="flex flex-wrap gap-xs"></div>
+              </div>
+
+              <!-- Grounded Web Sources (shown when live web search returns citations) -->
+              <div id="trendSourcesWrap" class="hidden flex flex-col gap-xs pt-xs border-t border-light-outline-variant">
+                <span class="font-label text-label-sm text-light-on-surface-variant">웹서치 참고 출처</span>
+                <div id="trendSourcesList" class="flex flex-wrap gap-xs"></div>
+              </div>
+            </section>
+
+            <!-- SEO Check Card -->
+            <section aria-label="네이버 검색 노출 점검" class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-xl flex flex-col gap-md">
+              <header class="flex items-center justify-between gap-sm">
+                <div class="flex items-center gap-sm">
+                  <span class="material-symbols-outlined text-light-primary text-title-lg" aria-hidden="true">verified</span>
+                  <h2 class="font-title text-title-md text-light-on-surface">3. 네이버 상위노출 · 전환 점검</h2>
+                </div>
+                <span id="seo-score-badge" class="font-mono text-mono-md text-light-success tabular-nums">6/6 통과</span>
+              </header>
+
+              <ul id="seoCheckList" class="flex flex-col gap-sm"></ul>
+            </section>
+          </div>
+
+          <!-- Right Column: Blog Post Preview & Text Copy View (7 cols) -->
+          <section aria-label="생성된 네이버 블로그 원고 미리보기" class="xl:col-span-7 bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-xl flex flex-col gap-lg">
+            <header class="flex flex-col sm:flex-row sm:items-center justify-between gap-md pb-md border-b border-light-outline-variant">
+              <div class="flex flex-col gap-xs">
+                <h2 class="font-title text-title-lg text-light-on-surface">블로그 포스팅 미리보기</h2>
+                <p id="blog-stats" class="font-body text-body-md text-light-on-surface-variant tabular-nums">공백 제외 0자 · 이미지 0장 · 예상 읽기 1분</p>
+              </div>
+
+              <div role="tablist" aria-label="원고 보기 모드" class="inline-flex items-center gap-xs p-xs rounded bg-light-surface-container-low border border-light-outline-variant shrink-0">
+                <button type="button" role="tab" data-blog-view="smart" aria-selected="true" class="blog-tab px-md py-xs rounded-sm bg-light-surface-container-lowest text-light-primary border border-light-outline-variant font-label text-label-md transition-colors duration-state-change">스마트에디터 뷰</button>
+                <button type="button" role="tab" data-blog-view="text" aria-selected="false" class="blog-tab px-md py-xs rounded-sm text-light-on-surface-variant font-label text-label-md transition-colors duration-state-change">텍스트 편집·복사</button>
+              </div>
+            </header>
+
+            <!-- 30-Second Naver SmartEditor ONE Publish Bar -->
+            <div class="p-md rounded-md bg-light-surface-container border border-light-outline-variant flex flex-col gap-sm">
+              <div class="flex flex-wrap items-center justify-between gap-xs">
+                <span class="font-label text-label-md text-light-primary inline-flex items-center gap-xs">
+                  <span class="material-symbols-outlined text-title-md" aria-hidden="true">bolt</span>
+                  네이버 스마트에디터 ONE 그대로 발행 도구
+                </span>
+                <label class="inline-flex items-center gap-xs cursor-pointer select-none">
+                  <input id="use-studio-card-mode" type="checkbox" checked class="rounded border-light-outline text-light-primary focus:ring-light-primary">
+                  <span class="font-label text-label-sm text-light-on-surface">스튜디오 카드 위치 표시 모드 <span class="text-light-primary">(중복 표 제외)</span></span>
+                </label>
+              </div>
+              <div class="flex flex-wrap items-center gap-xs">
+                <button type="button" id="ext-autofill-btn" class="inline-flex items-center gap-xs px-md py-sm rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container font-label text-label-md transition-colors duration-state-change disabled:opacity-60">
+                  <span class="material-symbols-outlined text-body-lg" aria-hidden="true">extension</span>
+                  <span id="ext-autofill-label">크롬 확장으로 네이버 자동 입력</span>
+                  <span id="ext-status-badge" class="px-xs py-0.5 rounded-full bg-white/20 text-[10px] font-label">미연결</span>
+                </button>
+                <button type="button" id="copy-title-btn" class="inline-flex items-center gap-xs px-md py-sm rounded bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:border-light-primary font-label text-label-md transition-colors duration-state-change">
+                  <span class="material-symbols-outlined text-body-lg text-light-primary" aria-hidden="true">title</span>
+                  제목만 복사
+                </button>
+                <button type="button" id="copy-rich-btn" class="inline-flex items-center gap-xs px-md py-sm rounded bg-light-surface-container-lowest text-light-primary border border-light-primary hover:bg-light-surface-container-low font-label text-label-md transition-colors duration-state-change">
+                  <span class="material-symbols-outlined text-body-lg" aria-hidden="true">content_paste_go</span>
+                  ① 네이버 서식 그대로 복사
+                </button>
+                <button type="button" id="download-images-btn" class="inline-flex items-center gap-xs px-md py-sm rounded bg-light-surface-container-lowest text-light-secondary border border-light-outline-variant hover:border-light-secondary font-label text-label-md transition-colors duration-state-change disabled:opacity-60">
+                  <span class="material-symbols-outlined text-body-lg" aria-hidden="true">folder_zip</span>
+                  <span id="download-images-label">② 사진+스튜디오 카드 저장 (ZIP)</span>
+                </button>
+                <a id="open-naver-write-btn" href="https://blog.naver.com/GoBlogWrite.naver" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-xs px-md py-sm rounded bg-light-secondary text-light-on-secondary hover:opacity-90 font-label text-label-md transition-opacity duration-state-change">
+                  <span class="material-symbols-outlined text-body-lg" aria-hidden="true">edit_square</span>
+                  ③ 네이버 블로그 글쓰기 열기
+                  <span class="material-symbols-outlined text-label-md" aria-hidden="true">open_in_new</span>
+                </a>
+              </div>
+            </div>
+
+            <!-- High-CTR Title Candidates Bar -->
+            <div class="p-md rounded bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-xs">
+              <div class="flex items-center justify-between gap-sm">
+                <span class="font-label text-label-md text-light-primary inline-flex items-center gap-xs">
+                  <span class="material-symbols-outlined text-body-lg" aria-hidden="true">ads_click</span>
+                  클릭률(CTR) 상위노출 제목 추천 (클릭해 바로 적용)
+                </span>
+                <span class="font-label text-label-sm text-light-on-surface-variant">앞 20자 핵심 키워드 배치</span>
+              </div>
+              <div id="titleCandidatesBar" class="flex flex-col gap-xs"></div>
+            </div>
+
+            <!-- Mode A: Naver SmartEditor Visual Preview (Inline Editable) -->
+            <div id="smartEditorView" class="w-full flex flex-col gap-sm">
+              <p class="font-label text-label-sm text-light-on-surface-variant text-right">
+                제목·본문·레시피 순서·식재료 조합·사진 캡션을 클릭하면 바로 수정할 수 있으며 SEO 점검에 실시간 반영됩니다.
+              </p>
+              <article id="blogCanvas" class="border border-light-outline-variant rounded-md bg-light-surface-container-lowest p-xl max-w-2xl mx-auto w-full flex flex-col gap-xl"></article>
+            </div>
+
+            <!-- Mode B: Plain Text Copy & Edit View -->
+            <div id="plainTextView" class="hidden flex flex-col gap-md">
+              <div class="flex items-center justify-between gap-sm">
+                <span class="font-label text-label-md text-light-on-surface-variant">네이버 스마트에디터 ONE 붙여넣기용 전체 텍스트</span>
+                <button type="button" id="copy-plain-btn" class="inline-flex items-center gap-xs px-md py-xs rounded bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-primary-container">
+                  <span class="material-symbols-outlined text-body-lg" aria-hidden="true">content_copy</span>
+                  텍스트 복사
+                </button>
+              </div>
+              <textarea id="plainTextArea" rows="32" readonly class="w-full p-lg rounded-md bg-light-surface-container-low border border-light-outline-variant text-light-on-surface font-body text-body-md leading-relaxed focus:outline-none focus:border-light-primary"></textarea>
+            </div>
+
+            <!-- Next Step Pipeline Footer (Module 4) -->
+            <footer class="p-lg rounded bg-light-surface-container-low border border-light-outline-variant flex flex-col sm:flex-row sm:items-center justify-between gap-md">
+              <div class="flex flex-col gap-xs">
+                <span class="font-label text-label-lg text-light-on-surface">네이버 클립 · 유튜브 숏츠로 검색 유입을 2배 늘려볼까요?</span>
+                <span class="font-body text-body-md text-light-on-surface-variant">인기 검색 키워드와 단계별 레시피 후킹을 숏폼 대본·자막으로 자동 연동합니다.</span>
+              </div>
+              <button type="button" id="handoff-shorts-btn" class="inline-flex items-center gap-xs px-lg py-sm rounded bg-light-secondary text-light-on-secondary hover:opacity-90 transition-opacity duration-state-change shrink-0">
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">movie</span>
+                <span class="font-label text-label-md">숏츠 영상 자동 제작</span>
+              </button>
+            </footer>
+          </section>
+
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Chrome Extension Install Guide Modal -->
+  <div id="ext-install-modal" role="dialog" aria-modal="true" aria-labelledby="ext-modal-title" class="hidden fixed inset-0 z-50 bg-light-inverse-surface/50 backdrop-blur-[2px] flex items-center justify-center p-lg">
+    <div class="w-full max-w-lg bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-xl shadow-xl flex flex-col gap-lg">
+      <header class="flex items-start justify-between gap-md">
+        <div class="flex items-center gap-sm">
+          <div class="w-9 h-9 rounded-md bg-light-surface-container text-light-primary flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">extension</span>
+          </div>
+          <div class="flex flex-col">
+            <h2 id="ext-modal-title" class="font-title text-title-md text-light-on-surface">크롬 확장프로그램 1분 설치 안내</h2>
+            <span class="font-label text-label-sm text-light-on-surface-variant">한 번만 설치하면 클릭 한 번으로 네이버 블로그에 자동 입력됩니다</span>
+          </div>
+        </div>
+        <button type="button" id="ext-modal-close" aria-label="닫기" class="w-8 h-8 inline-flex items-center justify-center rounded text-light-on-surface-variant hover:bg-light-surface-container-low">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">close</span>
+        </button>
+      </header>
+
+      <ol class="flex flex-col gap-sm font-body text-body-md text-light-on-surface list-decimal pl-lg leading-relaxed">
+        <li>크롬 주소창에 <code class="px-1.5 py-0.5 rounded bg-light-surface-container font-mono text-label-md">chrome://extensions</code> 를 입력해 열어주세요.</li>
+        <li>우측 상단의 <strong>개발자 모드</strong> 스위치를 켜세요.</li>
+        <li>좌측 상단의 <strong>압축해제된 확장 프로그램을 로드합니다</strong>를 누르고 아래 폴더를 선택하세요.</li>
+        <li>설치된 <strong>루아에프앤비 · 네이버 블로그 임시저장 도우미</strong>의 <strong>[세부정보]</strong> → <strong>[파일 URL에 대한 액세스 허용]</strong>을 켜고 이 페이지를 새로고침(`F5`)하세요.</li>
+      </ol>
+
+      <div class="p-md rounded bg-light-surface-container-low border border-light-outline-variant flex items-center justify-between gap-sm">
+        <code id="ext-folder-path" class="font-mono text-label-sm text-light-primary break-all">c:\Users\shina\Desktop\바이브코딩\루아업무자동화\naver-blog-extension</code>
+        <button type="button" id="copy-ext-path-btn" class="px-md py-xs rounded bg-light-primary text-light-on-primary font-label text-label-sm shrink-0 hover:bg-light-primary-container">경로 복사</button>
+      </div>
+
+      <footer class="flex items-center justify-end gap-sm pt-sm border-t border-light-outline-variant">
+        <button type="button" id="ext-modal-ok" class="px-lg py-sm rounded bg-light-surface-container-low text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container font-label text-label-md">닫기</button>
+      </footer>
+    </div>
+  </div>
+
+  <!-- Toast Notice -->
+  <div id="toast" role="status" aria-live="polite" class="toast-banner hidden-toast fixed bottom-xl right-xl z-50 flex items-center gap-sm px-lg py-md rounded-md bg-light-inverse-surface text-light-inverse-on-surface shadow-lg max-w-md">
+    <span class="material-symbols-outlined text-light-inverse-primary text-title-md shrink-0" aria-hidden="true">check_circle</span>
+    <span id="toastText" class="font-label text-label-lg"></span>
+  </div>
+
+  <script src="./assets/sample-images-data.js"></script>
+  <script src="./assets/api-settings.js"></script>
+  <script src="./assets/blog-generator.js"></script>
+</body>
+</html>

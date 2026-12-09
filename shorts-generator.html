@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>상세페이지 기반 숏츠 영상 자동 제작 — 루아에프앤비 업무자동화</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script src="./assets/tailwind-config.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&family=Red+Hat+Display:wght@600;700&family=Source+Code+Pro:wght@500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <link rel="stylesheet" href="./assets/styles.css">
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-screen flex flex-col lg:flex-row bg-light-surface">
+
+    <!-- Mobile Top Bar -->
+    <header class="lg:hidden flex items-center justify-between px-lg py-md bg-light-surface-container-lowest border-b border-light-outline-variant sticky top-0 z-30">
+      <div class="flex items-center gap-sm">
+        <div class="w-8 h-8 rounded bg-light-primary text-light-on-primary flex items-center justify-center">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">eco</span>
+        </div>
+        <div class="flex flex-col">
+          <span class="font-title text-title-md text-light-on-surface">루아에프앤비</span>
+          <span class="font-label text-label-md text-light-on-surface-variant">밥상충전소 업무자동화</span>
+        </div>
+      </div>
+      <button id="mobile-menu-btn" type="button" aria-label="메뉴 열기" aria-expanded="false" class="inline-flex items-center justify-center w-10 h-10 rounded bg-light-surface-container-low text-light-on-surface border border-light-outline-variant">
+        <span class="material-symbols-outlined text-title-lg" aria-hidden="true">menu</span>
+      </button>
+    </header>
+
+    <!-- Persistent Left Sidebar (Shell Parity) -->
+    <aside id="app-sidebar" class="hidden lg:flex lg:w-64 shrink-0 bg-light-surface-container-lowest border-r border-light-outline-variant flex-col justify-between p-lg lg:min-h-screen lg:sticky lg:top-0 lg:h-screen">
+      <div class="flex flex-col gap-xl">
+        <!-- Brand Header -->
+        <div class="flex items-center gap-md px-sm py-xs">
+          <div class="w-10 h-10 rounded-md bg-light-primary text-light-on-primary flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-headline-md" aria-hidden="true">eco</span>
+          </div>
+          <div class="flex flex-col min-w-0">
+            <span class="font-title text-title-md text-light-on-surface">루아에프앤비</span>
+            <span class="font-label text-label-md text-light-on-surface-variant">밥상충전소 자동화</span>
+          </div>
+        </div>
+
+        <!-- Primary Navigation -->
+        <nav aria-label="업무 자동화 메뉴" class="flex flex-col gap-xs">
+          <span class="px-md py-xs font-label text-label-md text-light-on-surface-variant">업무 자동화 모듈</span>
+
+          <a href="./index.html" class="flex items-center gap-md px-md py-md rounded text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-lg shrink-0" aria-hidden="true">account_balance_wallet</span>
+            <span class="font-label text-label-lg truncate">정산 예정 대시보드</span>
+          </a>
+
+          <a href="./detail-builder.html" class="flex items-center gap-md px-md py-md rounded text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-lg shrink-0" aria-hidden="true">auto_awesome_mosaic</span>
+            <span class="font-label text-label-lg truncate">상세페이지 자동 구성</span>
+          </a>
+
+          <a href="./blog-generator.html" class="flex items-center gap-md px-md py-md rounded text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-lg shrink-0" aria-hidden="true">article</span>
+            <span class="font-label text-label-lg truncate">네이버 블로그 생성</span>
+          </a>
+
+          <a href="./shorts-generator.html" aria-current="page" class="flex items-center gap-md px-md py-md rounded bg-light-primary text-light-on-primary transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-lg shrink-0" style="font-variation-settings: 'FILL' 1;" aria-hidden="true">movie</span>
+            <span class="font-label text-label-lg truncate">숏츠 영상 자동 제작</span>
+          </a>
+        </nav>
+      </div>
+
+      <!-- Workspace Footer Info -->
+      <div class="flex flex-col gap-md pt-lg border-t border-light-outline-variant">
+        <div class="flex items-center justify-between gap-sm px-md py-sm rounded bg-light-surface-container-low">
+          <div class="flex items-center gap-sm min-w-0">
+            <span class="material-symbols-outlined text-light-primary text-title-md" aria-hidden="true">storefront</span>
+            <span class="font-label text-label-md text-light-on-surface">밥상충전소 자사몰</span>
+          </div>
+          <span class="font-label text-label-md text-light-success">로컬 저장</span>
+        </div>
+
+        <div class="flex items-center gap-md px-sm">
+          <div class="w-9 h-9 rounded-full bg-light-surface-container-high text-light-primary flex items-center justify-center shrink-0">
+            <span class="font-label text-label-lg">루</span>
+          </div>
+          <div class="flex flex-col min-w-0">
+            <span class="font-label text-label-lg text-light-on-surface">(주)루아에프앤비</span>
+            <span class="font-label text-label-md text-light-on-surface-variant">통합 운영 워크스페이스</span>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <main class="flex-1 min-w-0 p-lg lg:p-2xl">
+      <div class="max-w-7xl mx-auto flex flex-col gap-xl">
+
+        <!-- Page Header -->
+        <header class="flex flex-col xl:flex-row xl:items-end justify-between gap-lg">
+          <div class="flex flex-col gap-xs">
+            <div class="flex flex-wrap items-center gap-sm">
+              <span class="px-md py-xs rounded-full bg-light-surface-container text-light-primary font-label text-label-md">유튜브 숏츠 · 릴스 · 클립 자동화</span>
+              <span id="shorts-status-text" class="font-mono text-mono-md text-light-on-surface-variant tabular-nums">STEP 04 · 상세페이지 연동</span>
+            </div>
+            <h1 class="font-headline text-headline-lg text-light-on-surface text-balance">숏츠 · 클립 영상 자동 제작 스튜디오</h1>
+            <p class="font-body text-body-md text-light-on-surface-variant text-pretty">
+              상세페이지 연동 상품 숏폼은 물론, 맛집·여행·건강·살림 같은 독립 주제 9:16 숏츠·네이버 클립 영상과 자막을 자동 제작합니다.
+            </p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-sm">
+            <button type="button" id="copy-script-btn" class="inline-flex items-center justify-center gap-sm px-lg py-md rounded bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-title-md text-light-primary" aria-hidden="true">content_copy</span>
+              <span class="font-label text-label-lg">대본 · 자막 복사</span>
+            </button>
+
+            <button type="button" id="download-srt-btn" class="inline-flex items-center justify-center gap-sm px-md py-md rounded bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low transition-colors duration-state-change" title="SRT 자막 파일 저장">
+              <span class="material-symbols-outlined text-title-md text-light-secondary" aria-hidden="true">subtitles</span>
+              <span class="font-label text-label-lg">SRT 저장</span>
+            </button>
+
+            <button type="button" id="render-video-btn" class="inline-flex items-center justify-center gap-sm px-lg py-md rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors duration-state-change disabled:opacity-60">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">movie_creation</span>
+              <span id="render-video-label" class="font-label text-label-lg">숏츠 영상 렌더링</span>
+            </button>
+          </div>
+        </header>
+
+        <!-- Two-Column Workbench -->
+        <div class="grid grid-cols-1 xl:grid-cols-12 gap-xl items-start">
+
+          <!-- Left Column: Video Settings & Scene Timeline (7 cols) -->
+          <div class="xl:col-span-7 flex flex-col gap-lg">
+
+            <!-- Linked Product or Independent Topic Settings -->
+            <section aria-label="영상 제작 모드 및 오디오 설정" class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-xl flex flex-col gap-lg">
+              <header class="flex items-center justify-between gap-sm">
+                <h2 class="font-title text-title-lg text-light-on-surface">1. 숏폼 제작 모드 및 설정</h2>
+                <span id="shorts-link-badge" role="status" class="inline-flex items-center gap-xs px-md py-xs rounded-full bg-light-success-container text-light-on-success-container whitespace-nowrap font-label text-label-md">상세페이지 연동됨</span>
+              </header>
+
+              <!-- Mode Switcher: Product Linked vs Independent Topic -->
+              <div role="tablist" aria-label="숏폼 소스 선택" class="grid grid-cols-2 gap-xs p-xs rounded bg-light-surface-container-low border border-light-outline-variant">
+                <button type="button" role="tab" data-shorts-source="product" aria-selected="true" class="shorts-source-tab inline-flex items-center justify-center gap-xs px-sm py-sm rounded-sm bg-light-primary text-light-on-primary font-label text-label-md transition-colors duration-state-change">
+                  <span class="material-symbols-outlined text-body-lg" aria-hidden="true">inventory_2</span>
+                  상세페이지 연동
+                </button>
+                <button type="button" role="tab" data-shorts-source="topic" aria-selected="false" class="shorts-source-tab inline-flex items-center justify-center gap-xs px-sm py-sm rounded-sm text-light-on-surface-variant font-label text-label-md transition-colors duration-state-change">
+                  <span class="material-symbols-outlined text-body-lg" aria-hidden="true">explore</span>
+                  독립 주제 (맛집·여행)
+                </button>
+              </div>
+
+              <!-- Panel A: Linked Product Strip -->
+              <div id="shortsProductPanel" class="p-md rounded bg-light-surface-container-low border border-light-outline-variant flex items-center gap-md">
+                <img id="shorts-thumb" src="./assets/images/product_eggs_main.jpg" alt="연동 상품 대표 이미지" class="w-14 h-14 rounded object-cover shrink-0 border border-light-outline-variant">
+                <div class="flex flex-col gap-xs min-w-0 flex-1">
+                  <span id="shorts-product-name" class="font-label text-label-lg text-light-on-surface truncate">[난각번호 1번] 자연방사 무항생제 유정란 20구</span>
+                  <span id="shorts-product-meta" class="font-body text-body-md text-light-on-surface-variant tabular-nums">11,900원 (27% 할인) · 에셋 2장 추출 완료</span>
+                  <div class="flex flex-wrap items-center gap-sm pt-0.5">
+                    <button type="button" id="sync-shorts-btn" class="inline-flex items-center gap-xs font-label text-label-sm text-light-primary hover:underline">
+                      <span class="material-symbols-outlined text-label-lg" aria-hidden="true">sync</span>
+                      상세페이지 최신 동기화
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Panel B: Independent Topic Inputs -->
+              <div id="shortsTopicPanel" class="hidden p-md rounded bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-md">
+                <div class="flex flex-wrap items-center justify-between gap-xs">
+                  <div class="flex flex-wrap gap-xs">
+                    <button type="button" data-shorts-cat="foodspot" class="shorts-cat-chip px-sm py-1 rounded-full bg-light-primary text-light-on-primary font-label text-label-sm transition-colors duration-state-change">맛집 탐방</button>
+                    <button type="button" data-shorts-cat="travel" class="shorts-cat-chip px-sm py-1 rounded-full bg-light-surface-container-lowest text-light-on-surface-variant border border-light-outline-variant font-label text-label-sm transition-colors duration-state-change">국내 여행</button>
+                    <button type="button" data-shorts-cat="health" class="shorts-cat-chip px-sm py-1 rounded-full bg-light-surface-container-lowest text-light-on-surface-variant border border-light-outline-variant font-label text-label-sm transition-colors duration-state-change">제철·건강</button>
+                    <button type="button" data-shorts-cat="lifestyle" class="shorts-cat-chip px-sm py-1 rounded-full bg-light-surface-container-lowest text-light-on-surface-variant border border-light-outline-variant font-label text-label-sm transition-colors duration-state-change">살림·주방팁</button>
+                    <button type="button" data-shorts-cat="free" class="shorts-cat-chip px-sm py-1 rounded-full bg-light-surface-container-lowest text-light-on-surface-variant border border-light-outline-variant font-label text-label-sm transition-colors duration-state-change">자유 주제</button>
+                  </div>
+                  <button type="button" id="sync-topic-blog-btn" class="inline-flex items-center gap-xs font-label text-label-sm text-light-primary hover:underline shrink-0">
+                    <span class="material-symbols-outlined text-label-lg" aria-hidden="true">sync</span>
+                    블로그 독립 주제 불러오기
+                  </button>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-sm">
+                  <div class="flex flex-col gap-xs">
+                    <label for="shorts-topic-title" class="font-label text-label-sm text-light-on-surface-variant">숏폼 주제 / 장소</label>
+                    <input id="shorts-topic-title" type="text" placeholder="예: 성수동 웨이팅 없는 한정식 맛집, 강릉 1박 2일 코스" class="w-full px-sm py-xs rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-label-md focus:outline-none focus:border-light-primary">
+                  </div>
+                  <div class="flex flex-col gap-xs">
+                    <label for="shorts-topic-notes" class="font-label text-label-sm text-light-on-surface-variant">지역 · 핵심 강조 포인트</label>
+                    <input id="shorts-topic-notes" type="text" placeholder="예: 주차 가능, 대표메뉴, 인근 카페 코스" class="w-full px-sm py-xs rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-label-md focus:outline-none focus:border-light-primary">
+                  </div>
+                </div>
+
+                <div class="flex flex-col gap-xs">
+                  <label for="shorts-topic-cta" class="font-label text-label-sm text-light-on-surface-variant">영상 하단 CTA 문구</label>
+                  <input id="shorts-topic-cta" type="text" placeholder="예: 저장해두고 주말에 가보세요 · 프로필 링크 밥상충전소" class="w-full px-sm py-xs rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-label-md focus:outline-none focus:border-light-primary">
+                </div>
+              </div>
+
+              <!-- Shared Asset Bar (Works in Both Product & Independent Topic Modes) -->
+              <div class="flex flex-wrap items-center justify-between gap-sm px-md py-sm rounded bg-light-surface-container-low border border-light-outline-variant">
+                <span id="shorts-asset-summary" class="font-label text-label-md text-light-on-surface-variant">사용 가능 씬 이미지 2장</span>
+                <div class="flex flex-wrap items-center gap-xs">
+                  <button type="button" id="gen-shorts-photos-btn" class="inline-flex items-center gap-xs px-sm py-1 rounded bg-light-secondary text-light-on-secondary hover:opacity-90 font-label text-label-sm disabled:opacity-60 transition-opacity duration-state-change">
+                    <span class="material-symbols-outlined text-label-lg" aria-hidden="true">auto_awesome</span>
+                    <span id="gen-shorts-photos-label">AI 9:16 씬 이미지 생성</span>
+                  </button>
+                  <label class="inline-flex items-center gap-xs px-sm py-1 rounded bg-light-surface-container-lowest text-light-primary border border-light-outline-variant hover:border-light-primary font-label text-label-sm cursor-pointer">
+                    <span class="material-symbols-outlined text-label-lg" aria-hidden="true">add_photo_alternate</span>
+                    씬 이미지 추가
+                    <input id="shorts-image-input" type="file" accept="image/*" multiple class="hidden">
+                  </label>
+                </div>
+              </div>
+
+              <!-- Duration & Voice -->
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-md">
+                <div class="flex flex-col gap-xs">
+                  <span class="font-label text-label-md text-light-on-surface-variant">영상 길이</span>
+                  <div class="flex flex-wrap gap-xs">
+                    <button type="button" data-dur="15" class="dur-chip px-md py-xs rounded-full bg-light-primary text-light-on-primary font-label text-label-md tabular-nums transition-colors duration-state-change">15초 요약</button>
+                    <button type="button" data-dur="30" class="dur-chip px-md py-xs rounded-full bg-light-surface-container-low text-light-on-surface-variant border border-light-outline-variant font-label text-label-md tabular-nums transition-colors duration-state-change">30초 스토리</button>
+                    <button type="button" data-dur="45" class="dur-chip px-md py-xs rounded-full bg-light-surface-container-low text-light-on-surface-variant border border-light-outline-variant font-label text-label-md tabular-nums transition-colors duration-state-change">45초 레시피</button>
+                  </div>
+                </div>
+
+                <div class="flex flex-col gap-xs">
+                  <label for="ai-voice" class="font-label text-label-md text-light-on-surface-variant">AI 성우 보이스 (미리듣기)</label>
+                  <select id="ai-voice" class="w-full px-md py-sm rounded bg-light-surface-container-low border border-light-outline-variant text-light-on-surface font-body text-body-md focus:outline-none focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+                    <option value="female" selected>차분한 여성 내레이션 (민서)</option>
+                    <option value="male">경쾌한 쇼호스트 톤 (지훈)</option>
+                    <option value="mute">자막 전용 (내레이션 없음)</option>
+                  </select>
+                </div>
+              </div>
+            </section>
+
+            <!-- 4-Scene Storyboard & Script -->
+            <section aria-label="4컷 자동 씬 구성" class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-xl flex flex-col gap-lg">
+              <header class="flex items-center justify-between gap-sm">
+                <div class="flex flex-col gap-xs">
+                  <h2 class="font-title text-title-lg text-light-on-surface">2. 자동 생성된 4컷 씬 &amp; 자막</h2>
+                  <p class="font-body text-body-md text-light-on-surface-variant text-pretty">각 씬을 클릭해 9:16 화면을 미리 보거나 자막 문구·배경 이미지를 직접 수정할 수 있습니다.</p>
+                </div>
+                <span id="total-duration-label" class="font-mono text-mono-md text-light-primary tabular-nums shrink-0">총 15.0초</span>
+              </header>
+
+              <div id="sceneList" class="flex flex-col gap-sm"></div>
+
+              <button type="button" id="regenerate-scenes-btn" class="w-full inline-flex items-center justify-center gap-sm px-lg py-md rounded bg-light-surface-container-low text-light-primary border border-light-outline-variant hover:bg-light-surface-container transition-colors duration-state-change disabled:opacity-60">
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">auto_awesome</span>
+                <span id="regenerate-scenes-label" class="font-label text-label-lg">대본 · 컷 구성 다시 생성</span>
+              </button>
+            </section>
+          </div>
+
+          <!-- Right Column: 9:16 Vertical Shorts Player Preview (5 cols) -->
+          <section aria-label="9:16 숏츠 영상 미리보기" class="xl:col-span-5 bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-xl flex flex-col items-center gap-lg xl:sticky xl:top-xl">
+            <header class="w-full flex items-center justify-between gap-sm">
+              <div class="flex flex-col gap-xs">
+                <h2 class="font-title text-title-lg text-light-on-surface">9:16 세로형 미리보기</h2>
+                <p class="font-body text-body-md text-light-on-surface-variant">1080×1920px · 유튜브 숏츠 / 릴스 규격</p>
+              </div>
+              <span class="px-md py-xs rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-md whitespace-nowrap">9:16 HD</span>
+            </header>
+
+            <!-- Vertical Phone Frame -->
+            <div class="w-full max-w-[300px] aspect-[9/16] rounded-xl overflow-hidden border border-light-outline-variant bg-light-inverse-surface text-light-inverse-on-surface relative flex flex-col justify-between p-lg select-none">
+              <img id="player-img" src="./assets/images/product_eggs_yolk.jpg" alt="숏츠 영상 미리보기 장면" class="absolute inset-0 w-full h-full object-cover transition-transform duration-1000 ease-out">
+              <!-- Scrim for text contrast -->
+              <div class="absolute inset-0 bg-gradient-to-t from-light-inverse-surface/90 via-light-inverse-surface/20 to-light-inverse-surface/65 pointer-events-none"></div>
+
+              <!-- Player Top Progress & Overlay -->
+              <div class="relative z-10 flex flex-col gap-sm">
+                <div id="playerProgressBars" class="grid grid-cols-4 gap-xs"></div>
+                <div class="flex items-center justify-between gap-sm">
+                  <span id="player-time" class="px-sm py-xs rounded bg-light-inverse-surface/80 font-mono text-mono-md text-light-inverse-on-surface tabular-nums">00:00 / 00:15</span>
+                  <button type="button" id="player-mute-btn" aria-label="음성 미리듣기 전환" class="w-9 h-9 rounded-full bg-light-inverse-surface/70 text-light-inverse-on-surface flex items-center justify-center hover:bg-light-inverse-surface">
+                    <span id="player-mute-icon" class="material-symbols-outlined text-title-md" aria-hidden="true">volume_up</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Center Play/Pause Button -->
+              <div class="relative z-10 flex items-center justify-center">
+                <button type="button" id="player-play-btn" aria-label="영상 미리보기 재생" class="w-14 h-14 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center hover:bg-light-primary-container transition-colors duration-state-change shadow-md">
+                  <span id="player-play-icon" class="material-symbols-outlined text-headline-lg" style="font-variation-settings: 'FILL' 1;" aria-hidden="true">play_arrow</span>
+                </button>
+              </div>
+
+              <!-- Player Bottom Caption & CTA -->
+              <div class="relative z-10 flex flex-col gap-md">
+                <div class="p-md rounded bg-light-inverse-surface/85 text-center backdrop-blur-sm">
+                  <span id="player-scene-badge" class="inline-block mb-xs px-sm py-0.5 rounded-full bg-light-primary text-light-on-primary font-label text-label-sm">SCENE 01</span>
+                  <p id="player-caption" class="font-body text-body-md text-light-inverse-on-surface text-balance leading-snug"></p>
+                </div>
+                <div class="px-md py-sm rounded-full bg-light-primary text-light-on-primary text-center">
+                  <span id="player-cta" class="font-label text-label-md tabular-nums truncate block">밥상충전소 · 유정란 20구 11,900원</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Rendering Progress Bar (shown during video export) -->
+            <div id="renderProgressWrap" class="hidden w-full flex flex-col gap-xs p-md rounded bg-light-surface-container-low border border-light-outline-variant">
+              <div class="flex items-center justify-between gap-sm">
+                <span id="renderProgressText" class="font-label text-label-md text-light-primary">영상 프레임 렌더링 중…</span>
+                <span id="renderProgressPct" class="font-mono text-mono-md text-light-primary tabular-nums">0%</span>
+              </div>
+              <div class="w-full h-2 rounded-full bg-light-surface-container-highest overflow-hidden">
+                <div id="renderProgressBar" class="h-2 rounded-full bg-light-primary transition-all duration-150" style="width:0%"></div>
+              </div>
+            </div>
+
+            <!-- Export Channels Strip -->
+            <div class="w-full p-md rounded bg-light-surface-container-low border border-light-outline-variant flex items-center justify-between gap-sm">
+              <span class="font-label text-label-md text-light-on-surface-variant">지원 채널</span>
+              <span class="font-label text-label-md text-light-on-surface">YouTube Shorts · Reels · Naver Clip</span>
+            </div>
+          </section>
+
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Toast Notice -->
+  <div id="toast" role="status" aria-live="polite" class="toast-banner hidden-toast fixed bottom-xl right-xl z-50 flex items-center gap-sm px-lg py-md rounded-md bg-light-inverse-surface text-light-inverse-on-surface shadow-lg max-w-md">
+    <span class="material-symbols-outlined text-light-inverse-primary text-title-md shrink-0" aria-hidden="true">check_circle</span>
+    <span id="toastText" class="font-label text-label-lg"></span>
+  </div>
+
+  <script src="./assets/sample-images-data.js"></script>
+  <script src="./assets/api-settings.js"></script>
+  <script src="./assets/shorts-generator.js"></script>
+</body>
+</html>
