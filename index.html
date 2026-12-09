@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>결제수단별 정산 예정 대시보드 — 루아에프앤비 업무자동화</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script src="./assets/tailwind-config.js"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&family=Red+Hat+Display:wght@600;700&family=Source+Code+Pro:wght@500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <link rel="stylesheet" href="./assets/styles.css">
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-screen flex flex-col lg:flex-row bg-light-surface">
+
+    <!-- Mobile Top Bar -->
+    <header class="lg:hidden flex items-center justify-between px-lg py-md bg-light-surface-container-lowest border-b border-light-outline-variant sticky top-0 z-30">
+      <div class="flex items-center gap-sm">
+        <div class="w-8 h-8 rounded bg-light-primary text-light-on-primary flex items-center justify-center">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">eco</span>
+        </div>
+        <div class="flex flex-col">
+          <span class="font-title text-title-md text-light-on-surface">루아에프앤비</span>
+          <span class="font-label text-label-md text-light-on-surface-variant">밥상충전소 업무자동화</span>
+        </div>
+      </div>
+      <button id="mobile-menu-btn" type="button" aria-label="메뉴 열기" aria-expanded="false" class="inline-flex items-center justify-center w-10 h-10 rounded bg-light-surface-container-low text-light-on-surface border border-light-outline-variant">
+        <span class="material-symbols-outlined text-title-lg" aria-hidden="true">menu</span>
+      </button>
+    </header>
+
+    <!-- Persistent Left Sidebar -->
+    <aside id="app-sidebar" class="hidden lg:flex lg:w-64 shrink-0 bg-light-surface-container-lowest border-r border-light-outline-variant flex-col justify-between p-lg lg:min-h-screen lg:sticky lg:top-0 lg:h-screen">
+      <div class="flex flex-col gap-xl">
+        <!-- Brand Header -->
+        <div class="flex items-center gap-md px-sm py-xs">
+          <div class="w-10 h-10 rounded-md bg-light-primary text-light-on-primary flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-headline-md" aria-hidden="true">eco</span>
+          </div>
+          <div class="flex flex-col min-w-0">
+            <span class="font-title text-title-md text-light-on-surface">루아에프앤비</span>
+            <span class="font-label text-label-md text-light-on-surface-variant">밥상충전소 자동화</span>
+          </div>
+        </div>
+
+        <!-- Primary Navigation -->
+        <nav aria-label="업무 자동화 메뉴" class="flex flex-col gap-xs">
+          <span class="px-md py-xs font-label text-label-md text-light-on-surface-variant">업무 자동화 모듈</span>
+
+          <a href="./index.html" aria-current="page" class="flex items-center gap-md px-md py-md rounded bg-light-primary text-light-on-primary transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-lg" style="font-variation-settings: 'FILL' 1;" aria-hidden="true">account_balance_wallet</span>
+            <span class="font-label text-label-lg">정산 예정 대시보드</span>
+          </a>
+
+          <a href="./detail-builder.html" class="flex items-center gap-md px-md py-md rounded text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-lg shrink-0" aria-hidden="true">auto_awesome_mosaic</span>
+            <span class="font-label text-label-lg truncate">상세페이지 자동 구성</span>
+          </a>
+
+          <a href="./blog-generator.html" class="flex items-center gap-md px-md py-md rounded text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-lg shrink-0" aria-hidden="true">article</span>
+            <span class="font-label text-label-lg truncate">네이버 블로그 생성</span>
+          </a>
+
+          <a href="./shorts-generator.html" class="flex items-center gap-md px-md py-md rounded text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-lg shrink-0" aria-hidden="true">movie</span>
+            <span class="font-label text-label-lg truncate">숏츠 영상 자동 제작</span>
+          </a>
+        </nav>
+      </div>
+
+      <!-- Workspace Footer Info -->
+      <div class="flex flex-col gap-md pt-lg border-t border-light-outline-variant">
+        <div class="flex items-center justify-between gap-sm px-md py-sm rounded bg-light-surface-container-low">
+          <div class="flex items-center gap-sm min-w-0">
+            <span class="material-symbols-outlined text-light-primary text-title-md" aria-hidden="true">storefront</span>
+            <span class="font-label text-label-md text-light-on-surface">밥상충전소 자사몰</span>
+          </div>
+          <span class="font-label text-label-md text-light-success">로컬 저장</span>
+        </div>
+
+        <div class="flex items-center gap-md px-sm">
+          <div class="w-9 h-9 rounded-full bg-light-surface-container-high text-light-primary flex items-center justify-center shrink-0">
+            <span class="font-label text-label-lg">루</span>
+          </div>
+          <div class="flex flex-col min-w-0">
+            <span class="font-label text-label-lg text-light-on-surface">(주)루아에프앤비</span>
+            <span class="font-label text-label-md text-light-on-surface-variant">통합 운영 워크스페이스</span>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <main class="flex-1 min-w-0 p-lg lg:p-2xl">
+      <div class="max-w-7xl mx-auto flex flex-col gap-xl">
+
+        <!-- Page Header & Global Controls -->
+        <header class="flex flex-col xl:flex-row xl:items-end justify-between gap-lg">
+          <div class="flex flex-col gap-xs">
+            <div class="flex flex-wrap items-center gap-sm">
+              <span class="px-md py-xs rounded-full bg-light-surface-container text-light-primary font-label text-label-md">PG · 카드 · 간편결제 통합</span>
+              <label class="inline-flex items-center gap-sm px-md py-xs rounded-full bg-light-surface-container-lowest border border-light-outline-variant">
+                <span class="font-label text-label-md text-light-on-surface-variant">기준일</span>
+                <input id="asOfDate" type="date" class="border-0 bg-transparent p-0 font-mono text-mono-md text-light-on-surface tabular-nums focus:ring-0">
+              </label>
+            </div>
+            <h1 class="font-headline text-headline-lg text-light-on-surface text-balance">결제수단별 정산 예정 대시보드</h1>
+            <p class="font-body text-body-md text-light-on-surface-variant text-pretty">
+              밥상충전소 자사몰의 주문 엑셀을 업로드하면 결제수단별 정산 예정액, PG 수수료(3.3%), 영업일 기준 입금 일정을 자동 집계합니다.
+            </p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-md">
+            <!-- Period Tabs -->
+            <div role="tablist" aria-label="정산 조회 기간" class="inline-flex flex-wrap items-center gap-xs p-xs rounded bg-light-surface-container-low border border-light-outline-variant">
+              <button role="tab" id="tab-d7" data-period="d7" aria-selected="true" tabindex="0" class="period-tab px-md py-sm rounded-sm bg-light-surface-container-lowest text-light-primary border border-light-outline-variant transition-colors duration-state-change">
+                <span class="font-label text-label-lg">D+0~D+7</span>
+              </button>
+              <button role="tab" id="tab-week" data-period="week" aria-selected="false" tabindex="-1" class="period-tab px-md py-sm rounded-sm text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change">
+                <span class="font-label text-label-lg">이번 주</span>
+              </button>
+              <button role="tab" id="tab-next" data-period="next" aria-selected="false" tabindex="-1" class="period-tab px-md py-sm rounded-sm text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change">
+                <span class="font-label text-label-lg">다음 주</span>
+              </button>
+              <button role="tab" id="tab-month" data-period="month" aria-selected="false" tabindex="-1" class="period-tab px-md py-sm rounded-sm text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change">
+                <span class="font-label text-label-lg">이달 전체</span>
+              </button>
+            </div>
+
+            <!-- Export Button -->
+            <button type="button" id="export-btn" class="inline-flex items-center justify-center gap-sm px-lg py-md rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-2">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">download</span>
+              <span class="font-label text-label-lg">정산 내역 내보내기</span>
+            </button>
+          </div>
+        </header>
+
+        <!-- Excel Drag & Drop Upload Strip -->
+        <section id="uploadZone" aria-label="주문 엑셀 파일 업로드" class="upload-zone bg-light-surface-container-lowest border border-dashed border-light-outline-variant rounded-md p-lg flex flex-col lg:flex-row lg:items-center justify-between gap-lg">
+          <div class="flex items-start sm:items-center gap-md min-w-0">
+            <div class="w-11 h-11 rounded-md bg-light-surface-container text-light-primary flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-headline-md" aria-hidden="true">upload_file</span>
+            </div>
+            <div class="flex flex-col gap-xs min-w-0">
+              <div class="flex flex-wrap items-center gap-sm">
+                <strong class="font-title text-title-md text-light-on-surface">주문 엑셀 파일 업로드 (드래그 앤 드롭 지원)</strong>
+                <span class="px-sm py-0.5 rounded-full bg-light-surface-container-low text-light-on-surface-variant font-mono text-label-sm">.xlsx · .xls</span>
+              </div>
+              <p class="font-body text-body-md text-light-on-surface-variant">
+                첫 번째 시트의 입금일·결제방법·결제금액·취소금액을 자동 인식합니다. 여러 파일을 한 번에 끌어다 놓아도 중복 주문은 자동 제외됩니다.
+              </p>
+              <div id="message" class="font-label text-label-md text-light-primary min-h-[18px]" role="status"></div>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-sm shrink-0">
+            <label class="inline-flex items-center justify-center gap-sm px-lg py-md rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors duration-state-change cursor-pointer">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">folder_open</span>
+              <span class="font-label text-label-lg">엑셀 파일 선택</span>
+              <input id="fileInput" type="file" accept=".xlsx,.xls" multiple class="hidden">
+            </label>
+
+            <button type="button" id="load-sample-btn" class="inline-flex items-center justify-center gap-sm px-md py-md rounded bg-light-surface-container-low text-light-primary border border-light-outline-variant hover:bg-light-surface-container transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">science</span>
+              <span class="font-label text-label-lg">샘플 체험</span>
+            </button>
+
+            <button type="button" id="clear-data-btn" class="hidden inline-flex items-center justify-center gap-xs px-md py-md rounded bg-light-surface-container-lowest text-light-tertiary border border-light-outline-variant hover:bg-light-warning-container transition-colors duration-state-change" title="저장된 주문 데이터 초기화">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">delete_outline</span>
+              <span class="font-label text-label-lg">초기화</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- Row 1: Top KPI Summary Cards -->
+        <section aria-label="핵심 정산 요약" class="grid grid-cols-1 md:grid-cols-3 gap-lg items-stretch">
+          <!-- KPI 1 -->
+          <article class="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-xl flex flex-col justify-between gap-md">
+            <header class="flex items-center justify-between gap-sm">
+              <h2 id="kpi-total-label" class="font-label text-label-lg text-light-on-surface-variant">D+0~D+7 정산 예정 총액</h2>
+              <span class="material-symbols-outlined text-light-primary text-title-lg" aria-hidden="true">account_balance_wallet</span>
+            </header>
+            <div class="flex flex-col gap-xs">
+              <p id="kpi-total-amount" class="font-display text-display-lg-mobile lg:text-display-lg text-light-on-surface tabular-nums">0원</p>
+              <div class="flex flex-wrap items-center gap-sm">
+                <span id="kpi-range-badge" class="px-sm py-xs rounded-full bg-light-success-container text-light-on-success-container font-label text-label-md tabular-nums">기간 계산 중</span>
+                <span id="kpi-total-fee" class="font-body text-body-md text-light-on-surface-variant tabular-nums">PG 수수료 0원 차감 후</span>
+              </div>
+            </div>
+          </article>
+
+          <!-- KPI 2 -->
+          <article class="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-xl flex flex-col justify-between gap-md">
+            <header class="flex items-center justify-between gap-sm">
+              <h2 id="kpi-today-label" class="font-label text-label-lg text-light-on-surface-variant">기준일 입금 예정</h2>
+              <span class="material-symbols-outlined text-light-secondary text-title-lg" aria-hidden="true">event_available</span>
+            </header>
+            <div class="flex flex-col gap-xs">
+              <p id="kpi-today-amount" class="font-display text-display-lg-mobile lg:text-display-lg text-light-on-surface tabular-nums">0원</p>
+              <p id="kpi-today-sub" class="font-body text-body-md text-light-on-surface-variant text-balance tabular-nums">기준일 입금 예정 내역이 없습니다.</p>
+            </div>
+          </article>
+
+          <!-- KPI 3 -->
+          <article class="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-xl flex flex-col justify-between gap-md">
+            <header class="flex items-center justify-between gap-sm">
+              <h2 class="font-label text-label-lg text-light-on-surface-variant">예정 정산 건수 · 취소 확인</h2>
+              <span id="kpi-cancel-badge" role="status" class="inline-flex items-center gap-xs px-md py-xs rounded-full bg-light-surface-container text-light-on-surface-variant whitespace-nowrap">
+                <span class="font-label text-label-md tabular-nums">취소 0건</span>
+              </span>
+            </header>
+            <div class="flex flex-wrap items-end justify-between gap-md">
+              <div class="flex flex-col gap-xs min-w-0">
+                <p id="kpi-due-count" class="font-display text-display-lg-mobile lg:text-display-lg text-light-on-surface tabular-nums">0건</p>
+                <p id="kpi-order-sub" class="font-body text-body-md text-light-on-surface-variant text-balance tabular-nums">누적 업로드 주문 0건</p>
+              </div>
+              <button type="button" id="filter-cancel-btn" class="px-md py-sm rounded bg-light-surface-container-low text-light-primary border border-light-outline-variant hover:bg-light-surface-container transition-colors duration-state-change shrink-0">
+                <span class="font-label text-label-md">취소 건만 보기</span>
+              </button>
+            </div>
+          </article>
+        </section>
+
+        <!-- Row 2: Payment Method Breakdown + Daily Payout Timeline -->
+        <section aria-label="결제수단별 비중 및 일자별 입금 일정" class="grid grid-cols-1 xl:grid-cols-12 gap-lg items-stretch">
+
+          <!-- Left: Payment Method Breakdown (5 cols) -->
+          <article class="xl:col-span-5 h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-xl flex flex-col justify-between gap-lg">
+            <header class="flex items-center justify-between gap-sm">
+              <div class="flex flex-col gap-xs">
+                <h2 class="font-title text-title-lg text-light-on-surface">결제수단별 정산 비중</h2>
+                <p class="font-body text-body-md text-light-on-surface-variant">결제수단을 클릭하면 아래 상세 내역이 필터링됩니다.</p>
+              </div>
+              <button type="button" id="reset-method-btn" class="hidden px-sm py-xs rounded bg-light-surface-container-low text-light-primary font-label text-label-md hover:bg-light-surface-container">필터 해제</button>
+            </header>
+
+            <div id="methodBreakdown" class="flex flex-col gap-md"></div>
+          </article>
+
+          <!-- Right: Daily Payout Timeline Chart (7 cols) -->
+          <article class="xl:col-span-7 h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-xl flex flex-col justify-between gap-lg">
+            <header class="flex flex-col sm:flex-row sm:items-center justify-between gap-sm">
+              <div class="flex flex-col gap-xs">
+                <h2 id="timeline-title" class="font-title text-title-lg text-light-on-surface">일자별 입금 예정 타임라인</h2>
+                <p class="font-body text-body-md text-light-on-surface-variant text-balance">날짜 막대를 클릭하면 해당 입금일 내역만 모아볼 수 있습니다.</p>
+              </div>
+              <div id="timelineLegend" class="flex flex-wrap items-center gap-md">
+                <span class="inline-flex items-center gap-xs font-label text-label-md text-light-on-surface-variant">
+                  <span class="w-2.5 h-2.5 rounded-full bg-light-primary"></span> 신용카드
+                </span>
+                <span class="inline-flex items-center gap-xs font-label text-label-md text-light-on-surface-variant">
+                  <span class="w-2.5 h-2.5 rounded-full bg-light-secondary"></span> 간편결제
+                </span>
+                <span class="inline-flex items-center gap-xs font-label text-label-md text-light-on-surface-variant">
+                  <span class="w-2.5 h-2.5 rounded-full bg-light-warning"></span> 계좌결제
+                </span>
+              </div>
+            </header>
+
+            <!-- Vertical Stacked Bar Chart -->
+            <div id="timelineChart" class="pt-lg pb-sm border-b border-light-outline-variant min-h-[250px] flex items-end"></div>
+
+            <!-- Summary Note Strip -->
+            <footer class="flex flex-col sm:flex-row sm:items-center justify-between gap-md p-md rounded bg-light-surface-container-low">
+              <div class="flex items-center gap-sm">
+                <span class="material-symbols-outlined text-light-primary text-title-md shrink-0" aria-hidden="true">info</span>
+                <span id="timelineNote" class="font-body text-body-md text-light-on-surface">
+                  주말 및 등록 공휴일을 제외한 영업일 기준으로 입금 예정일이 자동 계산됩니다.
+                </span>
+              </div>
+              <span id="activeDatePill" class="hidden inline-flex items-center gap-xs px-sm py-xs rounded-full bg-light-primary text-light-on-primary font-mono text-label-md shrink-0"></span>
+            </footer>
+          </article>
+        </section>
+
+        <!-- Row 3: Detailed Settlement Table & Matrix View -->
+        <section aria-label="결제수단별 정산 예정 상세 내역" class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-xl flex flex-col gap-lg">
+          <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-md">
+            <div class="flex flex-col gap-xs">
+              <div class="flex flex-wrap items-center gap-sm">
+                <h2 class="font-title text-title-lg text-light-on-surface">정산 예정 상세 집계</h2>
+                <span id="tableTotalPill" class="px-md py-xs rounded-full bg-light-surface-container text-light-primary font-label text-label-md tabular-nums">합계 0원</span>
+              </div>
+              <p id="tableSubtext" class="font-body text-body-md text-light-on-surface-variant">선택한 기간의 일자별 집계표와 건별 정산 내역을 전환해 확인할 수 있습니다.</p>
+            </div>
+
+            <!-- View Mode Toggle -->
+            <div role="tablist" aria-label="테이블 보기 전환" class="inline-flex items-center gap-xs p-xs rounded bg-light-surface-container-low border border-light-outline-variant self-start lg:self-auto">
+              <button type="button" role="tab" data-view="matrix" aria-selected="true" class="view-tab px-md py-sm rounded-sm bg-light-surface-container-lowest text-light-primary border border-light-outline-variant font-label text-label-md transition-colors duration-state-change">
+                일자·수단별 집계표
+              </button>
+              <button type="button" role="tab" data-view="detail" aria-selected="false" class="view-tab px-md py-sm rounded-sm text-light-on-surface-variant hover:text-light-on-surface font-label text-label-md transition-colors duration-state-change">
+                건별 상세 내역
+              </button>
+            </div>
+          </div>
+
+          <!-- Filter Chips & Search (used primarily in Detail view, also highlights matrix column) -->
+          <div id="detailControls" class="flex flex-col lg:flex-row lg:items-center justify-between gap-md">
+            <div id="filterChips" class="flex flex-wrap items-center gap-xs" role="group" aria-label="결제수단 필터"></div>
+
+            <div class="relative w-full lg:w-72">
+              <span class="material-symbols-outlined text-light-on-surface-variant text-title-md absolute left-md top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true">search</span>
+              <input id="settlement-search" type="search" placeholder="주문번호, 결제수단, 날짜 검색" aria-label="주문번호, 결제수단, 날짜 검색" class="w-full pl-3xl pr-md py-sm rounded bg-light-surface-container-low border border-light-outline-variant text-light-on-surface placeholder:text-light-on-surface-variant font-body text-body-md focus:outline-none focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+            </div>
+          </div>
+
+          <!-- View A: Daily x Method Matrix Table -->
+          <div id="matrixView" class="w-full overflow-x-auto border border-light-outline-variant rounded">
+            <table class="w-full text-left border-collapse min-w-[820px]">
+              <thead id="matrixHead" class="bg-light-surface-container-low border-b border-light-outline-variant"></thead>
+              <tbody id="matrixBody" class="divide-y divide-light-outline-variant"></tbody>
+            </table>
+          </div>
+
+          <!-- View B: Itemized Settlement Table -->
+          <div id="detailView" class="hidden w-full overflow-x-auto border border-light-outline-variant rounded">
+            <table class="w-full text-left border-collapse min-w-[820px]">
+              <thead class="bg-light-surface-container-low border-b border-light-outline-variant">
+                <tr>
+                  <th scope="col" class="px-md py-md text-light-on-surface-variant whitespace-nowrap font-label text-label-md">입금 예정일</th>
+                  <th scope="col" class="px-md py-md text-light-on-surface-variant whitespace-nowrap font-label text-label-md">결제수단 / 주문정보</th>
+                  <th scope="col" class="px-md py-md text-light-on-surface-variant whitespace-nowrap font-label text-label-md">입금(결제)일</th>
+                  <th scope="col" class="px-md py-md text-right text-light-on-surface-variant whitespace-nowrap font-label text-label-md">취소 차감 후 결제액</th>
+                  <th scope="col" class="px-md py-md text-right text-light-on-surface-variant whitespace-nowrap font-label text-label-md">PG 수수료 (3.3%)</th>
+                  <th scope="col" class="px-md py-md text-right text-light-on-surface-variant whitespace-nowrap font-label text-label-md">예상 실입금액</th>
+                  <th scope="col" class="px-md py-md text-center text-light-on-surface-variant whitespace-nowrap font-label text-label-md">정산 상태</th>
+                </tr>
+              </thead>
+              <tbody id="detailBody" class="divide-y divide-light-outline-variant"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Row 4: Settlement Rules & Holiday Calendar -->
+        <section aria-label="정산 기준 및 공휴일 설정" class="grid grid-cols-1 xl:grid-cols-12 gap-lg items-stretch">
+          <!-- Settlement Rules (7 cols) -->
+          <article class="xl:col-span-7 bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-xl flex flex-col justify-between gap-lg">
+            <div class="flex flex-col gap-md">
+              <header class="flex items-center justify-between gap-sm">
+                <div class="flex flex-col gap-xs">
+                  <h2 class="font-title text-title-lg text-light-on-surface">결제수단별 정산 기준</h2>
+                  <p class="font-body text-body-md text-light-on-surface-variant">밥상충전소 PG 정산 주기 및 수수료 산정 기준입니다.</p>
+                </div>
+                <span class="px-md py-xs rounded-full bg-light-surface-container text-light-primary font-label text-label-md tabular-nums">PG 수수료 3.3%</span>
+              </header>
+
+              <div id="rulesGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-sm"></div>
+            </div>
+
+            <footer class="p-md rounded bg-light-surface-container-low font-body text-body-md text-light-on-surface-variant">
+              예상 정산액 = (결제금액 - 주문취소금액)에서 PG 수수료 3.3%(건별 원 단위 반올림)를 차감한 금액입니다.
+            </footer>
+          </article>
+
+          <!-- Holiday Calendar (5 cols) -->
+          <article class="xl:col-span-5 bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-xl flex flex-col justify-between gap-lg">
+            <div class="flex flex-col gap-md">
+              <header class="flex items-center justify-between gap-sm">
+                <div class="flex flex-col gap-xs">
+                  <h2 class="font-title text-title-lg text-light-on-surface">공휴일 달력</h2>
+                  <p class="font-body text-body-md text-light-on-surface-variant">주말은 자동 제외되며, 법정 공휴일을 추가하면 정산일이 즉시 재계산됩니다.</p>
+                </div>
+                <span id="holidayCountBadge" class="px-sm py-xs rounded-full bg-light-surface-container text-light-primary font-label text-label-md tabular-nums">0일</span>
+              </header>
+
+              <form id="holidayForm" class="flex items-center gap-sm">
+                <input id="holidayDate" type="date" required aria-label="공휴일 날짜" class="flex-1 min-w-0 rounded bg-light-surface-container-low border border-light-outline-variant text-light-on-surface font-mono text-mono-md focus:border-light-primary focus:ring-light-primary">
+                <button type="submit" class="px-lg py-sm rounded bg-light-surface-container-low text-light-primary border border-light-outline-variant hover:bg-light-surface-container font-label text-label-lg transition-colors duration-state-change shrink-0">
+                  공휴일 추가
+                </button>
+              </form>
+
+              <div id="holidayList" class="flex flex-wrap gap-sm"></div>
+            </div>
+
+            <footer class="font-label text-label-md text-light-on-surface-variant pt-md border-t border-light-outline-variant">
+              업로드한 주문 자료와 공휴일은 현재 브라우저(`localStorage`)에 안전하게 보관됩니다.
+            </footer>
+          </article>
+        </section>
+
+      </div>
+    </main>
+  </div>
+
+  <!-- Toast Notice -->
+  <div id="toast" role="status" aria-live="polite" class="toast-banner hidden-toast fixed bottom-xl right-xl z-50 flex items-center gap-sm px-lg py-md rounded-md bg-light-inverse-surface text-light-inverse-on-surface shadow-lg max-w-md">
+    <span class="material-symbols-outlined text-light-inverse-primary text-title-md shrink-0" aria-hidden="true">info</span>
+    <span id="toastText" class="font-label text-label-lg"></span>
+  </div>
+
+  <script src="./assets/api-settings.js"></script>
+  <script src="./assets/settlement.js"></script>
+</body>
+</html>
