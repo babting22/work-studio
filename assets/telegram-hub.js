@@ -408,6 +408,36 @@
     }).join('');
   }
 
+  function isOrchestrationStale(orch) {
+    if (!orch || orch.status !== 'running') return false;
+    if (orch.updatedAtIso) {
+      const ts = Date.parse(orch.updatedAtIso);
+      if (Number.isFinite(ts) && Date.now() - ts > 2 * 60 * 1000) return true;
+    }
+    // Also detect older format without updatedAtIso by parsing "M/D HH:MM"
+    const m = String(orch.updatedAt || orch.startedAt || '').match(/^(\d{1,2})\/(\d{1,2})\s+(\d{1,2}):(\d{2})$/);
+    if (m) {
+      const now = new Date();
+      const dt = new Date(now.getFullYear(), Number(m[1]) - 1, Number(m[2]), Number(m[3]), Number(m[4]));
+      if (now.getTime() - dt.getTime() > 2 * 60 * 1000) return true;
+    }
+    return false;
+  }
+
+  function resetStuckOrchestration() {
+    const meta = readMeta();
+    meta.orchestration = defaultOrchestration();
+    meta.tasks = (meta.tasks || []).map(t =>
+      t.agentStatus === 'running'
+        ? { ...t, status: 'done', agentStatus: 'error', completedBy: getEditorName(), completedLabel: nowLabel(), completedNote: '시간 초과 초기화' }
+        : t
+    );
+    writeMeta(meta);
+    renderOrchestrationBoard();
+    renderOrchestrationModalBody();
+    showHubToast('멈춰 있던 AI 오케스트레이션 상태를 초기화했습니다.');
+  }
+
   /* ── Top Live AI Orchestration Board ─────────────────────── */
   function renderOrchestrationBoard() {
     const main = document.querySelector('main > div') || document.querySelector('main');
@@ -415,6 +445,7 @@
     ensureOrchStyles();
 
     const orch = getOrchestrationState();
+    const isStale = isOrchestrationStale(orch);
     let board = document.getElementById('ruah-ai-orch-board');
 
     // Only auto-show top board when an AI orchestration run is active or completed
@@ -423,10 +454,10 @@
       return;
     }
 
-    if (orch.status === 'running') {
+    if (orch.status === 'running' && !isStale) {
       sessionStorage.removeItem(ORCH_COLLAPSED_KEY);
     }
-    const isCollapsed = sessionStorage.getItem(ORCH_COLLAPSED_KEY) === '1' && orch.status !== 'running';
+    const isCollapsed = sessionStorage.getItem(ORCH_COLLAPSED_KEY) === '1' && (orch.status !== 'running' || isStale);
 
     if (!board) {
       board = document.createElement('section');
@@ -441,11 +472,13 @@
       }
     }
 
-    const statusChip = orch.status === 'running'
-      ? `<span style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:#D6F0F0;color:#005254;font-size:11px;font-weight:700;"><i class="ruah-pulse-dot"></i>AI 에이전트 가동 중 · ${orch.progress}%</span>`
-      : orch.status === 'error'
-        ? '<span style="padding:3px 9px;border-radius:999px;background:#FDECEB;color:#BA1A1A;font-size:11px;font-weight:700;">⚠️ 처리 오류</span>'
-        : `<span style="padding:3px 9px;border-radius:999px;background:#DCEFE0;color:#1D5B45;font-size:11px;font-weight:700;">✅ 오케스트레이션 완료 (${escapeHtml(orch.updatedAt || '')})</span>`;
+    const statusChip = isStale
+      ? '<span style="padding:3px 9px;border-radius:999px;background:#FFF0DC;color:#8A4B00;font-size:11px;font-weight:700;">⚠️ 응답 시간 초과 · 초기화 후 재지시 필요</span>'
+      : orch.status === 'running'
+        ? `<span style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:#D6F0F0;color:#005254;font-size:11px;font-weight:700;"><i class="ruah-pulse-dot"></i>AI 에이전트 가동 중 · ${orch.progress}%</span>`
+        : orch.status === 'error'
+          ? '<span style="padding:3px 9px;border-radius:999px;background:#FDECEB;color:#BA1A1A;font-size:11px;font-weight:700;">⚠️ 처리 오류</span>'
+          : `<span style="padding:3px 9px;border-radius:999px;background:#DCEFE0;color:#1D5B45;font-size:11px;font-weight:700;">✅ 오케스트레이션 완료 (${escapeHtml(orch.updatedAt || '')})</span>`;
 
     board.innerHTML = `
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
@@ -456,6 +489,7 @@
           ${orch.targetName ? `<span style="font-size:12px;color:#424841;font-weight:600;">· ${escapeHtml(orch.targetName)}</span>` : ''}
         </div>
         <div style="display:flex;align-items:center;gap:6px;">
+          ${(isStale || orch.status === 'error') ? '<button type="button" data-reset-orch style="border:1px solid #E5B98A;background:#FFF6EA;color:#8A4B00;border-radius:999px;padding:4px 10px;font-size:11.5px;font-weight:700;cursor:pointer;">상태 초기화</button>' : ''}
           <button type="button" data-open-orch-modal style="border:1px solid #9EC4A3;background:#F5FBF2;color:#1D5B45;border-radius:999px;padding:4px 10px;font-size:11.5px;font-weight:700;cursor:pointer;">관제판 전체 보기</button>
           <button type="button" data-toggle-orch-board style="border:1px solid #D3DBD2;background:#FFFFFF;color:#5A625B;border-radius:999px;padding:4px 9px;font-size:11.5px;font-weight:600;cursor:pointer;">${isCollapsed ? '펼치기 ▾' : '접기 ▴'}</button>
         </div>
@@ -470,6 +504,7 @@
       `}
     `;
 
+    board.querySelector('[data-reset-orch]')?.addEventListener('click', resetStuckOrchestration);
     board.querySelector('[data-open-orch-modal]')?.addEventListener('click', openOrchestrationModal);
     board.querySelector('[data-toggle-orch-board]')?.addEventListener('click', () => {
       if (isCollapsed) sessionStorage.removeItem(ORCH_COLLAPSED_KEY);
