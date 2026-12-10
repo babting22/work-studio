@@ -803,10 +803,11 @@
         </div>
       `),
       ...done.map(t => `
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 11px;border-radius:8px;background:#F8FBF7;border:1px solid #E3EAE1;opacity:0.85;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 11px;border-radius:8px;background:${t.isAgentJob ? '#F4FAF5' : '#F8FBF7'};border:1px solid ${t.isAgentJob ? '#CFE3D2' : '#E3EAE1'};">
           <div style="min-width:0;flex:1;">
-            <div style="font-size:12px;color:#5A625B;text-decoration:line-through;">#${escapeHtml(t.no)} ${escapeHtml(t.text)}</div>
-            <div style="font-size:11px;color:#1D5B45;">✓ 완료: ${escapeHtml(t.completedBy || '직원')} (${escapeHtml(t.completedLabel || '')})${t.completedNote ? ` · ${escapeHtml(t.completedNote)}` : ''}</div>
+            <div style="font-size:12.5px;color:${t.isAgentJob ? '#171D18' : '#5A625B'};${t.isAgentJob ? 'font-weight:600;' : 'text-decoration:line-through;'}">#${escapeHtml(t.no)} ${escapeHtml(t.text)}</div>
+            <div style="margin-top:2px;font-size:11px;color:#1D5B45;">✓ 완료 보고: ${escapeHtml(t.completedBy || '직원')} (${escapeHtml(t.completedLabel || '')})${t.completedNote ? ` · ${escapeHtml(t.completedNote)}` : ''}</div>
+            ${renderTaskLinksHtml(t.links)}
           </div>
         </div>
       `)
