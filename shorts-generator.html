@@ -218,10 +218,9 @@
               <!-- Duration & Voice -->
               <div class="grid grid-cols-1 md:grid-cols-2 gap-md">
                 <div class="flex flex-col gap-xs">
-                  <span class="font-label text-label-md text-light-on-surface-variant">영상 길이</span>
+                  <span class="font-label text-label-md text-light-on-surface-variant">영상 길이 (기본 30초 · 자막 길이에 맞춰 자동 조정)</span>
                   <div class="flex flex-wrap gap-xs">
-                    <button type="button" data-dur="15" class="dur-chip px-md py-xs rounded-full bg-light-primary text-light-on-primary font-label text-label-md tabular-nums transition-colors duration-state-change">15초 요약</button>
-                    <button type="button" data-dur="30" class="dur-chip px-md py-xs rounded-full bg-light-surface-container-low text-light-on-surface-variant border border-light-outline-variant font-label text-label-md tabular-nums transition-colors duration-state-change">30초 스토리</button>
+                    <button type="button" data-dur="30" class="dur-chip px-md py-xs rounded-full bg-light-primary text-light-on-primary font-label text-label-md tabular-nums transition-colors duration-state-change">30초 스토리 (기본)</button>
                     <button type="button" data-dur="45" class="dur-chip px-md py-xs rounded-full bg-light-surface-container-low text-light-on-surface-variant border border-light-outline-variant font-label text-label-md tabular-nums transition-colors duration-state-change">45초 레시피</button>
                   </div>
                 </div>
@@ -303,10 +302,21 @@
               <header class="flex items-center justify-between gap-sm">
                 <div class="flex flex-col gap-xs">
                   <h2 class="font-title text-title-lg text-light-on-surface">2. 자동 생성된 4컷 씬 &amp; 자막</h2>
-                  <p class="font-body text-body-md text-light-on-surface-variant text-pretty">각 씬을 클릭해 9:16 화면을 미리 보거나 자막 문구·배경 이미지를 직접 수정할 수 있습니다.</p>
+                  <p class="font-body text-body-md text-light-on-surface-variant text-pretty">4컷 모두 서로 다른 고유 이미지로 자동 배치됩니다. 각 씬을 클릭해 자막·배경을 수정하거나 컷별 AI 새 장면을 생성할 수 있습니다.</p>
                 </div>
-                <span id="total-duration-label" class="font-mono text-mono-md text-light-primary tabular-nums shrink-0">총 15.0초</span>
+                <span id="total-duration-label" class="font-mono text-mono-md text-light-primary tabular-nums shrink-0">총 30.0초</span>
               </header>
+
+              <div id="sceneDiversityBanner" class="hidden p-md rounded bg-light-warning-container/60 border border-light-warning/40 flex flex-wrap items-center justify-between gap-sm">
+                <div class="flex items-center gap-xs min-w-0 flex-1">
+                  <span class="material-symbols-outlined text-title-md text-light-on-warning-container shrink-0" aria-hidden="true">photo_library</span>
+                  <span id="sceneDiversityText" class="font-label text-label-md text-light-on-warning-container">동일 이미지 중복 방지를 위해 부족한 컷의 이미지를 채워주세요.</span>
+                </div>
+                <button type="button" id="fill-missing-scenes-btn" class="inline-flex items-center gap-xs px-sm py-1 rounded bg-light-secondary text-light-on-secondary hover:opacity-90 font-label text-label-sm shrink-0 disabled:opacity-60 transition-opacity duration-state-change">
+                  <span class="material-symbols-outlined text-label-lg" aria-hidden="true">auto_awesome</span>
+                  <span id="fill-missing-scenes-label">부족한 컷만 AI 9:16 채우기</span>
+                </button>
+              </div>
 
               <div id="sceneList" class="flex flex-col gap-sm"></div>
 
