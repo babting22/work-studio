@@ -249,15 +249,16 @@
   function detectCategoryKind(product) {
     const nameText = `${product.productName || ''}`.toLowerCase();
     const fullText = `${product.productName || ''} ${product.notes || ''}`.toLowerCase();
-    if (/밀가루|백밀|통밀|우리밀|박력분|중력분|강력분|부침가루|튀김가루|핫케이크|쌀가루|찹쌀가루|미숫가루|곡물가루/.test(nameText)) return 'flour';
+    if (/국수|소면|중면|칼국수|우동|라면|파스타|냉면|막국수|쫄면|당면|쌀국수|만두|면/.test(nameText)) return 'noodle';
+    if (/밀가루|백밀가루|통밀가루|박력분|중력분|강력분|부침가루|튀김가루|핫케이크가루|쌀가루|찹쌀가루|미숫가루|곡물가루/.test(nameText)) return 'flour';
     if (/떡국|떡볶이|가래떡|인절미|현미떡|오색떡|떡/.test(nameText)) return 'ricecake';
     if (/유정란|계란|달걀|난각|구운란/.test(nameText)) return 'egg';
     if (/두부|순두부|콩물|두유|청국장|된장/.test(nameText)) return 'tofu';
     if (/한우|한돈|소고기|돼지고기|삼겹|목살|불고기|갈비|닭|오리|차돌/.test(nameText)) return 'meat';
     if (/고등어|연어|새우|갈치|오징어|전복|멸치|미역|다시마|김|수산|생선/.test(nameText)) return 'seafood';
     if (/사과|딸기|귤|감귤|배|토마토|고구마|감자|양배추|채소|샐러드|나물|버섯|과일/.test(nameText)) return 'produce';
-    if (/국수|칼국수|우동|라면|파스타|소면|만두|면/.test(nameText)) return 'noodle';
-    if (/밀가루|백밀|통밀|우리밀|부침가루/.test(fullText)) return 'flour';
+    if (/국수|소면|칼국수|우동/.test(fullText)) return 'noodle';
+    if (/밀가루|백밀가루|통밀가루|부침가루/.test(fullText)) return 'flour';
     if (/떡국|떡볶이|가래떡/.test(fullText)) return 'ricecake';
     if (/유정란|계란|달걀|난각/.test(fullText)) return 'egg';
     return 'general';
@@ -807,7 +808,7 @@
 
   /* ── Gemini REST Helper (CORS-Safe + Google Search Grounding) ── */
   async function callGeminiJsonWithSearch(apiKey, prompt, useGoogleSearch = true) {
-    const models = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+    const models = ['gemini-4-hydrogen', 'gemini-3.5-flash-lite', 'gemini-2.5-flash'];
     let lastErr = '';
 
     for (const model of models) {
@@ -818,7 +819,9 @@
             contents: [{ parts: [{ text: prompt }] }]
           };
           if (withSearch) {
-            payload.tools = [{ google_search: {} }];
+            payload.tools = [{ googleSearch: {} }];
+          } else {
+            payload.generationConfig = { responseMimeType: 'application/json' };
           }
 
           const res = await fetch(
@@ -841,13 +844,21 @@
           const data = await res.json();
           const cand = data?.candidates?.[0];
           const rawText = (cand?.content?.parts || []).map(p => p.text || '').join('\n');
-          const jsonMatch = rawText.match(/\{[\s\S]*\}/);
-          if (!jsonMatch) {
+          const stripped = rawText.replace(/```json\s*/gi, '').replace(/```\s*/g, '').trim();
+          const first = stripped.indexOf('{');
+          const last = stripped.lastIndexOf('}');
+          if (first < 0 || last <= first) {
             lastErr = `${model}: JSON 형식 응답 누락`;
             continue;
           }
 
-          const parsed = JSON.parse(jsonMatch[0]);
+          const candidateStr = stripped.slice(first, last + 1);
+          let parsed;
+          try {
+            parsed = JSON.parse(candidateStr);
+          } catch {
+            parsed = JSON.parse(candidateStr.replace(/,\s*([}\]])/g, '$1').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, ''));
+          }
           const groundingChunks = cand?.groundingMetadata?.groundingChunks || [];
           const sources = [];
           const seenUrls = new Set();
@@ -1242,6 +1253,8 @@
       : [
           '당신은 한국 네이버 블로그·네이버 데이터랩·네이버 쇼핑 SEO 전문 리서처입니다.',
           'Google 검색을 활용해 아래 상품과 관련해 한국 소비자들이 네이버에서 실제로 많이 검색하는 인기 키워드, 레시피 검색어, 구매 비교 검색어, 보관·손질 롱테일 키워드를 조사하세요.',
+          product.productBrand ? `브랜드 / 제조사: ${product.productBrand}` : '',
+          product.labelInfo?.ingredients ? `실제 원재료: ${product.labelInfo.ingredients}` : '',
           `상품명: ${product.productName}`,
           `대표 키워드: ${mainKeyword}`,
           `카테고리: ${product.category || ''}`,
