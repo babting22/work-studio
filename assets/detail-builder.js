@@ -249,11 +249,26 @@
   let state = loadDraft();
 
   function buildHandoffPayload() {
-    const combinedImages = [...state.images.filter(i => !i.isDefaultSample || /유정란|계란/.test(state.productName))];
-    for (const key of state.sectionOrder) {
+    const seenSrc = new Set();
+    const combinedImages = [];
+    const pushUniqueImage = img => {
+      if (!img || !img.src || seenSrc.has(img.src)) return;
+      seenSrc.add(img.src);
+      combinedImages.push(img);
+    };
+
+    const userImgs = state.images.filter(i => !i.isDefaultSample || /유정란|계란/.test(state.productName));
+    userImgs.forEach(pushUniqueImage);
+
+    // Prioritize visually distinct section slots first so Shorts & Blog get diverse scenes (freshness, recipe, origin, reviews, shipping) before hero/problem composites
+    const diverseOrder = ['freshness', 'recipe', 'origin', 'reviews', 'shipping', 'hero', 'problem', ...state.sectionOrder];
+    const visitedKeys = new Set();
+    for (const key of diverseOrder) {
+      if (visitedKeys.has(key)) continue;
+      visitedKeys.add(key);
       const sec = state.sections[key];
-      if (sec && sec.generatedImage && combinedImages.length < 6) {
-        combinedImages.push({
+      if (sec && sec.generatedImage && combinedImages.length < 8) {
+        pushUniqueImage({
           id: `gen-${key}`,
           name: `AI실사_${SECTION_META[key].name}`,
           src: sec.generatedImage,
@@ -277,7 +292,7 @@
       freshnessTitle: state.sections.freshness.title,
       freshnessBody: state.sections.freshness.body,
       recipeTips: state.sections.recipe.tips,
-      images: combinedImages.slice(0, 6),
+      images: combinedImages.slice(0, 8),
       savedAt: new Date().toISOString()
     };
   }

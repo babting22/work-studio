@@ -130,10 +130,13 @@
   }
 
   const DURATION_SPLITS = {
-    15: [3, 4, 5, 3],
     30: [6, 8, 9, 7],
     45: [9, 12, 14, 10]
   };
+
+  function normalizeDuration(raw) {
+    return Number(raw) === 45 ? 45 : 30;
+  }
 
   const ROLE_META = [
     { role: '후킹', badgeClass: 'bg-light-surface-container text-light-on-surface-variant' },
@@ -263,11 +266,22 @@
         const cleanImgs = Array.isArray(raw.images)
           ? raw.images.filter(i => isEgg || !/product_eggs_/i.test(i.src || ''))
           : [];
+        const fallbackCheckpoints = isEgg
+          ? def.checkpoints
+          : [
+              { title: '엄선된 원물', desc: '깐깐한 품질 선별' },
+              { title: '위생 제조 관리', desc: '안심 품질 검수' },
+              { title: '신선 안전 포장', desc: '꼼꼼한 안심 배송' }
+            ];
         return {
           ...def,
+          ...(isEgg ? {} : {
+            freshnessTitle: `${raw.productName} 본연의 신선한 풍미`,
+            freshnessBody: `${raw.productName}의 품질과 식감을 그대로 살렸습니다.`
+          }),
           ...raw,
-          images: cleanImgs.length ? cleanImgs : def.images,
-          checkpoints: Array.isArray(raw.checkpoints) && raw.checkpoints.length >= 3 ? raw.checkpoints : def.checkpoints,
+          images: isEgg ? (cleanImgs.length ? cleanImgs : def.images) : cleanImgs,
+          checkpoints: Array.isArray(raw.checkpoints) && raw.checkpoints.length >= 3 ? raw.checkpoints : fallbackCheckpoints,
           isLinked: true
         };
       }
@@ -277,8 +291,144 @@
     return defaultProduct();
   }
 
+  /* ── Strict Unique & Visually Diverse 4-Scene Image Engine ── */
+  function dedupeImageList(rawImages) {
+    const list = Array.isArray(rawImages) ? rawImages : [];
+    const seen = new Set();
+    const unique = [];
+    for (const im of list) {
+      if (!im || !im.src) continue;
+      const resolved = resolveSampleDataUrl(im.src);
+      if (!resolved || seen.has(resolved)) continue;
+      seen.add(resolved);
+      unique.push({ ...im, src: resolved });
+    }
+    return unique;
+  }
+
+  function getImageVisualGroup(img, idx) {
+    const slot = String(img?.slot || '').toLowerCase();
+    const name = String(img?.name || '').toLowerCase();
+    if (slot === 'freshness' || /질감|근접|원물|신선|노른자|단면/.test(name)) return 'freshness';
+    if (slot === 'origin' || /산지|자연|농장|배경|제조/.test(name)) return 'origin';
+    if (slot === 'recipe' || /레시피|조리|요리|식탁|상차림|완성/.test(name)) return 'recipe';
+    if (slot === 'reviews' || /후기|가족|리뷰|먹방/.test(name)) return 'reviews';
+    if (slot === 'shipping' || /배송|포장|패키지|박스/.test(name)) return 'shipping';
+    if (slot === 'hero' || /대표|히어로|메인/.test(name)) return 'hero';
+    if (slot === 'problem' || /공감|고민|주방/.test(name)) return 'problem';
+    if (slot === 'shorts') return `shorts_${idx}`;
+    return `other_${idx}`;
+  }
+
+  function pickDiverseSceneIndices(images, sceneCount = 4) {
+    const uniqueImgs = dedupeImageList(images);
+    if (!uniqueImgs.length) return Array(sceneCount).fill(-1);
+
+    // Preferred visual diversity role per scene so 4 cuts look completely distinct (hero → macro/origin → cooking/recipe → dining/shipping)
+    const sceneSlotPrefs = [
+      ['hero', 'shorts_0', 'problem', 'recipe', 'freshness', 'origin', 'reviews', 'shipping'],
+      ['freshness', 'origin', 'shorts_1', 'problem', 'reviews', 'recipe', 'shipping', 'hero'],
+      ['recipe', 'reviews', 'shorts_2', 'freshness', 'origin', 'shipping', 'problem', 'hero'],
+      ['shipping', 'reviews', 'origin', 'shorts_3', 'recipe', 'problem', 'freshness', 'hero']
+    ];
+
+    const usedIndices = new Set();
+    const usedGroups = new Set();
+    const picked = [];
+
+    for (let s = 0; s < sceneCount; s++) {
+      if (usedIndices.size >= uniqueImgs.length) {
+        // Strictly DO NOT duplicate an already-used image! Mark as unassigned (-1) so user/AI fills a distinct cut.
+        picked.push(-1);
+        continue;
+      }
+
+      const prefs = sceneSlotPrefs[s] || [];
+      let bestIdx = -1;
+      let bestScore = -Infinity;
+
+      for (let i = 0; i < uniqueImgs.length; i++) {
+        if (usedIndices.has(i)) continue;
+        const group = getImageVisualGroup(uniqueImgs[i], i);
+        let score = 0;
+
+        // Strong preference for matching this scene's intended visual angle
+        const prefPos = prefs.indexOf(group);
+        if (prefPos >= 0) score += (20 - prefPos * 2);
+
+        // Strong penalty if another scene already used an image from the same visual family (e.g. hero upload + gen-hero)
+        if (usedGroups.has(group)) score -= 30;
+        // Also avoid pairing raw 'hero' and 'problem' (often same product silhouette on kitchen counter) when other categories exist
+        if (group === 'problem' && usedGroups.has('hero')) score -= 12;
+        if (group === 'hero' && usedGroups.has('problem')) score -= 12;
+
+        // Prefer matching natural AI shorts cut index if user generated 4 AI 9:16 scenes
+        if (uniqueImgs[i].slot === 'shorts' && i === s) score += 25;
+
+        // Slight tie-breaker toward spreading across the list
+        score -= Math.abs(i - s) * 0.1;
+
+        if (score > bestScore) {
+          bestScore = score;
+          bestIdx = i;
+        }
+      }
+
+      if (bestIdx >= 0) {
+        usedIndices.add(bestIdx);
+        usedGroups.add(getImageVisualGroup(uniqueImgs[bestIdx], bestIdx));
+      }
+      picked.push(bestIdx);
+    }
+
+    return picked;
+  }
+
+  function enforceUniqueSceneImages(scenes, images) {
+    if (!Array.isArray(scenes) || !scenes.length) return scenes;
+    const uniqueImgs = dedupeImageList(images);
+    const usedIndices = new Set();
+    const usedSrcs = new Set();
+
+    // Pass 1: Keep valid, unique assignments
+    scenes.forEach(sc => {
+      const idx = Number(sc.imgIdx);
+      if (Number.isInteger(idx) && idx >= 0 && idx < uniqueImgs.length && !usedIndices.has(idx) && !usedSrcs.has(uniqueImgs[idx].src)) {
+        usedIndices.add(idx);
+        usedSrcs.add(uniqueImgs[idx].src);
+      } else {
+        sc.imgIdx = -1;
+      }
+    });
+
+    // Pass 2: Fill unassigned scenes ONLY with unused unique images (diverse priority)
+    const diverseFallback = pickDiverseSceneIndices(uniqueImgs, scenes.length);
+    scenes.forEach((sc, sIdx) => {
+      if (sc.imgIdx >= 0) return;
+      const preferred = diverseFallback[sIdx];
+      if (preferred >= 0 && !usedIndices.has(preferred) && !usedSrcs.has(uniqueImgs[preferred].src)) {
+        sc.imgIdx = preferred;
+        usedIndices.add(preferred);
+        usedSrcs.add(uniqueImgs[preferred].src);
+        return;
+      }
+      for (let i = 0; i < uniqueImgs.length; i++) {
+        if (!usedIndices.has(i) && !usedSrcs.has(uniqueImgs[i].src)) {
+          sc.imgIdx = i;
+          usedIndices.add(i);
+          usedSrcs.add(uniqueImgs[i].src);
+          return;
+        }
+      }
+      sc.imgIdx = -1;
+    });
+
+    return scenes;
+  }
+
   function buildScenes(product, totalSec) {
-    const splits = DURATION_SPLITS[totalSec] || DURATION_SPLITS[15];
+    const safeDur = normalizeDuration(totalSec);
+    const splits = DURATION_SPLITS[safeDur] || DURATION_SPLITS[30];
     const cleanName = (product.productName || '밥상충전소 추천 상품').replace(/\[[^\]]*\]/g, '').trim();
     const mainKw = (product.blogMainKeyword || cleanName).trim();
     const trendKw = Array.isArray(product.blogTrendingKeywords) && product.blogTrendingKeywords.length
@@ -291,12 +441,10 @@
     const cp = product.checkpoints || defaultProduct().checkpoints;
     const freshTitle = product.freshnessTitle || '직접 확인하는 압도적인 신선함';
     const priceText = product.productPrice ? `밥상충전소 특가 ${product.productPrice}` : '밥상충전소 자사몰에서 만나보세요';
-    const imgCount = (product.images || []).length || 1;
-    const altImg = imgCount > 1 ? 1 : 0;
-    const thirdImg = imgCount > 2 ? 2 : altImg;
+    const pickedIndices = pickDiverseSceneIndices(product.images || [], splits.length);
 
     let captions;
-    if (totalSec === 45) {
+    if (safeDur === 45) {
       captions = [
         trendKw
           ? `요즘 인기 검색 '${trendKw}'! ${mainKw}, 이렇게 고르면 실패 없어요.`
@@ -307,7 +455,7 @@
           : `${freshTitle}! 기본 양념만 살짝 더해도 아이 반찬·한 그릇 요리가 5분 만에 완성됩니다.`,
         `${cp[2].title}으로 안전 배송! 지금 ${priceText}, 프로필·고정댓글 밥상충전소 링크에서 확인하세요.`
       ];
-    } else if (totalSec === 30) {
+    } else {
       captions = [
         trendKw
           ? `'${trendKw}' 찾고 계셨나요? ${mainKw} 핵심 비법 공개!`
@@ -318,15 +466,6 @@
           : `${freshTitle}! 받아보시면 원물 본연의 고소한 풍미 차이를 바로 느끼실 거예요.`,
         `${cp[2].title} 당일 출고 · ${priceText}! 고정댓글 밥상충전소 링크에서 바로 만나보세요.`
       ];
-    } else {
-      captions = [
-        trendKw
-          ? `${mainKw}, '${trendKw}' 고민 끝내는 선택!`
-          : `오늘 식탁에 올릴 ${cleanName}, ${cp[0].title} 확인하셨나요?`,
-        `${cp[0].desc} ${cp[0].title} · ${cp[1].title} 인증 완료`,
-        pairingHint ? `${freshTitle} · ${pairingHint.slice(0, 22)}` : `${freshTitle}!`,
-        `${priceText} · 프로필 링크 클릭!`
-      ];
     }
 
     return splits.map((dur, idx) => ({
@@ -334,41 +473,34 @@
       badgeClass: ROLE_META[idx].badgeClass,
       duration: dur,
       caption: captions[idx],
-      imgIdx: idx === 2 ? thirdImg : (idx === 1 ? altImg : 0)
+      imgIdx: pickedIndices[idx] ?? -1
     }));
   }
 
   function buildTopicScenes(topic, totalSec) {
-    const splits = DURATION_SPLITS[totalSec] || DURATION_SPLITS[15];
+    const safeDur = normalizeDuration(totalSec);
+    const splits = DURATION_SPLITS[safeDur] || DURATION_SPLITS[30];
     const preset = SHORTS_TOPIC_PRESETS[topic.category] || SHORTS_TOPIC_PRESETS.foodspot;
     const title = (topic.title || preset.defaultTitle).trim();
     const notes = (topic.notes || preset.defaultNotes).trim();
     const step1 = (topic.steps?.[0] || '').trim();
     const pairing1 = (topic.pairings?.[0] || '').replace(/^[①②③④\d.\s]+/, '').trim();
-    const imgs = topic.images || [];
-    const pickIdx = i => (imgs.length ? i % imgs.length : 0);
+    const pickedIndices = pickDiverseSceneIndices(topic.images || [], splits.length);
 
     let captions;
-    if (totalSec === 45) {
+    if (safeDur === 45) {
       captions = [
         `아직도 고민 중이라면 저장 필수! ${title}, 실패 없는 핵심만 45초에 정리해 드려요.`,
         step1 ? `첫 번째 포인트! ${step1}. ${notes}까지 미리 체크하면 헛걸음 없어요.` : `핵심 포인트는 ${notes}! 알고 가면 만족도가 완전히 달라집니다.`,
         pairing1 ? `여기에 ${pairing1} 코스까지 묶어 가면 하루가 2배 더 알차고 풍성해져요.` : `현지 단골 꿀팁과 추천 조합까지 챙기면 실패 확률 제로입니다.`,
         `전체 정리와 상세 팁은 프로필 블로그에서! 지금 저장해두고 꼭 활용해 보세요.`
       ];
-    } else if (totalSec === 30) {
+    } else {
       captions = [
         `요즘 인기 폭발 '${title}', 가기 전에 이것만 알고 가세요!`,
         step1 ? `핵심은 ${step1}! ${notes} 먼저 체크하세요.` : `${notes} — 직접 정리한 실패 없는 기준만 담았습니다.`,
         pairing1 ? `보너스 꿀팁: ${pairing1}까지 함께 즐기면 만족도 200%!` : `함께 즐기기 좋은 추천 코스까지 한 번에 챙겨 보세요.`,
         `저장해 두고 주말에 바로 써먹으세요! 자세한 글은 프로필 링크에 있어요.`
-      ];
-    } else {
-      captions = [
-        `${title}, 실패 없이 즐기는 핵심 3초 요약!`,
-        step1 || `${notes}`,
-        pairing1 ? `함께 추천: ${pairing1.slice(0, 24)}` : `이 조합만 알면 만족도 2배!`,
-        `저장 필수! 상세 정보는 프로필 블로그 확인`
       ];
     }
 
@@ -377,7 +509,7 @@
       badgeClass: ROLE_META[idx].badgeClass,
       duration: dur,
       caption: captions[idx],
-      imgIdx: pickIdx(idx)
+      imgIdx: pickedIndices[idx] ?? -1
     }));
   }
 
@@ -388,18 +520,58 @@
     return buildScenes(state.product, state.duration);
   }
 
+  function sanitizeShortsCaption(rawText) {
+    let text = String(rawText || '').trim();
+    if (!text) return '';
+
+    // If AI mistakenly output both [자막] ... and [내레이션(6초)] ... in one string, keep ONLY the clean natural spoken text
+    const narSplit = text.match(/(?:\[\s*(?:내레이션|나레이션|음성|성우|멘트)[^\]]*\]|\(\s*(?:내레이션|나레이션|음성|성우|멘트)[^)]*\))\s*:?\s*([\s\S]+)$/);
+    if (narSplit && narSplit[1] && narSplit[1].trim().length >= 8) {
+      text = narSplit[1].trim();
+    } else {
+      const colonNar = text.match(/(?:^|\n|\s)(?:내레이션|나레이션|성우)\s*(?:\([^)]*\))?\s*:\s*([\s\S]+)$/);
+      if (colonNar && colonNar[1] && colonNar[1].trim().length >= 8) {
+        text = colonNar[1].trim();
+      }
+    }
+
+    // Strip any bracketed or prefixed production labels ([자막], [내레이션(6초)], [1컷], 자막:, 1컷: 등) and stray leading ] or )
+    text = text
+      .replace(/(?:\[\s*(?:자막|내레이션|나레이션|음성|성우|멘트|화면|영상|장면|씬\s*\d*|scene\s*\d*|\d+컷|후킹|인증\s*소구|신선도\s*강조|구매\s*유도|CTA)[^\]]*\]|\(\s*(?:자막|내레이션|나레이션|음성|성우|멘트|화면|영상|장면|씬\s*\d*|scene\s*\d*|\d+컷|후킹|인증\s*소구|신선도\s*강조|구매\s*유도|CTA)[^)]*\))\s*:?\s*/gi, '')
+      .replace(/^(?:자막|내레이션|나레이션|음성|성우|멘트|\d+컷|씬\s*\d*|scene\s*\d*)\s*(?:\([^)]*\))?\s*[:\-·]\s*/gi, '')
+      .replace(/^[\]\)\s:·\-]+/, '')
+      .replace(/^\s*["'“”]+|["'“”]+\s*$/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    return text;
+  }
+
   function loadProductShortsState() {
     const product = loadSharedProduct();
+    product.images = dedupeImageList(product.images);
     try {
       const saved = JSON.parse(localStorage.getItem(SHORTS_DRAFT_KEY));
       if (saved && saved.scenes && saved.linkedProductName === product.productName) {
+        const dur = normalizeDuration(saved.duration);
+        const wasLegacy15 = Number(saved.duration) === 15;
+        const splits = DURATION_SPLITS[dur] || DURATION_SPLITS[30];
+        const cleanedScenes = saved.scenes.map((s, idx) => {
+          const hadLabel = /[\[(]\s*(?:자막|내레이션|나레이션)/.test(s.caption || '');
+          return {
+            ...s,
+            caption: sanitizeShortsCaption(s.caption),
+            duration: (hadLabel || wasLegacy15) ? (splits[idx] || s.duration) : s.duration
+          };
+        });
+        const dedupedScenes = enforceUniqueSceneImages(cleanedScenes, product.images);
         return {
           product,
-          duration: saved.duration || 15,
+          duration: dur,
           voice: normalizeVoiceId(saved.voice),
           bgmMood: normalizeBgmMood(saved.bgmMood),
           bgmVolume: Number.isFinite(Number(saved.bgmVolume)) ? Number(saved.bgmVolume) : 24,
-          scenes: saved.scenes
+          scenes: dedupedScenes
         };
       }
     } catch {
@@ -407,29 +579,44 @@
     }
     return {
       product,
-      duration: 15,
+      duration: 30,
       voice: 'female_announcer',
       bgmMood: 'auto',
       bgmVolume: 24,
-      scenes: buildScenes(product, 15)
+      scenes: buildScenes(product, 30)
     };
   }
 
   function loadTopicShortsState() {
     const sharedTopic = loadSharedTopic();
+    sharedTopic.images = dedupeImageList(sharedTopic.images);
     try {
       const saved = JSON.parse(localStorage.getItem(TOPIC_SHORTS_DRAFT_KEY));
       if (saved && saved.topic && saved.scenes) {
         // Prefer fresher blog topic if transferred after saved shorts draft
         const sharedTime = sharedTopic.isBlogLinked ? (JSON.parse(localStorage.getItem(SHARED_TOPIC_KEY))?.savedAt || '') : '';
         if (!sharedTime || (saved.savedAt && saved.savedAt >= sharedTime)) {
+          const mergedTopic = { ...defaultTopic(saved.topic.category), ...saved.topic };
+          mergedTopic.images = dedupeImageList(mergedTopic.images);
+          const dur = normalizeDuration(saved.duration);
+          const wasLegacy15 = Number(saved.duration) === 15;
+          const splits = DURATION_SPLITS[dur] || DURATION_SPLITS[30];
+          const cleanedScenes = saved.scenes.map((s, idx) => {
+            const hadLabel = /[\[(]\s*(?:자막|내레이션|나레이션)/.test(s.caption || '');
+            return {
+              ...s,
+              caption: sanitizeShortsCaption(s.caption),
+              duration: (hadLabel || wasLegacy15) ? (splits[idx] || s.duration) : s.duration
+            };
+          });
+          const dedupedScenes = enforceUniqueSceneImages(cleanedScenes, mergedTopic.images);
           return {
-            topic: { ...defaultTopic(saved.topic.category), ...saved.topic },
-            duration: saved.duration || 15,
+            topic: mergedTopic,
+            duration: dur,
             voice: normalizeVoiceId(saved.voice),
             bgmMood: normalizeBgmMood(saved.bgmMood),
             bgmVolume: Number.isFinite(Number(saved.bgmVolume)) ? Number(saved.bgmVolume) : 24,
-            scenes: saved.scenes
+            scenes: dedupedScenes
           };
         }
       }
@@ -438,11 +625,11 @@
     }
     return {
       topic: sharedTopic,
-      duration: 15,
+      duration: 30,
       voice: 'female_announcer',
       bgmMood: 'auto',
       bgmVolume: 24,
-      scenes: buildTopicScenes(sharedTopic, 15)
+      scenes: buildTopicScenes(sharedTopic, 30)
     };
   }
 
@@ -515,7 +702,7 @@
     const list = state.sourceMode === 'topic'
       ? (state.topic?.images || [])
       : (state.product?.images || []);
-    return list.map(im => ({ ...im, src: resolveSampleDataUrl(im.src) }));
+    return dedupeImageList(list);
   }
 
   /* ── Utilities ───────────────────────────────────────────── */
@@ -557,7 +744,11 @@
 
   function getSceneImage(scene) {
     const imgs = getActiveImages();
-    return imgs[scene.imgIdx] || imgs[0] || { src: resolveSampleDataUrl('./assets/images/product_eggs_main.jpg'), name: '기본 이미지' };
+    const idx = Number(scene?.imgIdx);
+    if (Number.isInteger(idx) && idx >= 0 && imgs[idx]) {
+      return { ...imgs[idx], missing: false };
+    }
+    return { src: '', name: '고유 이미지 미배정', missing: true };
   }
 
   function showToast(text) {
@@ -604,14 +795,24 @@
 
   /* ── Optional Gemini Shorts Script Generation (Product & Topic) ── */
   async function callGeminiShortsScript(apiKey) {
-    const splits = DURATION_SPLITS[state.duration] || DURATION_SPLITS[15];
+    const safeDur = normalizeDuration(state.duration);
+    const splits = DURATION_SPLITS[safeDur] || DURATION_SPLITS[30];
     const isTopic = state.sourceMode === 'topic';
     const preset = SHORTS_TOPIC_PRESETS[state.topic?.category] || SHORTS_TOPIC_PRESETS.foodspot;
+    const charGuide = safeDur >= 45 ? '컷당 45~70자' : '컷당 30~50자';
+
+    const strictFormatRules = [
+      '작성 규칙 (반드시 준수):',
+      '1. [자막], [내레이션], [내레이션(6초)], [1컷], [후킹], 자막:, 내레이션: 같은 라벨·괄호·시간 표기를 절대 넣지 마세요.',
+      '2. 자막과 내레이션을 따로 나누어 쓰지 말고, 화면에 바로 표시되면서 성우가 그대로 읽을 순수 한국어 대사 문장(1~2문장)만 작성하세요.',
+      `3. 전체 길이 ${state.duration}초에 맞춰 ${charGuide} 이내로 자연스럽고 간결하게 작성하세요.`,
+      '4. 코드블록이나 설명 없이 길이 4의 순수 JSON 문자열 배열로만 응답하세요.'
+    ];
 
     const prompt = isTopic
       ? [
           '당신은 한국 네이버 클립·유튜브 숏츠·인스타 릴스 전문 콘텐츠 PD입니다.',
-          `목적: '${preset.name}' 주제의 유입형 숏폼 영상을 만들어 높은 조회수·저장 수·블로그/채널 유입을 이끌어내는 4컷 자막/내레이션 대본 작성.`,
+          `목적: '${preset.name}' 주제의 유입형 숏폼 영상을 만들어 높은 조회수·저장 수·블로그/채널 유입을 이끌어내는 4컷 대사를 작성하세요.`,
           `주제 카테고리: ${preset.name}`,
           `주제/장소: ${state.topic.title}`,
           `지역/핵심 포인트: ${state.topic.notes}`,
@@ -619,13 +820,15 @@
           `추천 조합/코스: ${(state.topic.pairings || []).slice(0, 2).join(' / ')}`,
           `총 길이: ${state.duration}초 (4컷: ${splits.join('초 / ')}초)`,
           '',
-          '반드시 코드블록 없이 아래 순수 JSON 배열(길이 4)로만 응답하세요:',
-          '["1컷 인기 검색어/호기심으로 시선 잡는 후킹 자막", "2컷 핵심 메뉴/코스/비법 자막", "3컷 숨은 꿀팁 또는 추천 조합 자막", "4컷 저장 유도 + 프로필 블로그/채널 방문 CTA 자막"]'
+          ...strictFormatRules,
+          '응답 형식 예시: ["시선 잡는 첫 문장", "핵심 포인트 문장", "꿀팁·추천 조합 문장", "저장 및 프로필 방문 유도 문장"]'
         ].join('\n')
       : [
           '당신은 한국 식품 브랜드 "밥상충전소(루아에프앤비)"의 네이버 클립·유튜브 숏츠·인스타 릴스 전문 PD입니다.',
-          '목적: 네이버 검색·클립·숏폼 상위노출로 시선을 끌고, 밥상충전소 쇼핑몰 유입 및 구매 전환율을 극대화하는 4컷 세로형 숏츠 자막/내레이션 대본 작성.',
+          '목적: 네이버 검색·클립·숏폼 상위노출로 시선을 끌고, 밥상충전소 쇼핑몰 유입 및 구매 전환율을 극대화하는 4컷 세로형 숏츠 대사를 작성하세요.',
+          state.product.productBrand ? `브랜드 / 제조사: ${state.product.productBrand}` : '',
           `상품명: ${state.product.productName}`,
+          state.product.labelInfo?.ingredients ? `실제 원재료: ${state.product.labelInfo.ingredients}` : '',
           `대표 검색 키워드: ${state.product.blogMainKeyword || state.product.productName}`,
           `인기 트렌드 키워드: ${(state.product.blogTrendingKeywords || state.product.keywords || []).join(', ')}`,
           `연동 레시피: ${state.product.blogRecipeTitle || ''}`,
@@ -635,19 +838,22 @@
           `품질 특징: ${state.product.freshnessTitle || ''} - ${state.product.freshnessBody || ''}`,
           `총 길이: ${state.duration}초 (4컷: ${splits.join('초 / ')}초)`,
           '',
-          '반드시 코드블록 없이 아래 순수 JSON 배열(길이 4)로만 응답하세요:',
-          '["1컷 인기 검색 키워드로 시선 잡는 후킹 자막", "2컷 인증/원물 차별점 자막", "3컷 레시피·식재료 조합으로 식욕 자극 자막", "4컷 가격 혜택 + 밥상충전소 링크 클릭 구매 유도 CTA 자막"]'
-        ].join('\n');
+          ...strictFormatRules,
+          '응답 형식 예시: ["인기 검색 키워드로 시선 잡는 첫 문장", "원물·인증 차별점 문장", "맛·레시피·식재료 조합 문장", "가격 혜택과 밥상충전소 링크 클릭 유도 문장"]'
+        ].filter(Boolean).join('\n');
 
     let data = null;
-    for (const model of ['gemini-2.5-flash', 'gemini-2.0-flash']) {
+    for (const model of ['gemini-4-hydrogen', 'gemini-3.5-flash-lite', 'gemini-2.5-flash']) {
       try {
         const res = await fetch(
           `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
           {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: prompt }] }],
+              generationConfig: { responseMimeType: 'application/json' }
+            })
           }
         );
         if (res.ok) {
@@ -682,7 +888,7 @@
     if (!Array.isArray(captions) || captions.length < 4) throw new Error('4컷 대본 형식이 올바르지 않습니다.');
 
     const base = buildActiveScenes();
-    return base.map((sc, i) => ({ ...sc, caption: String(captions[i] || sc.caption).trim() }));
+    return base.map((sc, i) => ({ ...sc, caption: sanitizeShortsCaption(captions[i]) || sc.caption }));
   }
 
   /* ── Gemini 9:16 Vertical Scene Photo Generator ──────────── */
@@ -754,58 +960,134 @@
     throw new Error(lastErr || '9:16 이미지 생성 실패');
   }
 
-  async function generateShortsVerticalPhotos() {
+  function buildDistinctScenePrompt(sceneIdx, scene) {
+    const isTopic = state.sourceMode === 'topic';
+    const subject = isTopic
+      ? (state.topic.title || '한국 맛집 여행')
+      : (state.product.productName || '프리미엄 식품').replace(/\[[^\]]*\]/g, '').trim();
+    const notes = isTopic ? (state.topic.notes || '') : (state.product.notes || state.product.freshnessTitle || '');
+    const caption = scene?.caption || '';
+
+    if (isTopic) {
+      const cat = state.topic?.category || 'foodspot';
+      const topicDirectives = {
+        foodspot: [
+          `SHOT 1 (WIDE EXTERIOR & ATMOSPHERE): Sunlit inviting Korean restaurant entrance and cozy interior ambiance for "${subject}", warm architectural depth, wide vertical 24mm lens, morning sunlight. Do NOT shoot a close-up dish here.`,
+          `SHOT 2 (TIGHT HERO FOOD CLOSE-UP): Mouthwatering 45-degree close-up of the signature Korean main dish at "${subject}" (${notes}), glistening sauce, crisp garnish, shallow bokeh background, 85mm food photography lens.`,
+          `SHOT 3 (ACTION & COMPANION PAIRING): Dynamic chopsticks lifting a savory bite OR pouring rich broth/sauce, plus a charming nearby Korean cafe iced latte & dessert table, lively motion and totally different table setting from Shot 2.`,
+          `SHOT 4 (OVERHEAD FULL SPREAD FINALE): Top-down 90-degree flat-lay of the complete colorful Korean table spread & serene golden-hour street mood after the meal, warm storytelling finale with clean lower area.`
+        ],
+        travel: [
+          `SHOT 1 (WIDE SCENIC LANDMARK VISTA): Breathtaking wide vertical landscape panorama of "${subject}" in Korea under crisp blue morning sky and golden sunlight, sense of open adventure.`,
+          `SHOT 2 (INTIMATE DETAIL & WALKWAY): Cozy street-level candid perspective walking along a scenic Korean path, coastal boardwalk, or traditional market alley in "${subject}" (${notes}), vibrant local colors.`,
+          `SHOT 3 (LOCAL FOOD & CAFE BREAK): Inviting sunlit window-seat Korean local specialty dish and artisan coffee overlooking the view of "${subject}", 50mm editorial lifestyle lens, totally different indoor/table mood.`,
+          `SHOT 4 (GOLDEN HOUR SUNSET FINALE): Magical warm sunset silhouette and glowing twilight horizon at "${subject}", peaceful unforgettable travel ending with calm lower third.`
+        ],
+        default: [
+          `SHOT 1 (BRIGHT LIFESTYLE WIDE HOOK): Fresh bright modern Korean home/lifestyle wide editorial shot introducing "${subject}", clean sunlit space, inviting everyday atmosphere.`,
+          `SHOT 2 (EXTREME MACRO TEXTURE): Crisp macro close-up highlighting the key fresh seasonal ingredients or core texture of "${subject}" (${notes}), vibrant natural colors, pure studio daylight.`,
+          `SHOT 3 (HANDS-ON ACTION STEP): Overhead hands-in-frame practical demonstration showing how to prepare, organize, or pair "${subject}" cleanly, dynamic authentic movement.`,
+          `SHOT 4 (SERENE COMPLETED FINALE): Neatly finished, aesthetically pleasing final result of "${subject}" styled on a warm wood table in soft afternoon sun, calm clean bottom space.`
+        ]
+      };
+      const arr = topicDirectives[cat] || topicDirectives.default;
+      return `${arr[sceneIdx % 4]}\nStory caption context: "${caption}".`;
+    }
+
+    // Product mode: 4 RADICALLY DISTINCT camera angles, environments, and subjects (zero lookalikes!)
+    const productDirectives = [
+      `SHOT 1 (HERO EDITORIAL 45-DEGREE): Hero editorial still life of "${subject}" styled on a warm sunlit oak kitchen counter with linen cloth, crisp morning window rim light, inviting appetite appeal. Leave clean space at bottom.`,
+      `SHOT 2 (EXTREME MACRO INGREDIENT & ORIGIN — NO BOX/PACKAGE): Ultra-close macro detail of the pure raw natural texture and freshness of "${subject}" (or pristine sunlit Korean organic farm/artisan craft raw material scene, ${notes}), creamy 100mm macro bokeh, NO product box or packaging, completely different visual world from Shot 1.`,
+      `SHOT 3 (OVERHEAD STEAMING COOKING ACTION): Dynamic 90-degree overhead flat-lay of a freshly cooked, steaming delicious Korean home-cooked meal made with "${subject}", chopsticks lifting appetizing food, vibrant fresh side garnishes and broth/sauce on ceramic tableware, energetic culinary moment completely different from Shots 1 & 2.`,
+      `SHOT 4 (WARM FAMILY DINING & GIFT-READY PACKAGING): Warm cozy Korean family dining table moment with people's hands serving and enjoying "${subject}" in soft golden evening light, paired with neat clean eco-friendly kraft delivery packaging aesthetics, completely different angle and lighting from Shots 1–3.`
+    ];
+
+    return `${productDirectives[sceneIdx % 4]}\nStory caption context: "${caption}".`;
+  }
+
+  async function generateShortsVerticalPhotos(targetIndices = null) {
     const apiKey = (localStorage.getItem(API_KEY_STORAGE) || '').trim();
     if (!apiKey) {
       showToast('AI 9:16 씬 이미지 생성을 위해 좌측 [Gemini API 키 설정]에 키를 먼저 입력해 주세요.');
       const apiBtn = document.getElementById('sidebar-api-btn');
       if (apiBtn) apiBtn.click();
-      return;
+      return false;
     }
+
+    const isPartial = Array.isArray(targetIndices) && targetIndices.length > 0;
+    const indicesToGen = isPartial ? targetIndices : state.scenes.map((_, i) => i);
 
     const btn = $('#gen-shorts-photos-btn');
     const label = $('#gen-shorts-photos-label');
-    btn.disabled = true;
+    const fillBtn = $('#fill-missing-scenes-btn');
+    const fillLabel = $('#fill-missing-scenes-label');
+    if (btn) btn.disabled = true;
+    if (fillBtn) fillBtn.disabled = true;
 
     const isTopic = state.sourceMode === 'topic';
-    const subject = isTopic
-      ? (state.topic.title || '한국 맛집 여행')
-      : (state.product.productName || '프리미엄 식품').replace(/\[[^\]]*\]/g, '').trim();
+    const existingList = dedupeImageList(isTopic ? state.topic.images : state.product.images);
+    const newlyGenerated = [];
 
-    const prompts = state.scenes.map((sc, idx) => ({
-      name: `AI_씬0${idx + 1}_${sc.role}`,
-      prompt: `Scene ${idx + 1} (${sc.role}) for "${subject}". Visual storytelling matching: "${sc.caption}".`
-    }));
-
-    const generated = [];
     try {
-      for (let i = 0; i < prompts.length; i++) {
-        label.textContent = `9:16 생성 중 (${i + 1}/4)…`;
+      for (let step = 0; step < indicesToGen.length; step++) {
+        const sceneIdx = indicesToGen[step];
+        const sc = state.scenes[sceneIdx];
+        if (!sc) continue;
+        const progressText = `9:16 생성 중 (${step + 1}/${indicesToGen.length})…`;
+        if (label) label.textContent = progressText;
+        if (fillLabel) fillLabel.textContent = progressText;
+
         try {
-          const src = await callGeminiVerticalScenePhoto(apiKey, prompts[i].prompt);
-          generated.push({
-            id: `ai-shorts-${i}-${Date.now()}`,
-            name: prompts[i].name,
-            src,
-            slot: 'shorts'
+          const distinctPrompt = buildDistinctScenePrompt(sceneIdx, sc);
+          const src = await callGeminiVerticalScenePhoto(apiKey, distinctPrompt);
+          newlyGenerated.push({
+            sceneIdx,
+            image: {
+              id: `ai-shorts-${sceneIdx}-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+              name: `AI_씬0${sceneIdx + 1}_${sc.role}`,
+              src,
+              slot: 'shorts'
+            }
           });
         } catch (err) {
-          showToast(`AI 이미지 생성 오류: ${err.message}`);
-          if (i === 0) break;
+          showToast(`AI 이미지 생성 오류 (씬 ${sceneIdx + 1}): ${err.message}`);
+          if (step === 0 && !isPartial) break;
         }
       }
 
-      if (generated.length) {
-        if (isTopic) state.topic.images = generated;
-        else state.product.images = generated;
-        state.scenes.forEach((sc, idx) => { sc.imgIdx = idx % generated.length; });
+      if (newlyGenerated.length) {
+        if (!isPartial && newlyGenerated.length === state.scenes.length) {
+          // Full 4-cut replacement with 4 strictly distinct scenes
+          const freshList = newlyGenerated.map(x => x.image);
+          if (isTopic) state.topic.images = freshList;
+          else state.product.images = freshList;
+          state.scenes.forEach((sc, idx) => { sc.imgIdx = idx; });
+        } else {
+          // Append newly generated distinct scenes and assign each straight to its target scene!
+          const updatedList = [...existingList];
+          for (const item of newlyGenerated) {
+            updatedList.push(item.image);
+            state.scenes[item.sceneIdx].imgIdx = updatedList.length - 1;
+          }
+          if (isTopic) state.topic.images = updatedList;
+          else state.product.images = updatedList;
+          enforceUniqueSceneImages(state.scenes, updatedList);
+        }
         renderAll();
         saveShortsDraft();
-        showToast(`9:16 세로형 씬 이미지 ${generated.length}장을 생성해 각 컷에 자동 배치했습니다!`);
+        showToast(
+          isPartial
+            ? `서로 다른 구도의 AI 9:16 씬 이미지 ${newlyGenerated.length}장을 생성해 중복 없이 배치했습니다!`
+            : `구도·배경이 모두 다른 9:16 씬 이미지 ${newlyGenerated.length}장을 각 컷에 배치했습니다!`
+        );
+        return true;
       }
+      return false;
     } finally {
-      btn.disabled = false;
-      label.textContent = 'AI 9:16 씬 이미지 생성';
+      if (btn) btn.disabled = false;
+      if (label) label.textContent = 'AI 9:16 씬 이미지 생성';
+      if (fillBtn) fillBtn.disabled = false;
+      if (fillLabel) fillLabel.textContent = '부족한 컷만 AI 9:16 채우기';
     }
   }
 
@@ -2519,6 +2801,28 @@
     const list = $('#sceneList');
     const ranges = getSceneRanges();
     const imgs = getActiveImages();
+    enforceUniqueSceneImages(state.scenes, imgs);
+
+    const missingIndices = state.scenes
+      .map((sc, i) => (sc.imgIdx < 0 || !imgs[sc.imgIdx] ? i : -1))
+      .filter(i => i >= 0);
+
+    const divBanner = $('#sceneDiversityBanner');
+    const divText = $('#sceneDiversityText');
+    if (divBanner && divText) {
+      if (missingIndices.length > 0) {
+        divBanner.classList.remove('hidden');
+        divText.textContent = `동일 이미지 중복 방지를 위해 고유 이미지가 없는 ${missingIndices.map(i => `씬 ${i + 1}`).join(', ')}은 비워 두었습니다. 사진을 추가하거나 부족한 ${missingIndices.length}컷만 AI로 생성해 보세요.`;
+      } else {
+        divBanner.classList.add('hidden');
+      }
+    }
+
+    // Track which scene currently owns each image index so dropdowns show usage & auto-swap cleanly
+    const ownerByImgIdx = new Map();
+    state.scenes.forEach((sc, sIdx) => {
+      if (sc.imgIdx >= 0) ownerByImgIdx.set(sc.imgIdx, sIdx);
+    });
 
     list.innerHTML = state.scenes.map((sc, idx) => {
       const range = ranges[idx];
@@ -2527,22 +2831,41 @@
       const cachedAudio = state.voice !== 'mute' ? getCachedSceneAudio(state.voice, sc.caption) : null;
       return `
         <div data-scene-card="${idx}" class="scene-card p-md rounded transition-colors duration-state-change flex flex-col sm:flex-row sm:items-center gap-md cursor-pointer ${isActive ? 'bg-light-surface-container border-2 border-light-primary' : 'bg-light-surface-container-low border border-light-outline-variant hover:border-light-primary'}">
-          <img src="${safeText(img.src)}" alt="씬 ${idx + 1} 썸네일" class="w-14 h-14 rounded-sm object-cover shrink-0 border border-light-outline-variant">
+          ${img.missing
+            ? `<div class="w-14 h-14 rounded-sm shrink-0 border border-dashed border-light-warning bg-light-warning-container/40 flex flex-col items-center justify-center text-light-on-warning-container text-center p-1">
+                 <span class="material-symbols-outlined text-title-md" aria-hidden="true">add_photo_alternate</span>
+                 <span class="font-label text-[9px] leading-tight">고유컷 필요</span>
+               </div>`
+            : `<img src="${safeText(img.src)}" alt="씬 ${idx + 1} 썸네일" class="w-14 h-14 rounded-sm object-cover shrink-0 border border-light-outline-variant">`}
           <div class="flex flex-col gap-xs min-w-0 flex-1">
             <div class="flex flex-wrap items-center justify-between gap-xs">
               <div class="flex items-center gap-sm flex-wrap">
                 <span class="font-mono text-mono-md text-light-primary tabular-nums">SCENE 0${idx + 1} · ${fmtSec(range.start)}–${fmtSec(range.end)}</span>
                 <span class="px-sm py-0.5 rounded-full font-label text-label-sm ${sc.badgeClass}">${safeText(sc.role)}</span>
+                ${img.missing
+                  ? `<span class="px-sm py-0.5 rounded-full font-label text-label-sm bg-light-warning-container text-light-on-warning-container">중복 방지 · 새 이미지 필요</span>`
+                  : ''}
                 ${state.voice !== 'mute' ? `
                   <button type="button" data-scene-speak="${idx}" title="이 컷만 AI 성우로 들어보기" class="inline-flex items-center gap-1 px-sm py-0.5 rounded-full font-label text-label-sm ${cachedAudio ? 'bg-light-success-container text-light-on-success-container' : 'bg-light-surface-container-lowest text-light-secondary border border-light-outline-variant hover:border-light-secondary'}">
                     <span class="material-symbols-outlined text-label-md" aria-hidden="true">volume_up</span>
                     <span>${cachedAudio ? `AI 음성 ${cachedAudio.duration ? `${cachedAudio.duration.toFixed(1)}초` : '준비됨'}` : '음성 듣기'}</span>
                   </button>` : ''}
               </div>
-              ${imgs.length > 1 ? `
-                <select data-scene-img="${idx}" aria-label="씬 ${idx + 1} 이미지 선택" class="text-label-sm font-label rounded bg-light-surface-container-lowest border border-light-outline-variant py-0.5 pl-sm pr-6 text-light-on-surface-variant focus:border-light-primary focus:ring-0">
-                  ${imgs.map((im, i) => `<option value="${i}" ${sc.imgIdx === i ? 'selected' : ''}>이미지 ${i + 1}: ${safeText((im.name || '').slice(0, 10))}</option>`).join('')}
-                </select>` : ''}
+              <div class="flex items-center gap-xs flex-wrap">
+                ${imgs.length > 0 ? `
+                  <select data-scene-img="${idx}" aria-label="씬 ${idx + 1} 이미지 선택" class="text-label-sm font-label rounded bg-light-surface-container-lowest border border-light-outline-variant py-0.5 pl-sm pr-6 text-light-on-surface-variant focus:border-light-primary focus:ring-0">
+                    ${img.missing ? `<option value="-1" selected>고유 이미지 선택 필요</option>` : ''}
+                    ${imgs.map((im, i) => {
+                      const usedBy = ownerByImgIdx.has(i) ? ownerByImgIdx.get(i) : -1;
+                      const usedHint = usedBy >= 0 && usedBy !== idx ? ` (씬 ${usedBy + 1} 사용중·맞교환)` : '';
+                      return `<option value="${i}" ${sc.imgIdx === i ? 'selected' : ''}>이미지 ${i + 1}: ${safeText((im.name || '').slice(0, 10))}${usedHint}</option>`;
+                    }).join('')}
+                  </select>` : ''}
+                <button type="button" data-scene-gen-img="${idx}" title="이 컷만 다른 구도의 새 9:16 AI 이미지로 생성" class="inline-flex items-center gap-1 px-sm py-0.5 rounded bg-light-surface-container-lowest text-light-secondary border border-light-outline-variant hover:border-light-secondary font-label text-label-sm">
+                  <span class="material-symbols-outlined text-label-md" aria-hidden="true">auto_awesome</span>
+                  <span>${img.missing ? '이 컷 AI 생성' : '다른 장면 생성'}</span>
+                </button>
+              </div>
             </div>
             <input type="text" data-scene-caption="${idx}" value="${safeText(sc.caption)}" aria-label="씬 ${idx + 1} 자막" class="w-full px-sm py-xs rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:outline-none focus:border-light-primary focus:ring-1 focus:ring-light-primary">
           </div>
@@ -2557,6 +2880,16 @@
         highlightActiveScene();
         syncPlayerToActiveScene();
         await previewSelectedVoice(state.scenes[idx]?.caption || '');
+      });
+    });
+
+    list.querySelectorAll('[data-scene-gen-img]').forEach(btn => {
+      btn.addEventListener('click', async e => {
+        e.stopPropagation();
+        const idx = Number(btn.dataset.sceneGenImg);
+        activeSceneIdx = idx;
+        highlightActiveScene();
+        await generateShortsVerticalPhotos([idx]);
       });
     });
 
@@ -2591,7 +2924,17 @@
     list.querySelectorAll('[data-scene-img]').forEach(sel => {
       sel.addEventListener('change', () => {
         const idx = Number(sel.dataset.sceneImg);
-        state.scenes[idx].imgIdx = Number(sel.value);
+        const nextImgIdx = Number(sel.value);
+        if (nextImgIdx < 0) return;
+
+        const prevImgIdx = state.scenes[idx].imgIdx;
+        // Strictly prevent duplicate images across the 4 scenes: auto-swap if another scene uses nextImgIdx!
+        const conflictIdx = state.scenes.findIndex((other, sIdx) => sIdx !== idx && other.imgIdx === nextImgIdx);
+        state.scenes[idx].imgIdx = nextImgIdx;
+        if (conflictIdx >= 0) {
+          state.scenes[conflictIdx].imgIdx = prevImgIdx;
+          showToast(`중복 방지를 위해 씬 ${idx + 1}과 씬 ${conflictIdx + 1}의 이미지를 서로 맞바꿨습니다.`);
+        }
         renderScenes();
         syncPlayerToActiveScene();
         saveShortsDraft();
@@ -2617,9 +2960,15 @@
     const img = getSceneImage(sc);
 
     const playerImg = $('#player-img');
-    if (playerImg.dataset.currentSrc !== img.src) {
-      playerImg.src = img.src;
-      playerImg.dataset.currentSrc = img.src;
+    if (img.missing || !img.src) {
+      playerImg.classList.add('opacity-0');
+      playerImg.dataset.currentSrc = '';
+    } else {
+      playerImg.classList.remove('opacity-0');
+      if (playerImg.dataset.currentSrc !== img.src) {
+        playerImg.src = img.src;
+        playerImg.dataset.currentSrc = img.src;
+      }
     }
     const scale = isPlaying ? (1 + sceneProgress * 0.08) : 1.02;
     playerImg.style.transform = `scale(${scale.toFixed(3)})`;
@@ -2799,7 +3148,26 @@
       canvas.height = H;
       const ctx = canvas.getContext('2d');
 
-      const loadedImgs = await Promise.all(state.scenes.map(sc => loadSafeCanvasImage(getSceneImage(sc).src)));
+      // Ensure all 4 scenes use strictly unique images before rendering!
+      enforceUniqueSceneImages(state.scenes, getActiveImages());
+      const missingBeforeRender = state.scenes
+        .map((sc, i) => (getSceneImage(sc).missing ? i : -1))
+        .filter(i => i >= 0);
+
+      const apiKeyForImages = (localStorage.getItem(API_KEY_STORAGE) || '').trim();
+      if (missingBeforeRender.length > 0 && apiKeyForImages) {
+        progText.textContent = `중복 방지를 위해 부족한 ${missingBeforeRender.length}컷의 9:16 고유 이미지를 AI로 자동 생성 중…`;
+        progPct.textContent = '3%';
+        progBar.style.width = '3%';
+        await generateShortsVerticalPhotos(missingBeforeRender);
+      } else if (missingBeforeRender.length > 0) {
+        showToast(`고유 이미지가 부족한 ${missingBeforeRender.length}컷은 중복 사진 대신 브랜드 배경 카드로 렌더링됩니다.`);
+      }
+
+      const loadedImgs = await Promise.all(state.scenes.map(sc => {
+        const im = getSceneImage(sc);
+        return im.missing || !im.src ? Promise.resolve(null) : loadSafeCanvasImage(im.src);
+      }));
       const usedFallbackBg = loadedImgs.some(im => im === null);
 
       // Prepare natural Gemini AI voice + concept-matched royalty-free BGM audio tracks!
@@ -3201,45 +3569,90 @@
       });
     }
 
-    // Generate 4 vertical 9:16 AI scene photos
+    // Generate 4 vertical 9:16 AI scene photos (full 4 distinct cuts)
     if ($('#gen-shorts-photos-btn')) {
-      $('#gen-shorts-photos-btn').addEventListener('click', generateShortsVerticalPhotos);
+      $('#gen-shorts-photos-btn').addEventListener('click', () => generateShortsVerticalPhotos());
+    }
+
+    // Fill ONLY missing unique scene cuts with distinct 9:16 AI scenes
+    if ($('#fill-missing-scenes-btn')) {
+      $('#fill-missing-scenes-btn').addEventListener('click', () => {
+        const imgs = getActiveImages();
+        const missing = state.scenes
+          .map((sc, i) => (sc.imgIdx < 0 || !imgs[sc.imgIdx] ? i : -1))
+          .filter(i => i >= 0);
+        if (missing.length) generateShortsVerticalPhotos(missing);
+      });
     }
 
     // Sync latest product from Module 2 & 3
     $('#sync-shorts-btn').addEventListener('click', () => {
       stopPlayback();
       state.product = loadSharedProduct();
+      state.product.images = dedupeImageList(state.product.images);
       state.scenes = buildScenes(state.product, state.duration);
       activeSceneIdx = 0;
       renderAll();
       saveShortsDraft();
-      showToast('최신 상세페이지·블로그 데이터를 동기화해 4컷 씬을 갱신했습니다.');
+      showToast('최신 상세페이지·블로그 데이터를 동기화해 4컷에 서로 다른 이미지를 배치했습니다.');
     });
 
-    // Add extra scene images (works in both Product & Independent Topic modes!)
+    // Add extra scene images (strictly skips exact duplicates & fills unassigned scenes first!)
     $('#shorts-image-input').addEventListener('change', async e => {
       const files = Array.from(e.target.files || []).filter(f => f.type.startsWith('image/'));
       if (!files.length) return;
-      const targetImages = state.sourceMode === 'topic' ? state.topic.images : state.product.images;
+      const targetImages = dedupeImageList(state.sourceMode === 'topic' ? state.topic.images : state.product.images);
+      const existingSrcs = new Set(targetImages.map(im => im.src));
+      const addedIndices = [];
+      let skippedDup = 0;
+
       for (const f of files) {
         try {
           const src = await readImageAsDataUrl(f);
+          if (existingSrcs.has(src)) {
+            skippedDup++;
+            continue;
+          }
+          existingSrcs.add(src);
           targetImages.push({
             id: `simg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
             name: f.name.replace(/\.[^.]+$/, ''),
             src,
             slot: 'shorts'
           });
+          addedIndices.push(targetImages.length - 1);
         } catch {
           // skip failed image
         }
       }
-      state.scenes[activeSceneIdx].imgIdx = targetImages.length - 1;
+
+      if (state.sourceMode === 'topic') state.topic.images = targetImages;
+      else state.product.images = targetImages;
+
+      // Assign newly uploaded unique images to unassigned cuts first, then activeSceneIdx
+      const remainingToAssign = [...addedIndices];
+      for (let i = 0; i < state.scenes.length && remainingToAssign.length; i++) {
+        if (state.scenes[i].imgIdx < 0) {
+          state.scenes[i].imgIdx = remainingToAssign.shift();
+        }
+      }
+      if (remainingToAssign.length) {
+        state.scenes[activeSceneIdx].imgIdx = remainingToAssign.shift();
+      }
+      enforceUniqueSceneImages(state.scenes, targetImages);
+
       e.target.value = '';
       renderAll();
       saveShortsDraft();
-      showToast(`씬 이미지 ${files.length}장을 추가했습니다.`);
+      if (addedIndices.length) {
+        showToast(
+          skippedDup
+            ? `새 씬 이미지 ${addedIndices.length}장을 배치했습니다. (중복 이미지 ${skippedDup}장 제외)`
+            : `새 씬 이미지 ${addedIndices.length}장을 중복 없이 각 컷에 배치했습니다.`
+        );
+      } else if (skippedDup) {
+        showToast('이미 등록된 동일한 이미지는 중복 방지를 위해 제외했습니다.');
+      }
     });
 
     // Duration chips
