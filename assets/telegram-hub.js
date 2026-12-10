@@ -226,6 +226,26 @@
     el._t = setTimeout(() => { el.style.display = 'none'; }, 3400);
   }
 
+  function renderTaskLinksHtml(links) {
+    if (!Array.isArray(links) || !links.length) return '';
+    return `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:5px;">${links.map(lk =>
+      `<a href="${escapeHtml(lk.href)}" style="display:inline-flex;align-items:center;padding:3px 8px;border-radius:6px;background:#FFFFFF;border:1px solid #9EC4A3;color:#1D5B45;font-size:11px;font-weight:700;text-decoration:none;">↗ ${escapeHtml(lk.label)}</a>`
+    ).join('')}</div>`;
+  }
+
+  function taskStatusBadgeHtml(t) {
+    if (t.agentStatus === 'running') {
+      return '<span style="padding:2px 7px;border-radius:999px;background:#00696B;color:#FFFFFF;font-size:10.5px;font-weight:700;white-space:nowrap;">🤖 AI 작업 중…</span>';
+    }
+    if (t.agentStatus === 'ready') {
+      return '<span style="padding:2px 7px;border-radius:999px;background:#1D5B45;color:#FFFFFF;font-size:10.5px;font-weight:700;white-space:nowrap;">✅ AI 초안 완료</span>';
+    }
+    if (t.agentStatus === 'error') {
+      return '<span style="padding:2px 7px;border-radius:999px;background:#BA1A1A;color:#FFFFFF;font-size:10.5px;font-weight:700;white-space:nowrap;">⚠️ AI 오류</span>';
+    }
+    return '';
+  }
+
   /* ── Top Live Boss Task Banner ───────────────────────────── */
   function renderTaskBanner() {
     const main = document.querySelector('main > div') || document.querySelector('main');
@@ -253,17 +273,21 @@
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
         <div style="display:flex;align-items:center;gap:8px;">
           <span class="material-symbols-outlined" style="font-size:19px;color:#1D5B45;" aria-hidden="true">send</span>
-          <strong style="font-size:13px;color:#171D18;">대표님 텔레그램 업무 지시 (${pending.length}건 진행 중)</strong>
+          <strong style="font-size:13px;color:#171D18;">대표님 텔레그램 업무 · AI 진행 현황 (${pending.length}건 진행 중)</strong>
         </div>
         <button type="button" data-open-tg-modal style="border:1px solid #B7CEB9;background:#FFFFFF;color:#1D5B45;border-radius:999px;padding:4px 10px;font-size:12px;font-weight:700;cursor:pointer;">전체 보기 · 보고하기</button>
       </div>
       <div style="display:flex;flex-direction:column;gap:6px;">
         ${topTasks.map(t => `
           <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:#FFFFFF;border:1px solid #DCE9DD;border-radius:8px;padding:8px 12px;">
-            <div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1;">
-              <span style="padding:2px 7px;border-radius:999px;background:#335337;color:#FFFFFF;font-size:11px;font-weight:700;white-space:nowrap;">#${escapeHtml(t.no)}</span>
-              <span style="font-size:13px;color:#171D18;font-weight:600;word-break:keep-all;">${escapeHtml(t.text)}</span>
-              <span style="font-size:11px;color:#6E766E;white-space:nowrap;">${escapeHtml(t.createdLabel || '')}</span>
+            <div style="min-width:0;flex:1;">
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                <span style="padding:2px 7px;border-radius:999px;background:#335337;color:#FFFFFF;font-size:11px;font-weight:700;white-space:nowrap;">#${escapeHtml(t.no)}</span>
+                ${taskStatusBadgeHtml(t)}
+                <span style="font-size:13px;color:#171D18;font-weight:600;word-break:keep-all;">${escapeHtml(t.text)}</span>
+                <span style="font-size:11px;color:#6E766E;white-space:nowrap;">${escapeHtml(t.updatedLabel || t.createdLabel || '')}</span>
+              </div>
+              ${renderTaskLinksHtml(t.links)}
             </div>
             <button type="button" data-quick-done="${escapeHtml(t.id)}" style="border:0;background:#00696B;color:#FFFFFF;border-radius:7px;padding:6px 11px;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;">완료 보고</button>
           </div>
@@ -333,21 +357,24 @@
     const meta = readMeta();
     const pending = meta.tasks.filter(t => t.status !== 'done');
     const done = meta.tasks.filter(t => t.status === 'done').slice(0, 6);
+    const logs = Array.isArray(meta.agentLogs) ? meta.agentLogs.slice(0, 5) : [];
 
-    if (!pending.length && !done.length) {
-      wrap.innerHTML = '<div style="padding:14px;text-align:center;font-size:12px;color:#6E766E;background:#F8FBF7;border:1px dashed #C2C8BF;border-radius:8px;">아직 등록된 텔레그램 업무 지시가 없습니다.<br>대표님이 텔레그램 봇에 <code>/지시 할 일</code>을 보내면 이곳에 실시간 표시됩니다.</div>';
+    if (!pending.length && !done.length && !logs.length) {
+      wrap.innerHTML = '<div style="padding:14px;text-align:center;font-size:12px;color:#6E766E;background:#F8FBF7;border:1px dashed #C2C8BF;border-radius:8px;">아직 등록된 텔레그램 업무 지시가 없습니다.<br>대표님이 텔레그램에 자연어로 지시하면 AI 처리 현황과 업무가 이곳에 실시간 표시됩니다.</div>';
       return;
     }
 
-    wrap.innerHTML = [
+    const parts = [
       ...pending.map(t => `
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 11px;border-radius:8px;background:#EFF5ED;border:1px solid #C2D9C4;">
           <div style="min-width:0;flex:1;">
-            <div style="display:flex;align-items:center;gap:6px;">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
               <span style="padding:1px 6px;border-radius:999px;background:#335337;color:#FFF;font-size:11px;font-weight:700;">#${escapeHtml(t.no)}</span>
-              <span style="font-size:11px;color:#5A625B;">${escapeHtml(t.assignedBy || '대표님')} · ${escapeHtml(t.createdLabel || '')}</span>
+              ${taskStatusBadgeHtml(t)}
+              <span style="font-size:11px;color:#5A625B;">${escapeHtml(t.assignedBy || '대표님')} · ${escapeHtml(t.updatedLabel || t.createdLabel || '')}</span>
             </div>
             <div style="margin-top:3px;font-size:13px;font-weight:600;color:#171D18;">${escapeHtml(t.text)}</div>
+            ${renderTaskLinksHtml(t.links)}
           </div>
           <button type="button" data-modal-done="${escapeHtml(t.id)}" style="border:0;background:#00696B;color:#FFF;border-radius:7px;padding:6px 10px;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;">완료 보고</button>
         </div>
@@ -360,7 +387,25 @@
           </div>
         </div>
       `)
-    ].join('');
+    ];
+
+    if (logs.length) {
+      parts.push(`
+        <div style="margin-top:6px;padding:10px 12px;border-radius:8px;background:#F2F8F8;border:1px solid #C6DFDF;">
+          <div style="font-size:11.5px;font-weight:700;color:#00696B;margin-bottom:6px;">🤖 AI 에이전트 최근 자동 처리 이력</div>
+          <div style="display:flex;flex-direction:column;gap:4px;">
+            ${logs.map(l => `
+              <div style="font-size:11.5px;color:#273128;display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+                <span>${l.status === 'running' ? '⏳' : l.status === 'error' ? '⚠️' : '✅'} [${escapeHtml(l.at || '')}] ${escapeHtml(l.summary || '')}</span>
+                ${Array.isArray(l.links) && l.links.length ? `<span style="display:inline-flex;gap:4px;">${l.links.map(lk => `<a href="${escapeHtml(lk.href)}" style="color:#00696B;font-weight:700;text-decoration:underline;">${escapeHtml(lk.label)}</a>`).join(' ')}</span>` : ''}
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `);
+    }
+
+    wrap.innerHTML = parts.join('');
 
     wrap.querySelectorAll('[data-modal-done]').forEach(btn => {
       btn.addEventListener('click', async () => {
@@ -399,10 +444,10 @@
           <button type="button" id="ruah-tg-close" aria-label="닫기" style="border:0;background:none;font-size:22px;color:#5A625B;cursor:pointer;padding:4px;">×</button>
         </div>
 
-        <!-- 1. Boss Tasks -->
+        <!-- 1. Boss Tasks & Live AI Agent Jobs -->
         <div style="display:flex;flex-direction:column;gap:8px;">
-          <div style="font-size:13px;font-weight:700;color:#171D18;">1. 대표님 업무 지시 현황</div>
-          <div id="ruah-tg-modal-tasks" style="display:flex;flex-direction:column;gap:6px;max-height:210px;overflow-y:auto;"></div>
+          <div style="font-size:13px;font-weight:700;color:#171D18;">1. 대표님 업무 지시 · AI 자동 처리 현황</div>
+          <div id="ruah-tg-modal-tasks" style="display:flex;flex-direction:column;gap:6px;max-height:260px;overflow-y:auto;"></div>
         </div>
 
         <!-- 2. Instant Report to Boss Telegram -->
