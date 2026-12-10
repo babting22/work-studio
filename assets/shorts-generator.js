@@ -4,16 +4,130 @@
   const SHORTS_DRAFT_KEY = 'ruah_shorts_draft_v1';
   const TOPIC_SHORTS_DRAFT_KEY = 'ruah_topic_shorts_draft_v1';
   const API_KEY_STORAGE = 'ruah_gemini_api_key_v1';
+  const DESIGNED_VOICES_STORAGE = 'ruah_gemini_designed_voices_v1';
   const $ = selector => document.querySelector(selector);
 
   let toastTimer = null;
   let activeSceneIdx = 0;
   let isPlaying = false;
   let isRendering = false;
+  let isGeneratingVoice = false;
   let playRafId = null;
   let playStartTime = 0;
   let currentElapsed = 0;
   let lastSpokenScene = -1;
+  let activeAudioEl = null;
+  let activeBgmAudioEl = null;
+  let isGeneratingBgm = false;
+  let isPreviewingBgm = false;
+  let bgmPreviewTimer = null;
+  let lastVoiceBeforeMute = 'female_announcer';
+
+  // Memory caches
+  const sceneAudioCache = new Map(); // `${voiceKey}::${spokenText}` -> { blob, url, duration }
+  const proceduralBgmCache = new Map(); // `${moodId}::${durSec}` -> { blob, url, duration, isAi: false }
+  const aiBgmCache = new Map(); // `${moodId}::${subject}` -> { blob, url, duration, isAi: true, label }
+
+  const BGM_MOODS = {
+    acoustic_warm: {
+      id: 'acoustic_warm',
+      label: '따뜻한 어쿠스틱 기타 (자연광)',
+      bpm: 88,
+      style: 'acoustic',
+      lyriaPrompt: 'Warm, sunlit fingerpicked acoustic nylon guitar and gentle cello pad background music, no drums, cozy organic Korean farm and artisan bakery morning vibe. Instrumental only, no vocals.'
+    },
+    bright_cooking: {
+      id: 'bright_cooking',
+      label: '경쾌한 쿠킹 팝 · 마림바 (신나는 리듬)',
+      bpm: 124,
+      style: 'marimba',
+      lyriaPrompt: 'Upbeat, energetic 124 BPM Korean cooking show pop background music with snappy wooden marimba, bouncy funk bass, crisp handclaps, lively and appetizing. Instrumental only, no vocals.'
+    },
+    cozy_kids: {
+      id: 'cozy_kids',
+      label: '밝고 포근한 우쿨렐레 · 오르골',
+      bpm: 112,
+      style: 'ukulele',
+      lyriaPrompt: 'Cute, bright, heartwarming island-strummed ukulele and sparkling glockenspiel music-box melody with light woodblock taps for family and kids food video. Instrumental only, no vocals.'
+    },
+    premium_jazz: {
+      id: 'premium_jazz',
+      label: '고급 카페 스윙 재즈 트리오',
+      bpm: 78,
+      style: 'jazz',
+      lyriaPrompt: 'Classy, slow triplet-swing Korean luxury gourmet cafe jazz trio with walking upright bass, rich Rhodes jazz chords, brushed ride cymbal swing, and warm muted sax lead. Instrumental only, no vocals.'
+    },
+    vlog_lofi: {
+      id: 'vlog_lofi',
+      label: '산뜻한 브이로그 로파이 힙합',
+      bpm: 84,
+      style: 'lofi',
+      lyriaPrompt: 'Chill 84 BPM Seoul cafe and travel vlog lo-fi hip-hop instrumental with dusty boom-bap beat, subtle vinyl crackle, tape-wobble Rhodes chords, and deep smooth sub-bass. Instrumental only, no vocals.'
+    }
+  };
+
+  function normalizeBgmMood(raw) {
+    if (raw === 'auto' || raw === 'none' || BGM_MOODS[raw]) return raw;
+    return 'auto';
+  }
+
+  const VOICE_PROFILES = {
+    female_announcer: {
+      id: 'female_announcer',
+      label: '여자 아나운서',
+      gender: 'female',
+      prebuiltVoices: ['Kore', 'Erinome', 'Aoede'],
+      designName: 'Ruah Korean Female Announcer',
+      designPrompt: 'A warm, clear, trustworthy Korean female television broadcast announcer in her early 30s speaking standard Seoul Korean with crisp natural pronunciation, friendly warmth, smooth broadcast breathing, and zero robotic or synthetic tone.',
+      style: 'warm, natural, trustworthy Korean female television announcer with crisp standard Seoul pronunciation, natural breathing, and engaging food-program storytelling cadence',
+      sampleLine: '안녕하세요, 밥상충전소입니다. 오늘 식탁을 더 건강하고 풍성하게 채워줄 정직한 먹거리를 소개해 드릴게요.',
+      fallbackPitch: 1.04,
+      fallbackRate: 0.98
+    },
+    male_announcer: {
+      id: 'male_announcer',
+      label: '남자 아나운서',
+      gender: 'male',
+      prebuiltVoices: ['Charon', 'Orus', 'Alnilam'],
+      designName: 'Ruah Korean Male Announcer',
+      designPrompt: 'A calm, authoritative, warm Korean male television broadcast announcer in his mid-30s with a rich natural baritone voice, crisp standard Seoul Korean pronunciation, confident documentary and commercial narration cadence, and zero robotic tone.',
+      style: 'calm, authoritative, warm Korean male broadcast announcer with rich natural baritone resonance, crisp standard Seoul Korean diction, and smooth professional pacing',
+      sampleLine: '안녕하세요, 밥상충전소입니다. 산지에서 식탁까지 깐깐하게 선별한 건강한 먹거리를 지금 바로 만나보세요.',
+      fallbackPitch: 0.78,
+      fallbackRate: 0.96
+    },
+    boy: {
+      id: 'boy',
+      label: '남자아이',
+      gender: 'male',
+      prebuiltVoices: ['Puck', 'Fenrir'],
+      designName: 'Ruah Korean Young Boy',
+      designPrompt: 'An authentic, bright, cheerful 8-year-old Korean elementary school boy with a natural high-pitched young child voice, lively curious energy, innocent standard Seoul Korean pronunciation, sounding genuinely happy and excited about delicious food.',
+      style: 'authentic, bright, cheerful 8-year-old Korean young boy voice, lively innocent childlike pitch and playful energy, natural Korean speaking rhythm',
+      sampleLine: '우와, 진짜 맛있겠다! 엄마, 오늘 저녁에는 이거로 맛있게 요리해 주세요!',
+      fallbackPitch: 1.38,
+      fallbackRate: 1.06
+    },
+    girl: {
+      id: 'girl',
+      label: '여자아이',
+      gender: 'female',
+      prebuiltVoices: ['Leda', 'Zephyr'],
+      designName: 'Ruah Korean Young Girl',
+      designPrompt: 'An authentic, sweet, adorable 7-year-old Korean little girl with a bright clear young child voice, innocent standard Seoul Korean pronunciation, warm smiling tone, and cheerful lively childlike delight.',
+      style: 'authentic, sweet, adorable 7-year-old Korean young girl voice, bright cute childlike pitch and warm smiling energy, natural Korean speech',
+      sampleLine: '와아, 너무 고소하고 맛있어요! 온 가족이 같이 먹으면 정말 행복해질 거예요!',
+      fallbackPitch: 1.48,
+      fallbackRate: 1.04
+    }
+  };
+
+  function normalizeVoiceId(raw) {
+    if (raw === 'female') return 'female_announcer';
+    if (raw === 'male') return 'male_announcer';
+    if (raw === 'mute' || VOICE_PROFILES[raw]) return raw;
+    return 'female_announcer';
+  }
 
   const DURATION_SPLITS = {
     15: [3, 4, 5, 3],
@@ -282,7 +396,9 @@
         return {
           product,
           duration: saved.duration || 15,
-          voice: saved.voice || 'female',
+          voice: normalizeVoiceId(saved.voice),
+          bgmMood: normalizeBgmMood(saved.bgmMood),
+          bgmVolume: Number.isFinite(Number(saved.bgmVolume)) ? Number(saved.bgmVolume) : 24,
           scenes: saved.scenes
         };
       }
@@ -292,7 +408,9 @@
     return {
       product,
       duration: 15,
-      voice: 'female',
+      voice: 'female_announcer',
+      bgmMood: 'auto',
+      bgmVolume: 24,
       scenes: buildScenes(product, 15)
     };
   }
@@ -308,7 +426,9 @@
           return {
             topic: { ...defaultTopic(saved.topic.category), ...saved.topic },
             duration: saved.duration || 15,
-            voice: saved.voice || 'female',
+            voice: normalizeVoiceId(saved.voice),
+            bgmMood: normalizeBgmMood(saved.bgmMood),
+            bgmVolume: Number.isFinite(Number(saved.bgmVolume)) ? Number(saved.bgmVolume) : 24,
             scenes: saved.scenes
           };
         }
@@ -319,7 +439,9 @@
     return {
       topic: sharedTopic,
       duration: 15,
-      voice: 'female',
+      voice: 'female_announcer',
+      bgmMood: 'auto',
+      bgmVolume: 24,
       scenes: buildTopicScenes(sharedTopic, 15)
     };
   }
@@ -337,6 +459,8 @@
         topic: top.topic,
         duration: top.duration,
         voice: top.voice,
+        bgmMood: top.bgmMood,
+        bgmVolume: top.bgmVolume,
         scenes: top.scenes
       };
     }
@@ -347,6 +471,8 @@
       topic: top.topic,
       duration: prod.duration,
       voice: prod.voice,
+      bgmMood: prod.bgmMood,
+      bgmVolume: prod.bgmVolume,
       scenes: prod.scenes
     };
   }
@@ -365,6 +491,8 @@
       state.topic = top.topic;
       state.duration = top.duration;
       state.voice = top.voice;
+      state.bgmMood = top.bgmMood;
+      state.bgmVolume = top.bgmVolume;
       state.scenes = top.scenes;
       activeSceneIdx = 0;
       showToast('독립 주제 숏폼 모드(맛집·여행·정보)로 전환했습니다!');
@@ -374,6 +502,8 @@
       state.product = prod.product;
       state.duration = prod.duration;
       state.voice = prod.voice;
+      state.bgmMood = prod.bgmMood;
+      state.bgmVolume = prod.bgmVolume;
       state.scenes = prod.scenes;
       activeSceneIdx = 0;
       showToast('상세페이지 연동 상품 숏폼 모드로 전환했습니다.');
@@ -447,6 +577,8 @@
           topic: state.topic,
           duration: state.duration,
           voice: state.voice,
+          bgmMood: state.bgmMood,
+          bgmVolume: state.bgmVolume,
           scenes: state.scenes,
           savedAt: new Date().toISOString()
         }));
@@ -455,6 +587,8 @@
           linkedProductName: state.product.productName,
           duration: state.duration,
           voice: state.voice,
+          bgmMood: state.bgmMood,
+          bgmVolume: state.bgmVolume,
           scenes: state.scenes
         }));
         localStorage.setItem(SHARED_PRODUCT_KEY, JSON.stringify({
@@ -675,21 +809,1535 @@
     }
   }
 
-  /* ── TTS Preview Helper ──────────────────────────────────── */
+  /* ── Natural Korean Speech Preprocessor & Gemini 3.8 TTS Engine ── */
+  function normalizeTextForNaturalSpeech(rawText) {
+    let text = String(rawText || '').trim();
+    if (!text) return '';
+    // Keep natural Korean reading flow without stuttering on visual UI punctuation
+    text = text
+      .replace(/\[([^\]]+)\]/g, '$1, ')
+      .replace(/#([가-힣A-Za-z0-9_]+)/g, '$1')
+      .replace(/[①②③④⑤]/g, '')
+      .replace(/[·•|｜/]/g, ', ')
+      .replace(/→|➜|▶/g, ', ')
+      .replace(/(\d+)\s*~\s*(\d+)/g, '$1에서 $2')
+      .replace(/(\d+)\s*%/g, '$1퍼센트')
+      .replace(/℃/g, '도')
+      .replace(/HACCP/gi, '해썹')
+      .replace(/\bCTA\b/gi, '')
+      .replace(/\(([^)]+)\)/g, ', $1, ')
+      .replace(/['"“”‘’]/g, '')
+      .replace(/,\s*,+/g, ', ')
+      .replace(/\s+/g, ' ')
+      .replace(/^,\s*|\s*,\s*$/g, '')
+      .trim();
+    return text;
+  }
+
+  function base64ToUint8Array(b64) {
+    const binary = atob(b64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return bytes;
+  }
+
+  function isWavBytes(bytes) {
+    return bytes && bytes.length >= 12 &&
+      bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
+      bytes[8] === 0x57 && bytes[9] === 0x41 && bytes[10] === 0x56 && bytes[11] === 0x45;
+  }
+
+  function pcm16BytesToWavBlob(pcmBytes, sampleRate = 24000, numChannels = 1) {
+    const bitsPerSample = 16;
+    const blockAlign = (numChannels * bitsPerSample) / 8;
+    const byteRate = sampleRate * blockAlign;
+    const dataSize = pcmBytes.byteLength;
+    const buffer = new ArrayBuffer(44 + dataSize);
+    const view = new DataView(buffer);
+
+    const writeStr = (offset, str) => {
+      for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+    };
+
+    writeStr(0, 'RIFF');
+    view.setUint32(4, 36 + dataSize, true);
+    writeStr(8, 'WAVE');
+    writeStr(12, 'fmt ');
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true); // PCM
+    view.setUint16(22, numChannels, true);
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, byteRate, true);
+    view.setUint16(32, blockAlign, true);
+    view.setUint16(34, bitsPerSample, true);
+    writeStr(36, 'data');
+    view.setUint32(40, dataSize, true);
+
+    new Uint8Array(buffer, 44).set(pcmBytes);
+    return new Blob([buffer], { type: 'audio/wav' });
+  }
+
+  function decodeAudioBlobFromGeminiResponse(data) {
+    let b64 = null;
+    let mime = '';
+
+    if (data?.output_audio?.data) {
+      b64 = data.output_audio.data;
+      mime = data.output_audio.mime_type || '';
+    }
+    if (!b64 && Array.isArray(data?.steps)) {
+      for (const step of [...data.steps].reverse()) {
+        if (step.type === 'audio' && step.data) {
+          b64 = step.data;
+          mime = step.mime_type || '';
+          break;
+        }
+        for (const c of [...(step.content || [])].reverse()) {
+          if (c.type === 'audio' && c.data) {
+            b64 = c.data;
+            mime = c.mime_type || '';
+            break;
+          }
+        }
+        if (b64) break;
+      }
+    }
+    if (!b64 && Array.isArray(data?.outputs)) {
+      const found = [...data.outputs].reverse().find(o => o.type === 'audio' && o.data);
+      if (found) {
+        b64 = found.data;
+        mime = found.mime_type || '';
+      }
+    }
+    if (!b64 && Array.isArray(data?.candidates)) {
+      for (const cand of data.candidates) {
+        for (const p of [...(cand?.content?.parts || [])].reverse()) {
+          const inline = p.inlineData || p.inline_data;
+          if (inline && inline.data) {
+            b64 = inline.data;
+            mime = inline.mimeType || inline.mime_type || '';
+            break;
+          }
+        }
+        if (b64) break;
+      }
+    }
+    if (!b64) return null;
+
+    const bytes = base64ToUint8Array(b64);
+    if (isWavBytes(bytes)) {
+      return new Blob([bytes], { type: 'audio/wav' });
+    }
+    if (/audio\/(mpeg|mp3|ogg|webm|mp4)/i.test(mime)) {
+      return new Blob([bytes], { type: mime.split(';')[0] });
+    }
+    const rateMatch = String(mime).match(/rate=(\d+)/i);
+    const rate = rateMatch ? Number(rateMatch[1]) : 24000;
+    return pcm16BytesToWavBlob(bytes, rate, 1);
+  }
+
+  function measureAudioBlobDuration(blob) {
+    return new Promise(resolve => {
+      const url = URL.createObjectURL(blob);
+      const audio = new Audio();
+      audio.preload = 'metadata';
+      audio.onloadedmetadata = () => {
+        const dur = Number.isFinite(audio.duration) ? audio.duration : 0;
+        resolve({ url, duration: dur });
+      };
+      audio.onerror = () => resolve({ url, duration: 0 });
+      audio.src = url;
+    });
+  }
+
+  function apiKeyFingerprint(apiKey) {
+    return String(apiKey || '').slice(-8);
+  }
+
+  function loadDesignedVoiceMap() {
+    try {
+      return JSON.parse(localStorage.getItem(DESIGNED_VOICES_STORAGE) || '{}') || {};
+    } catch {
+      return {};
+    }
+  }
+
+  function saveDesignedVoiceMap(map) {
+    try {
+      localStorage.setItem(DESIGNED_VOICES_STORAGE, JSON.stringify(map));
+    } catch {
+      // ignore
+    }
+  }
+
+  async function getOrCreateDesignedVoiceId(apiKey, voiceKey) {
+    const profile = VOICE_PROFILES[voiceKey];
+    if (!profile) return null;
+    const cacheKey = `${apiKeyFingerprint(apiKey)}:${voiceKey}`;
+    const map = loadDesignedVoiceMap();
+    if (map[cacheKey]) return map[cacheKey];
+
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/voices?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            store: true,
+            voice: {
+              model: 'gemini-3.8-flash-tts',
+              type: 'prompted',
+              display_name: profile.designName,
+              gender: profile.gender,
+              language_code: 'ko-KR',
+              prompted: {
+                input: profile.designPrompt
+              }
+            }
+          })
+        }
+      );
+      if (res.ok) {
+        const data = await res.json();
+        const vid = data?.id || data?.voice?.id || '';
+        if (vid && /^voice_/i.test(vid)) {
+          map[cacheKey] = vid;
+          saveDesignedVoiceMap(map);
+          return vid;
+        }
+      }
+    } catch {
+      // Gracefully fall back to studio prebuilt voice + speech_metadata style
+    }
+    return null;
+  }
+
+  function audioCacheKey(voiceKey, caption) {
+    return `${voiceKey}::${normalizeTextForNaturalSpeech(caption)}`;
+  }
+
+  function getCachedSceneAudio(voiceKey, caption) {
+    return sceneAudioCache.get(audioCacheKey(voiceKey, caption)) || null;
+  }
+
+  async function synthesizeGeminiTts(apiKey, rawCaption, voiceKey) {
+    const profile = VOICE_PROFILES[voiceKey] || VOICE_PROFILES.female_announcer;
+    const spokenText = normalizeTextForNaturalSpeech(rawCaption);
+    if (!spokenText) throw new Error('읽을 자막 문구가 비어 있습니다.');
+
+    const key = audioCacheKey(profile.id, rawCaption);
+    if (sceneAudioCache.has(key)) return sceneAudioCache.get(key);
+
+    // 1. Try Voice Design persistent Korean persona (creates true child & Korean announcer voices!)
+    const designedVoiceId = await getOrCreateDesignedVoiceId(apiKey, profile.id);
+    const primaryPrebuilt = profile.prebuiltVoices[0];
+
+    const attempts = [];
+
+    // Attempt A: Gemini 3.8 Flash TTS via generateContent (CORS-safe, supports designed voice_id & speech_metadata)
+    if (designedVoiceId) {
+      attempts.push({
+        label: '3.8-flash-tts(designed)',
+        run: async () => {
+          const res = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-tts:generateContent?key=${encodeURIComponent(apiKey)}`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                contents: [{
+                  parts: [{
+                    text: spokenText,
+                    speech_metadata: { style: profile.style }
+                  }]
+                }],
+                generationConfig: {
+                  responseModalities: ['AUDIO'],
+                  speechConfig: {
+                    voiceConfig: { voice: designedVoiceId }
+                  }
+                }
+              })
+            }
+          );
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          return decodeAudioBlobFromGeminiResponse(await res.json());
+        }
+      });
+
+      // Attempt B: Gemini 3.8 Flash TTS via Interactions API with designed voice_id
+      attempts.push({
+        label: 'interactions/3.8-flash-tts(designed)',
+        run: async () => {
+          const res = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/interactions?key=${encodeURIComponent(apiKey)}`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                model: 'gemini-3.8-flash-tts',
+                input: [{
+                  type: 'user_input',
+                  content: [{
+                    type: 'text',
+                    text: spokenText,
+                    annotations: [{
+                      type: 'speech_metadata',
+                      style: profile.style
+                    }]
+                  }]
+                }],
+                response_format: { type: 'audio' },
+                generation_config: {
+                  speech_config: [{ voice: designedVoiceId }]
+                }
+              })
+            }
+          );
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          return decodeAudioBlobFromGeminiResponse(await res.json());
+        }
+      });
+    }
+
+    // Attempt C: Gemini 3.8 Flash TTS & Flash-Lite TTS with studio prebuilt voice + rich Korean persona style
+    for (const model of ['gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts']) {
+      attempts.push({
+        label: `${model}(generateContent)`,
+        run: async () => {
+          const res = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                contents: [{
+                  parts: [{
+                    text: spokenText,
+                    speech_metadata: { style: profile.style }
+                  }]
+                }],
+                generationConfig: {
+                  responseModalities: ['AUDIO'],
+                  speechConfig: {
+                    voiceConfig: {
+                      prebuiltVoiceConfig: { voiceName: primaryPrebuilt }
+                    }
+                  }
+                }
+              })
+            }
+          );
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          return decodeAudioBlobFromGeminiResponse(await res.json());
+        }
+      });
+    }
+
+    // Attempt D: Interactions API with studio prebuilt voice
+    attempts.push({
+      label: 'interactions/3.8-flash-tts(prebuilt)',
+      run: async () => {
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/interactions?key=${encodeURIComponent(apiKey)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              model: 'gemini-3.8-flash-tts',
+              input: [{
+                type: 'user_input',
+                content: [{
+                  type: 'text',
+                  text: spokenText,
+                  annotations: [{
+                    type: 'speech_metadata',
+                    style: profile.style
+                  }]
+                }]
+              }],
+              response_format: { type: 'audio' },
+              generation_config: {
+                speech_config: [{ voice: primaryPrebuilt }]
+              }
+            })
+          }
+        );
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return decodeAudioBlobFromGeminiResponse(await res.json());
+      }
+    });
+
+    // Attempt E: Fallback TTS models with inline Korean persona direction
+    for (const model of ['gemini-3.1-flash-tts-preview', 'gemini-2.5-flash-preview-tts']) {
+      attempts.push({
+        label: model,
+        run: async () => {
+          const directedPrompt = `Read the following Korean sentence naturally in a ${profile.style}. Speak ONLY the Korean sentence verbatim:\n${spokenText}`;
+          const res = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                contents: [{ parts: [{ text: directedPrompt }] }],
+                generationConfig: {
+                  responseModalities: ['AUDIO'],
+                  speechConfig: {
+                    voiceConfig: {
+                      prebuiltVoiceConfig: { voiceName: primaryPrebuilt }
+                    }
+                  }
+                }
+              })
+            }
+          );
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          return decodeAudioBlobFromGeminiResponse(await res.json());
+        }
+      });
+    }
+
+    const errs = [];
+    for (const att of attempts) {
+      try {
+        const blob = await att.run();
+        if (blob && blob.size > 100) {
+          const { url, duration } = await measureAudioBlobDuration(blob);
+          const entry = { blob, url, duration: duration || 0, voiceKey: profile.id, designed: Boolean(designedVoiceId && att.label.includes('designed')) };
+          sceneAudioCache.set(key, entry);
+          return entry;
+        }
+      } catch (err) {
+        errs.push(`${att.label}: ${err.message}`);
+      }
+    }
+
+    throw new Error(`AI 성우 음성 생성 실패 (${errs.slice(0, 3).join(' / ')})`);
+  }
+
+  function updateVoiceStatusUI(customMsg = '') {
+    const apiKey = (localStorage.getItem(API_KEY_STORAGE) || '').trim();
+    const badge = $('#voice-engine-badge');
+    const statusEl = $('#voice-status-text');
+    const previewBtn = $('#preview-voice-btn');
+    const genAllBtn = $('#gen-all-voice-btn');
+
+    if (badge) {
+      if (state.voice === 'mute') {
+        badge.textContent = '자막 전용';
+        badge.className = 'px-sm py-0.5 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm';
+      } else if (apiKey) {
+        badge.textContent = 'Gemini AI 자연 성우';
+        badge.className = 'px-sm py-0.5 rounded-full bg-light-success-container text-light-on-success-container font-label text-label-sm';
+      } else {
+        badge.textContent = 'API 키 필요 (기본음성)';
+        badge.className = 'px-sm py-0.5 rounded-full bg-light-warning-container text-light-on-warning-container font-label text-label-sm';
+      }
+    }
+
+    if (previewBtn) previewBtn.disabled = isGeneratingVoice || state.voice === 'mute';
+    if (genAllBtn) genAllBtn.disabled = isGeneratingVoice || state.voice === 'mute';
+
+    if (statusEl) {
+      if (customMsg) {
+        statusEl.textContent = customMsg;
+      } else if (state.voice === 'mute') {
+        statusEl.textContent = '내레이션 없이 깔끔한 자막 전용 숏츠로 재생 및 렌더링합니다.';
+      } else if (!apiKey) {
+        statusEl.textContent = '좌측 [Gemini API 키 설정]에 키를 넣으면 남자·여자 아나운서, 남자아이·여자아이의 자연스러운 실제 AI 성우 음성이 생성됩니다.';
+      } else {
+        const readyCount = state.scenes.filter(sc => Boolean(getCachedSceneAudio(state.voice, sc.caption))).length;
+        const pLabel = VOICE_PROFILES[state.voice]?.label || 'AI 성우';
+        statusEl.textContent = readyCount === state.scenes.length
+          ? `${pLabel} AI 음성 4컷 모두 준비 완료! 재생 및 영상 렌더링에 자연스러운 음성이 자동 반영됩니다.`
+          : `${pLabel} 선택됨 · [목소리 미리듣기] 또는 [전 컷 AI 음성 생성]으로 자연스러운 한국어 성우 음성을 입혀보세요. (준비 ${readyCount}/${state.scenes.length}컷)`;
+      }
+    }
+  }
+
   function stopSpeech() {
+    if (activeAudioEl) {
+      try {
+        activeAudioEl.pause();
+        activeAudioEl.currentTime = 0;
+      } catch {
+        // ignore
+      }
+      activeAudioEl = null;
+    }
     if ('speechSynthesis' in window) {
       window.speechSynthesis.cancel();
     }
   }
 
-  function speakCaption(text) {
+  function playAudioEntry(entry) {
+    stopSpeech();
+    if (!entry || !entry.url) return;
+    const audio = new Audio(entry.url);
+    activeAudioEl = audio;
+    audio.play().catch(() => {});
+  }
+
+  function speakFallbackBrowserTts(text) {
     if (state.voice === 'mute' || !('speechSynthesis' in window)) return;
     stopSpeech();
-    const utter = new SpeechSynthesisUtterance(text);
+    const spoken = normalizeTextForNaturalSpeech(text);
+    if (!spoken) return;
+    const profile = VOICE_PROFILES[state.voice] || VOICE_PROFILES.female_announcer;
+    const utter = new SpeechSynthesisUtterance(spoken);
     utter.lang = 'ko-KR';
-    utter.rate = state.voice === 'male' ? 1.15 : 1.02;
-    utter.pitch = state.voice === 'male' ? 0.92 : 1.08;
+    utter.rate = profile.fallbackRate;
+    utter.pitch = profile.fallbackPitch;
+
+    const koVoices = (window.speechSynthesis.getVoices() || []).filter(v => /ko/i.test(v.lang));
+    if (koVoices.length > 1) {
+      const maleVoice = koVoices.find(v => /injoon|hyunsu|male|남|minsu|bongjin/i.test(v.name));
+      const femaleVoice = koVoices.find(v => /sunhi|yujin|ji-?min|female|여|heami|sora/i.test(v.name));
+      if ((state.voice === 'male_announcer' || state.voice === 'boy') && maleVoice) {
+        utter.voice = maleVoice;
+      } else if ((state.voice === 'female_announcer' || state.voice === 'girl') && femaleVoice) {
+        utter.voice = femaleVoice;
+      }
+    }
     window.speechSynthesis.speak(utter);
+  }
+
+  function speakCaption(text) {
+    if (state.voice === 'mute') return;
+    const cached = getCachedSceneAudio(state.voice, text);
+    if (cached) {
+      playAudioEntry(cached);
+      return;
+    }
+    speakFallbackBrowserTts(text);
+  }
+
+  async function previewSelectedVoice(customText = null) {
+    if (state.voice === 'mute' || isGeneratingVoice) return;
+    const apiKey = (localStorage.getItem(API_KEY_STORAGE) || '').trim();
+    const profile = VOICE_PROFILES[state.voice] || VOICE_PROFILES.female_announcer;
+    const targetText = (customText || state.scenes[activeSceneIdx]?.caption || profile.sampleLine).trim();
+
+    if (!apiKey) {
+      speakFallbackBrowserTts(targetText);
+      showToast('Gemini API 키가 없어 브라우저 기본 음성으로 재생합니다. 자연스러운 성우 목소리는 좌측 [Gemini API 키 설정]에서 키를 입력해 주세요.');
+      return;
+    }
+
+    isGeneratingVoice = true;
+    const labelEl = $('#preview-voice-label');
+    if (labelEl) labelEl.textContent = '성우 생성 중…';
+    updateVoiceStatusUI(`${profile.label} AI 성우 음성을 자연스럽게 합성하는 중입니다…`);
+
+    try {
+      const entry = await synthesizeGeminiTts(apiKey, targetText, state.voice);
+      playAudioEntry(entry);
+      renderScenes();
+      showToast(`${profile.label} AI 성우 미리듣기를 재생합니다.`);
+    } catch (err) {
+      showToast(`AI 음성 생성 오류: ${err.message}`);
+      speakFallbackBrowserTts(targetText);
+    } finally {
+      isGeneratingVoice = false;
+      if (labelEl) labelEl.textContent = '목소리 미리듣기';
+      updateVoiceStatusUI();
+    }
+  }
+
+  async function ensureAllScenesAudio(silent = false) {
+    if (state.voice === 'mute') return [];
+    const apiKey = (localStorage.getItem(API_KEY_STORAGE) || '').trim();
+    if (!apiKey) return [];
+
+    const profile = VOICE_PROFILES[state.voice] || VOICE_PROFILES.female_announcer;
+    const results = [];
+    let generatedNew = 0;
+
+    for (let i = 0; i < state.scenes.length; i++) {
+      const sc = state.scenes[i];
+      const existing = getCachedSceneAudio(state.voice, sc.caption);
+      if (existing) {
+        results.push(existing);
+        continue;
+      }
+      updateVoiceStatusUI(`${profile.label} AI 음성 생성 중 (${i + 1}/${state.scenes.length}컷)…`);
+      const labelEl = $('#gen-all-voice-label');
+      if (labelEl && !silent) labelEl.textContent = `음성 생성 (${i + 1}/${state.scenes.length})…`;
+      const entry = await synthesizeGeminiTts(apiKey, sc.caption, state.voice);
+      results.push(entry);
+      generatedNew++;
+    }
+
+    // Automatically ensure each scene's duration fits its natural spoken voice without cutting off mid-sentence
+    let adjusted = false;
+    state.scenes.forEach((sc, idx) => {
+      const audio = results[idx];
+      if (audio && audio.duration > 0) {
+        const needed = Math.ceil((audio.duration + 0.35) * 2) / 2; // round up to 0.5s
+        if (needed > sc.duration) {
+          sc.duration = needed;
+          adjusted = true;
+        }
+      }
+    });
+
+    if (adjusted) {
+      $('#total-duration-label').textContent = `총 ${getTotalDuration().toFixed(1)}초`;
+      saveShortsDraft();
+    }
+
+    if (generatedNew > 0) {
+      renderScenes();
+      updateVoiceStatusUI();
+    }
+    return results;
+  }
+
+  async function generateAllSceneVoicesAction() {
+    if (state.voice === 'mute' || isGeneratingVoice) return;
+    const apiKey = (localStorage.getItem(API_KEY_STORAGE) || '').trim();
+    if (!apiKey) {
+      showToast('자연스러운 AI 성우 음성을 생성하려면 좌측 하단 [Gemini API 키 설정]에 키를 먼저 입력해 주세요.');
+      const apiBtn = document.getElementById('sidebar-api-btn');
+      if (apiBtn) apiBtn.click();
+      return;
+    }
+
+    stopPlayback();
+    isGeneratingVoice = true;
+    const labelEl = $('#gen-all-voice-label');
+    updateVoiceStatusUI();
+
+    try {
+      const entries = await ensureAllScenesAudio(false);
+      const pLabel = VOICE_PROFILES[state.voice]?.label || 'AI 성우';
+      showToast(`${pLabel} 목소리로 ${entries.length}컷 전체 자연스러운 내레이션을 생성했습니다! 지금 재생해 보세요.`);
+    } catch (err) {
+      showToast(`AI 음성 생성 실패: ${err.message}`);
+    } finally {
+      isGeneratingVoice = false;
+      if (labelEl) labelEl.textContent = '전 컷 AI 음성 생성';
+      updateVoiceStatusUI();
+    }
+  }
+
+  /* ── Concept-Matched Royalty-Free BGM Engine (Studio Synth + Lyria AI) ── */
+  function detectRecommendedBgmMood() {
+    if (state.sourceMode === 'topic') {
+      const cat = state.topic?.category || 'foodspot';
+      if (cat === 'health') return { mood: 'acoustic_warm', reason: '제철·건강 컨셉' };
+      if (cat === 'lifestyle') return { mood: 'bright_cooking', reason: '살림·주방 꿀팁 컨셉' };
+      return { mood: 'vlog_lofi', reason: '맛집·여행 브이로그 컨셉' };
+    }
+
+    const name = String(state.product?.productName || '').toLowerCase();
+    const notes = String(state.product?.notes || '').toLowerCase();
+    const tone = String(state.product?.tone || 'eco').toLowerCase();
+    const text = `${name} ${notes}`;
+
+    if (tone === 'premium' || /한우|선물|프리미엄|명절|전복|특선|고급|갈비/.test(text)) {
+      return { mood: 'premium_jazz', reason: '프리미엄·선물 컨셉' };
+    }
+    if (state.voice === 'boy' || state.voice === 'girl' || /유정란|계란|달걀|아이|유아|간식|쿠키|팬케이크|어린이/.test(text)) {
+      return { mood: 'cozy_kids', reason: '아이·가족·신선식품 컨셉' };
+    }
+    if (tone === 'deal' || /떡국|떡볶이|간편식|밀키트|만두|칼국수|라면|특가|레시피/.test(text)) {
+      return { mood: 'bright_cooking', reason: '레시피·간편식 컨셉' };
+    }
+    if (/유기농|우리밀|밀가루|백밀|통밀|친환경|산지|농산물|쌀|채소|과일|두부|고구마|사과|버섯/.test(text)) {
+      return { mood: 'acoustic_warm', reason: '유기농·친환경 컨셉' };
+    }
+    return { mood: 'acoustic_warm', reason: '밥상충전소 자연 컨셉' };
+  }
+
+  function resolveEffectiveBgmMood() {
+    if (state.bgmMood === 'none') return 'none';
+    if (state.bgmMood === 'auto') return detectRecommendedBgmMood().mood;
+    return BGM_MOODS[state.bgmMood] ? state.bgmMood : detectRecommendedBgmMood().mood;
+  }
+
+  function getActiveBgmSubject() {
+    if (state.sourceMode === 'topic') return (state.topic?.title || '브이로그').trim();
+    return (state.product?.productName || '밥상충전소').replace(/\[[^\]]*\]/g, '').trim();
+  }
+
+  function getActiveAiBgm(moodId) {
+    return aiBgmCache.get(`${moodId}::${getActiveBgmSubject()}`) || null;
+  }
+
+  function midiToFreq(midi) {
+    return 440 * Math.pow(2, (midi - 69) / 12);
+  }
+
+  function audioBufferToWavBlob(buffer) {
+    const numCh = buffer.numberOfChannels;
+    const sampleRate = buffer.sampleRate;
+    const length = buffer.length;
+    const bytesPerSample = 2;
+    const blockAlign = numCh * bytesPerSample;
+    const dataSize = length * blockAlign;
+    const ab = new ArrayBuffer(44 + dataSize);
+    const view = new DataView(ab);
+
+    const writeStr = (offset, str) => {
+      for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+    };
+
+    writeStr(0, 'RIFF');
+    view.setUint32(4, 36 + dataSize, true);
+    writeStr(8, 'WAVE');
+    writeStr(12, 'fmt ');
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, numCh, true);
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate * blockAlign, true);
+    view.setUint16(32, blockAlign, true);
+    view.setUint16(34, 16, true);
+    writeStr(36, 'data');
+    view.setUint32(40, dataSize, true);
+
+    const channels = [];
+    for (let ch = 0; ch < numCh; ch++) channels.push(buffer.getChannelData(ch));
+
+    let offset = 44;
+    for (let i = 0; i < length; i++) {
+      for (let ch = 0; ch < numCh; ch++) {
+        const s = Math.max(-1, Math.min(1, channels[ch][i]));
+        view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+        offset += 2;
+      }
+    }
+    return new Blob([ab], { type: 'audio/wav' });
+  }
+
+  async function renderProceduralBgmTrack(moodId, durationSec) {
+    const mood = BGM_MOODS[moodId] || BGM_MOODS.acoustic_warm;
+    const dur = Math.max(8, Math.ceil(durationSec + 1.5));
+    const cacheKey = `v2::${mood.id}::${dur}`;
+    if (proceduralBgmCache.has(cacheKey)) return proceduralBgmCache.get(cacheKey);
+
+    const OfflineCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    if (!OfflineCtx) throw new Error('현재 브라우저에서 오디오 합성을 지원하지 않습니다.');
+
+    const sampleRate = 44100;
+    const ctx = new OfflineCtx(2, sampleRate * dur, sampleRate);
+
+    // Master bus with smooth fade-in / fade-out + subtle stereo ambience
+    const masterGain = ctx.createGain();
+    masterGain.gain.setValueAtTime(0.0001, 0);
+    masterGain.gain.linearRampToValueAtTime(0.82, 0.45);
+    masterGain.gain.setValueAtTime(0.82, Math.max(0.55, dur - 1.3));
+    masterGain.gain.linearRampToValueAtTime(0.0001, dur);
+
+    const toneFilter = ctx.createBiquadFilter();
+    toneFilter.type = 'lowpass';
+    toneFilter.frequency.value = mood.style === 'lofi' ? 2400 : (mood.style === 'jazz' ? 4200 : 7500);
+    toneFilter.Q.value = 0.5;
+
+    const delayL = ctx.createDelay(0.6);
+    const delayR = ctx.createDelay(0.6);
+    delayL.delayTime.value = mood.style === 'lofi' ? 0.28 : 0.17;
+    delayR.delayTime.value = mood.style === 'lofi' ? 0.41 : 0.24;
+    const wetGain = ctx.createGain();
+    wetGain.gain.value = mood.style === 'acoustic' || mood.style === 'lofi' ? 0.24 : 0.16;
+    const fbL = ctx.createGain();
+    const fbR = ctx.createGain();
+    fbL.gain.value = 0.22;
+    fbR.gain.value = 0.22;
+    const merger = ctx.createChannelMerger(2);
+
+    toneFilter.connect(masterGain);
+    toneFilter.connect(delayL);
+    toneFilter.connect(delayR);
+    delayL.connect(fbL); fbL.connect(delayR);
+    delayR.connect(fbR); fbR.connect(delayL);
+    delayL.connect(merger, 0, 0);
+    delayR.connect(merger, 0, 1);
+    merger.connect(wetGain);
+    wetGain.connect(masterGain);
+    masterGain.connect(ctx.destination);
+
+    // Reusable noise buffer
+    const shortNoiseBuf = ctx.createBuffer(1, Math.floor(sampleRate * 0.25), sampleRate);
+    const sn = shortNoiseBuf.getChannelData(0);
+    for (let i = 0; i < sn.length; i++) sn[i] = Math.random() * 2 - 1;
+
+    function connectWithPan(node, panVal) {
+      if (ctx.createStereoPanner) {
+        const p = ctx.createStereoPanner();
+        p.pan.value = Math.max(-0.85, Math.min(0.85, panVal || 0));
+        node.connect(p);
+        p.connect(toneFilter);
+      } else {
+        node.connect(toneFilter);
+      }
+    }
+
+    // Physical-modeling Karplus-Strong plucked string (genuine Acoustic Guitar / Ukulele sound!)
+    const stringBufCache = new Map();
+    function playPluckedString(midi, startTime, len, vel = 0.22, damping = 0.996, brightness = 0.5, pan = 0) {
+      const freq = midiToFreq(midi);
+      const cacheId = `${midi}:${len.toFixed(2)}:${damping}:${brightness}`;
+      let buf = stringBufCache.get(cacheId);
+      if (!buf) {
+        const totalSamples = Math.max(1024, Math.floor(sampleRate * len));
+        const period = Math.max(8, Math.round(sampleRate / freq));
+        buf = ctx.createBuffer(1, totalSamples, sampleRate);
+        const out = buf.getChannelData(0);
+        // Exciter: warm filtered pluck burst
+        let prev = 0;
+        for (let i = 0; i < period; i++) {
+          const raw = Math.random() * 2 - 1;
+          prev = prev * (1 - brightness) + raw * brightness;
+          out[i] = prev;
+        }
+        // Karplus-Strong waveguide decay
+        for (let i = period; i < totalSamples; i++) {
+          out[i] = damping * 0.5 * (out[i - period] + out[i - period + 1]);
+        }
+        stringBufCache.set(cacheId, buf);
+      }
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(vel, startTime);
+      g.gain.setValueAtTime(vel, startTime + Math.max(0.05, len - 0.12));
+      g.gain.linearRampToValueAtTime(0.0001, startTime + len);
+      src.connect(g);
+      connectWithPan(g, pan);
+      src.start(startTime);
+    }
+
+    // Bowed warm cello / string pad
+    function playWarmStrings(midi, startTime, len, vel = 0.065, pan = 0) {
+      const freq = midiToFreq(midi);
+      const o1 = ctx.createOscillator();
+      const o2 = ctx.createOscillator();
+      o1.type = 'sawtooth';
+      o2.type = 'sawtooth';
+      o1.frequency.setValueAtTime(freq, startTime);
+      o2.frequency.setValueAtTime(freq * 1.004, startTime);
+      const flt = ctx.createBiquadFilter();
+      flt.type = 'lowpass';
+      flt.frequency.value = 680;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, startTime);
+      g.gain.linearRampToValueAtTime(vel, startTime + Math.min(0.65, len * 0.35));
+      g.gain.setValueAtTime(vel, startTime + Math.max(0.7, len - 0.5));
+      g.gain.linearRampToValueAtTime(0.0001, startTime + len);
+      o1.connect(flt); o2.connect(flt); flt.connect(g);
+      connectWithPan(g, pan);
+      o1.start(startTime); o2.start(startTime);
+      o1.stop(startTime + len + 0.04); o2.stop(startTime + len + 0.04);
+    }
+
+    // Woody Marimba (crisp FM mallet hit + resonant wooden bar fundamental)
+    function playMarimba(midi, startTime, vel = 0.24, pan = 0) {
+      const freq = midiToFreq(midi);
+      const body = ctx.createOscillator();
+      const overtone = ctx.createOscillator();
+      body.type = 'sine';
+      overtone.type = 'sine';
+      body.frequency.setValueAtTime(freq, startTime);
+      overtone.frequency.setValueAtTime(freq * 3.98, startTime); // authentic rosewood bar 4th harmonic
+      const gBody = ctx.createGain();
+      const gOver = ctx.createGain();
+      gBody.gain.setValueAtTime(0.0001, startTime);
+      gBody.gain.linearRampToValueAtTime(vel, startTime + 0.004);
+      gBody.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.34);
+      gOver.gain.setValueAtTime(vel * 0.35, startTime);
+      gOver.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.055);
+      body.connect(gBody); overtone.connect(gOver);
+      connectWithPan(gBody, pan); connectWithPan(gOver, pan);
+      body.start(startTime); overtone.start(startTime);
+      body.stop(startTime + 0.38); overtone.stop(startTime + 0.08);
+    }
+
+    // Crystalline Music-Box / Glockenspiel Bell
+    function playMusicBox(midi, startTime, vel = 0.14, pan = 0) {
+      const freq = midiToFreq(midi);
+      const o1 = ctx.createOscillator();
+      const o2 = ctx.createOscillator();
+      o1.type = 'sine';
+      o2.type = 'sine';
+      o1.frequency.setValueAtTime(freq, startTime);
+      o2.frequency.setValueAtTime(freq * 2.756, startTime);
+      const g1 = ctx.createGain();
+      const g2 = ctx.createGain();
+      g1.gain.setValueAtTime(0.0001, startTime);
+      g1.gain.linearRampToValueAtTime(vel, startTime + 0.003);
+      g1.gain.exponentialRampToValueAtTime(0.0001, startTime + 1.15);
+      g2.gain.setValueAtTime(vel * 0.25, startTime);
+      g2.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.22);
+      o1.connect(g1); o2.connect(g2);
+      connectWithPan(g1, pan); connectWithPan(g2, pan);
+      o1.start(startTime); o2.start(startTime);
+      o1.stop(startTime + 1.2); o2.stop(startTime + 0.25);
+    }
+
+    // Warm Rhodes Electric Piano (optional cassette tape wobble for Lo-Fi!)
+    function playRhodes(midi, startTime, len, vel = 0.11, pan = 0, wobble = false) {
+      const freq = midiToFreq(midi);
+      const osc = ctx.createOscillator();
+      const tine = ctx.createOscillator();
+      osc.type = 'sine';
+      tine.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, startTime);
+      tine.frequency.setValueAtTime(freq * 2, startTime);
+      if (wobble) {
+        const lfo = ctx.createOscillator();
+        const lfoGain = ctx.createGain();
+        lfo.frequency.value = 2.6;
+        lfoGain.gain.value = freq * 0.0065;
+        lfo.connect(lfoGain);
+        lfoGain.connect(osc.frequency);
+        lfo.start(startTime);
+        lfo.stop(startTime + len + 0.05);
+      }
+      const g = ctx.createGain();
+      const gTine = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, startTime);
+      g.gain.linearRampToValueAtTime(vel, startTime + 0.018);
+      g.gain.exponentialRampToValueAtTime(vel * 0.45, startTime + Math.min(0.5, len * 0.55));
+      g.gain.exponentialRampToValueAtTime(0.0001, startTime + len);
+      gTine.gain.setValueAtTime(vel * 0.14, startTime);
+      gTine.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.12);
+      osc.connect(g); tine.connect(gTine);
+      connectWithPan(g, pan); connectWithPan(gTine, pan);
+      osc.start(startTime); tine.start(startTime);
+      osc.stop(startTime + len + 0.04); tine.stop(startTime + 0.15);
+    }
+
+    // Jazz Warm Muted Reed / Soft Sax Lead
+    function playJazzLead(midi, startTime, len, vel = 0.11, pan = 0.15) {
+      const freq = midiToFreq(midi);
+      const osc = ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq * 0.985, startTime);
+      osc.frequency.exponentialRampToValueAtTime(freq, startTime + 0.06);
+      const vib = ctx.createOscillator();
+      const vibG = ctx.createGain();
+      vib.frequency.value = 5.2;
+      vibG.gain.value = freq * 0.007;
+      vib.connect(vibG); vibG.connect(osc.frequency);
+
+      const flt = ctx.createBiquadFilter();
+      flt.type = 'bandpass';
+      flt.frequency.value = Math.min(1800, freq * 2.2);
+      flt.Q.value = 1.2;
+
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, startTime);
+      g.gain.linearRampToValueAtTime(vel, startTime + 0.07);
+      g.gain.setValueAtTime(vel * 0.85, startTime + Math.max(0.1, len - 0.12));
+      g.gain.linearRampToValueAtTime(0.0001, startTime + len);
+
+      osc.connect(flt); flt.connect(g);
+      connectWithPan(g, pan);
+      osc.start(startTime); vib.start(startTime);
+      osc.stop(startTime + len + 0.05); vib.stop(startTime + len + 0.05);
+    }
+
+    // Basses (Upright Walking / Funky Pop / Deep Lo-Fi Sub)
+    function playBass(midi, startTime, len, vel = 0.25, style = 'upright') {
+      const freq = midiToFreq(midi);
+      const osc = ctx.createOscillator();
+      osc.type = style === 'funk' ? 'sawtooth' : (style === 'sub' ? 'sine' : 'triangle');
+      osc.frequency.setValueAtTime(freq, startTime);
+      const flt = ctx.createBiquadFilter();
+      flt.type = 'lowpass';
+      flt.frequency.setValueAtTime(style === 'funk' ? 950 : (style === 'sub' ? 180 : 420), startTime);
+      if (style === 'funk') flt.frequency.exponentialRampToValueAtTime(260, startTime + 0.14);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, startTime);
+      g.gain.linearRampToValueAtTime(vel, startTime + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, startTime + len);
+      osc.connect(flt); flt.connect(g); g.connect(toneFilter);
+      osc.start(startTime); osc.stop(startTime + len + 0.03);
+    }
+
+    // Genre-Specific Drums & Percussion
+    function playKick(startTime, vel = 0.24, pitchStart = 120, pitchEnd = 42, decay = 0.16) {
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(pitchStart, startTime);
+      osc.frequency.exponentialRampToValueAtTime(pitchEnd, startTime + 0.075);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(vel, startTime);
+      g.gain.exponentialRampToValueAtTime(0.0001, startTime + decay);
+      osc.connect(g); g.connect(toneFilter);
+      osc.start(startTime); osc.stop(startTime + decay + 0.03);
+    }
+
+    function playClapOrSnare(startTime, vel = 0.12, type = 'clap') {
+      const bursts = type === 'clap' ? [0, 0.011, 0.022] : [0];
+      bursts.forEach((off, idx) => {
+        const src = ctx.createBufferSource();
+        src.buffer = shortNoiseBuf;
+        const flt = ctx.createBiquadFilter();
+        flt.type = 'bandpass';
+        flt.frequency.value = type === 'clap' ? 1650 : (type === 'lofi' ? 1150 : 3200);
+        flt.Q.value = type === 'clap' ? 1.8 : 0.9;
+        const g = ctx.createGain();
+        const durBurst = type === 'clap' && idx < 2 ? 0.025 : (type === 'lofi' ? 0.13 : 0.09);
+        g.gain.setValueAtTime(vel, startTime + off);
+        g.gain.exponentialRampToValueAtTime(0.0001, startTime + off + durBurst);
+        src.connect(flt); flt.connect(g); g.connect(toneFilter);
+        src.start(startTime + off);
+      });
+    }
+
+    function playRideOrHat(startTime, vel = 0.04, freq = 6800, decay = 0.06, pan = 0.25) {
+      const src = ctx.createBufferSource();
+      src.buffer = shortNoiseBuf;
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.value = freq;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(vel, startTime);
+      g.gain.exponentialRampToValueAtTime(0.0001, startTime + decay);
+      src.connect(hp); hp.connect(g);
+      connectWithPan(g, pan);
+      src.start(startTime);
+    }
+
+    function playWoodblock(startTime, midi = 81, vel = 0.14, pan = -0.2) {
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(midiToFreq(midi), startTime);
+      osc.frequency.exponentialRampToValueAtTime(midiToFreq(midi - 3), startTime + 0.035);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(vel, startTime);
+      g.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.055);
+      osc.connect(g);
+      connectWithPan(g, pan);
+      osc.start(startTime); osc.stop(startTime + 0.07);
+    }
+
+    const beatSec = 60 / mood.bpm;
+
+    // ═══════════════════════════════════════════════════════════
+    // GENRE 1: ACOUSTIC WARM — Pure Fingerpicked Guitar + Warm Cello (NO DRUMS!)
+    // ═══════════════════════════════════════════════════════════
+    if (mood.style === 'acoustic') {
+      const barSec = beatSec * 3; // Warm 3/4 waltz-folk feel!
+      const chords = [
+        [50, 57, 62, 66, 69], // D major
+        [49, 57, 61, 64, 69], // A/C#
+        [47, 54, 59, 62, 66], // Bm7
+        [43, 50, 55, 59, 66]  // Gmaj7
+      ];
+      const leadNotes = [
+        [74, 73, 71], [69, 66, 69], [71, 74, 73], [71, 69, 66]
+      ];
+      const totalBars = Math.ceil(dur / barSec);
+      for (let bar = 0; bar < totalBars; bar++) {
+        const bs = bar * barSec;
+        if (bs >= dur) break;
+        const ch = chords[bar % chords.length];
+        // Warm bowed cello sustaining root & fifth
+        playWarmStrings(ch[0], bs, barSec * 1.02, 0.08, -0.35);
+        playWarmStrings(ch[1], bs, barSec * 1.02, 0.045, 0.35);
+
+        // Authentic 6-eighth-note acoustic guitar fingerpicking pattern (p-i-m-a-m-i)
+        const pattern = [0, 1, 2, 4, 3, 2];
+        pattern.forEach((ci, step) => {
+          const t = bs + step * (beatSec / 2);
+          if (t < dur) {
+            playPluckedString(ch[ci], t, beatSec * 1.9, step === 0 ? 0.26 : 0.17, 0.9965, 0.35, step % 2 === 0 ? -0.25 : 0.25);
+          }
+        });
+        // Gentle lyrical upper guitar melody
+        const lBar = leadNotes[bar % leadNotes.length];
+        lBar.forEach((n, bi) => {
+          const t = bs + bi * beatSec;
+          if (t < dur && (bi !== 1 || bar % 2 === 0)) {
+            playPluckedString(n, t, beatSec * 1.5, 0.15, 0.996, 0.45, 0.18);
+          }
+        });
+      }
+    }
+
+    // ═══════════════════════════════════════════════════════════
+    // GENRE 2: BRIGHT COOKING POP — Fast 124 BPM Marimba + Funk Bass + Claps!
+    // ═══════════════════════════════════════════════════════════
+    else if (mood.style === 'marimba') {
+      const barSec = beatSec * 4;
+      const chords = [
+        [60, 64, 67], // C
+        [55, 59, 62], // G
+        [57, 60, 64], // Am
+        [53, 57, 60]  // F
+      ];
+      const riff = [
+        [72, null, 76, 79, null, 76, 74, 72],
+        [71, null, 74, 79, null, 76, 74, null],
+        [72, null, 76, 81, null, 79, 76, 72],
+        [74, 76, 77, null, 76, 74, 72, null]
+      ];
+      const totalBars = Math.ceil(dur / barSec);
+      for (let bar = 0; bar < totalBars; bar++) {
+        const bs = bar * barSec;
+        if (bs >= dur) break;
+        const ch = chords[bar % chords.length];
+        const root = ch[0] - 12;
+
+        // Off-beat bouncy staccato piano chops
+        [0.5, 1.5, 2.5, 3.5].forEach(bOff => {
+          const t = bs + bOff * beatSec;
+          if (t < dur) {
+            ch.forEach((n, i) => playRhodes(n, t, beatSec * 0.32, 0.065, (i - 1) * 0.3, false));
+          }
+        });
+
+        // Octave-jumping funky pop bassline
+        [
+          [0, root, 0.4], [0.75, root + 12, 0.25], [1.5, root, 0.35],
+          [2, root + 7, 0.4], [2.75, root + 12, 0.25], [3.5, root + 5, 0.35]
+        ].forEach(([bOff, n, l]) => {
+          const t = bs + bOff * beatSec;
+          if (t < dur) playBass(n, t, beatSec * l, 0.23, 'funk');
+        });
+
+        // Catchy syncopated wooden marimba melody
+        const barRiff = riff[bar % riff.length];
+        barRiff.forEach((n, idx) => {
+          const t = bs + idx * (beatSec / 2);
+          if (n && t < dur) playMarimba(n, t, idx % 2 === 0 ? 0.26 : 0.2, (idx % 2 === 0 ? -0.22 : 0.22));
+        });
+
+        // Upbeat cooking-show pop drums (kick + crisp handclap on 2 & 4 + 8th hi-hat)
+        [0, 1.5, 2].forEach(bOff => {
+          if (bs + bOff * beatSec < dur) playKick(bs + bOff * beatSec, 0.25, 135, 48, 0.14);
+        });
+        [1, 3].forEach(bOff => {
+          if (bs + bOff * beatSec < dur) playClapOrSnare(bs + bOff * beatSec, 0.14, 'clap');
+        });
+        for (let s = 0; s < 8; s++) {
+          const t = bs + s * (beatSec / 2);
+          if (t < dur) playRideOrHat(t, s % 2 === 1 ? 0.045 : 0.025, 7800, 0.04, 0.28);
+        }
+      }
+    }
+
+    // ═══════════════════════════════════════════════════════════
+    // GENRE 3: COZY KIDS — Island-Strummed Ukulele + Sparkling Music-Box + Woodblock!
+    // ═══════════════════════════════════════════════════════════
+    else if (mood.style === 'ukulele') {
+      const barSec = beatSec * 4;
+      const ukeChords = [
+        [67, 71, 74, 79], // G (high re-entrant ukulele voicing!)
+        [69, 74, 78, 81], // D
+        [67, 71, 76, 79], // Em
+        [67, 72, 76, 79]  // C
+      ];
+      const bassRoots = [43, 50, 40, 48];
+      const bells = [
+        [79, 83, 86, 83], [81, 86, 85, 81], [83, 86, 88, 86], [84, 83, 81, 79]
+      ];
+      // Classic cheerful D - D U - U D U ukulele strum timings (in beats)
+      const strums = [
+        { b: 0, dir: 1, vel: 0.16 },
+        { b: 1, dir: 1, vel: 0.14 },
+        { b: 1.5, dir: -1, vel: 0.12 },
+        { b: 2.5, dir: -1, vel: 0.13 },
+        { b: 3, dir: 1, vel: 0.15 },
+        { b: 3.5, dir: -1, vel: 0.12 }
+      ];
+      const totalBars = Math.ceil(dur / barSec);
+      for (let bar = 0; bar < totalBars; bar++) {
+        const bs = bar * barSec;
+        if (bs >= dur) break;
+        const ch = ukeChords[bar % ukeChords.length];
+        const bRoot = bassRoots[bar % bassRoots.length];
+
+        // Ukulele island strumming
+        strums.forEach(st => {
+          const t = bs + st.b * beatSec;
+          if (t >= dur) return;
+          const ordered = st.dir > 0 ? ch : [...ch].reverse();
+          ordered.forEach((n, ni) => {
+            playPluckedString(n, t + ni * 0.014, beatSec * 0.75, st.vel, 0.992, 0.75, -0.2 + ni * 0.12);
+          });
+        });
+
+        // Sparkling glockenspiel / music-box kids melody
+        const bBar = bells[bar % bells.length];
+        bBar.forEach((n, bi) => {
+          const t = bs + bi * beatSec;
+          if (t < dur) playMusicBox(n, t, 0.14, 0.25);
+        });
+
+        // Bouncy pizzicato bass + playful woodblock "tok-tok"
+        playBass(bRoot, bs, beatSec * 0.6, 0.18, 'upright');
+        playBass(bRoot + 7, bs + beatSec * 2, beatSec * 0.6, 0.16, 'upright');
+        if (bs + beatSec < dur) playWoodblock(bs + beatSec, 84, 0.14, -0.25);
+        if (bs + beatSec * 3 < dur) playWoodblock(bs + beatSec * 3, 81, 0.14, 0.25);
+      }
+    }
+
+    // ═══════════════════════════════════════════════════════════
+    // GENRE 4: PREMIUM JAZZ — 78 BPM Triplet Swing + Walking Bass + Ride + Muted Sax!
+    // ═══════════════════════════════════════════════════════════
+    else if (mood.style === 'jazz') {
+      const barSec = beatSec * 4;
+      const swingOff = beatSec * 0.67; // true jazz triplet swing!
+      const chords = [
+        [50, 53, 57, 60, 64], // Dm9
+        [55, 59, 64, 65, 69], // G13
+        [48, 52, 55, 59, 62], // Cmaj9
+        [45, 49, 55, 58, 60]  // A7b9
+      ];
+      const walkBass = [
+        [38, 41, 45, 44], // D F A Ab
+        [43, 47, 50, 49], // G B D Db
+        [36, 40, 43, 46], // C E G Bb
+        [45, 43, 41, 40]  // A G F E
+      ];
+      const saxLicks = [
+        [{ b: 0.67, n: 69, l: 1.1 }, { b: 2, n: 72, l: 0.7 }, { b: 2.67, n: 76, l: 1.2 }],
+        [{ b: 0, n: 74, l: 1.5 }, { b: 2, n: 71, l: 0.8 }, { b: 3, n: 67, l: 0.9 }],
+        [{ b: 0.67, n: 71, l: 1.2 }, { b: 2, n: 74, l: 1.8 }],
+        [{ b: 0, n: 73, l: 1.1 }, { b: 1.67, n: 69, l: 1.0 }, { b: 3, n: 64, l: 0.9 }]
+      ];
+      const totalBars = Math.ceil(dur / barSec);
+      for (let bar = 0; bar < totalBars; bar++) {
+        const bs = bar * barSec;
+        if (bs >= dur) break;
+        const ch = chords[bar % chords.length];
+        const wb = walkBass[bar % walkBass.length];
+
+        // Jazz piano syncopated swing comping
+        [0, 1 + 0.67, 3].forEach((bOff, ci) => {
+          const t = bs + bOff * beatSec;
+          if (t < dur) {
+            ch.forEach((n, ni) => playRhodes(n, t + ni * 0.015, beatSec * (ci === 1 ? 1.1 : 0.85), 0.068, -0.3 + ni * 0.14, false));
+          }
+        });
+
+        // Walking upright bass on every quarter beat
+        wb.forEach((n, bi) => {
+          const t = bs + bi * beatSec;
+          if (t < dur) playBass(n, t, beatSec * 0.92, 0.28, 'upright');
+        });
+
+        // Classic Jazz Ride Cymbal Swing ("Ding, Ding-a, Ding, Ding-a") + Brushed Snare on 2 & 4
+        for (let b = 0; b < 4; b++) {
+          const bt = bs + b * beatSec;
+          if (bt < dur) playRideOrHat(bt, 0.045, 5800, 0.14, 0.35);
+          if ((b === 1 || b === 3) && bt + swingOff < dur) {
+            playRideOrHat(bt + swingOff, 0.032, 6200, 0.09, 0.35);
+            playClapOrSnare(bt, 0.065, 'brush');
+          }
+        }
+
+        // Smooth Muted Sax Lead floating over the trio
+        const lick = saxLicks[bar % saxLicks.length];
+        lick.forEach(item => {
+          const t = bs + item.b * beatSec;
+          if (t < dur) playJazzLead(item.n, t, beatSec * item.l, 0.1, 0.15);
+        });
+      }
+    }
+
+    // ═══════════════════════════════════════════════════════════
+    // GENRE 5: VLOG LO-FI — 84 BPM Boom-Bap Beat + Vinyl Crackle + Tape-Wobble Rhodes!
+    // ═══════════════════════════════════════════════════════════
+    else {
+      const barSec = beatSec * 4;
+      // Subtle warm vinyl crackle bed across the whole track
+      const vinylBuf = ctx.createBuffer(2, sampleRate * dur, sampleRate);
+      for (let ch = 0; ch < 2; ch++) {
+        const vd = vinylBuf.getChannelData(ch);
+        for (let i = 0; i < vd.length; i++) {
+          const hiss = (Math.random() * 2 - 1) * 0.008;
+          const pop = Math.random() < 0.00018 ? (Math.random() * 2 - 1) * 0.16 : 0;
+          vd[i] = hiss + pop;
+        }
+      }
+      const vinylSrc = ctx.createBufferSource();
+      vinylSrc.buffer = vinylBuf;
+      const vinylFlt = ctx.createBiquadFilter();
+      vinylFlt.type = 'bandpass';
+      vinylFlt.frequency.value = 1800;
+      const vinylG = ctx.createGain();
+      vinylG.gain.value = 0.45;
+      vinylSrc.connect(vinylFlt); vinylFlt.connect(vinylG); vinylG.connect(masterGain);
+      vinylSrc.start(0);
+
+      const chords = [
+        [51, 55, 58, 62, 65], // Ebmaj9
+        [48, 51, 55, 58, 62], // Cm9
+        [53, 56, 60, 63, 67], // Fm9
+        [46, 50, 56, 60, 62]  // Bb13
+      ];
+      const subRoots = [39, 36, 41, 34];
+      const lofiGuitar = [
+        [{ b: 1.5, n: 70 }, { b: 2.25, n: 74 }, { b: 3, n: 75 }],
+        [{ b: 1.5, n: 72 }, { b: 2.5, n: 70 }, { b: 3.25, n: 67 }],
+        [{ b: 1, n: 72 }, { b: 2.25, n: 75 }, { b: 3, n: 72 }],
+        [{ b: 1.5, n: 70 }, { b: 2.75, n: 65 }, { b: 3.5, n: 68 }]
+      ];
+      const totalBars = Math.ceil(dur / barSec);
+      for (let bar = 0; bar < totalBars; bar++) {
+        const bs = bar * barSec;
+        if (bs >= dur) break;
+        const ch = chords[bar % chords.length];
+        const sub = subRoots[bar % subRoots.length];
+
+        // Tape-wobble warm dreamy Rhodes chords
+        ch.forEach((n, ni) => {
+          playRhodes(n, bs + ni * 0.032, barSec * 0.96, 0.085, (ni - 2) * 0.18, true);
+        });
+
+        // Deep warm sub-bass sustaining low end
+        playBass(sub, bs, barSec * 0.9, 0.34, 'sub');
+
+        // Chill Boom-Bap hip-hop beat (deep lazy kick + dusty lo-fi snare on 2 & 4)
+        [0, 1.75, 2.5].forEach(bOff => {
+          if (bs + bOff * beatSec < dur) playKick(bs + bOff * beatSec, 0.32, 95, 36, 0.24);
+        });
+        [1, 3].forEach(bOff => {
+          if (bs + bOff * beatSec < dur) playClapOrSnare(bs + bOff * beatSec, 0.14, 'lofi');
+        });
+        for (let s = 0; s < 8; s++) {
+          const swingDelay = s % 2 === 1 ? 0.035 : 0;
+          const t = bs + s * (beatSec / 2) + swingDelay;
+          if (t < dur) playRideOrHat(t, s % 2 === 1 ? 0.025 : 0.038, 5000, 0.055, -0.2);
+        }
+
+        // Laid-back clean muted guitar licks
+        const gBar = lofiGuitar[bar % lofiGuitar.length];
+        gBar.forEach(item => {
+          const t = bs + item.b * beatSec;
+          if (t < dur) playPluckedString(item.n, t, beatSec * 1.1, 0.14, 0.992, 0.25, 0.32);
+        });
+      }
+    }
+
+    const rendered = await ctx.startRendering();
+    const blob = audioBufferToWavBlob(rendered);
+    const url = URL.createObjectURL(blob);
+    const entry = { blob, url, duration: rendered.duration, isAi: false, moodId: mood.id, label: mood.label };
+    proceduralBgmCache.set(cacheKey, entry);
+    return entry;
+  }
+
+  async function ensureBgmTrack(durationSec) {
+    const moodId = resolveEffectiveBgmMood();
+    if (moodId === 'none') return null;
+    const aiTrack = getActiveAiBgm(moodId);
+    if (aiTrack) return aiTrack;
+    return await renderProceduralBgmTrack(moodId, durationSec);
+  }
+
+  async function generateAiBgmWithLyria() {
+    if (isGeneratingBgm) return;
+    const apiKey = (localStorage.getItem(API_KEY_STORAGE) || '').trim();
+    if (!apiKey) {
+      showToast('AI 맞춤 BGM 작곡(Lyria)을 사용하려면 좌측 [Gemini API 키 설정]에 키를 입력해 주세요. (기본 내장 오리지널 BGM은 키 없이도 무료로 바로 사용 가능합니다!)');
+      const apiBtn = document.getElementById('sidebar-api-btn');
+      if (apiBtn) apiBtn.click();
+      return;
+    }
+
+    const moodId = resolveEffectiveBgmMood();
+    if (moodId === 'none') {
+      state.bgmMood = 'auto';
+      renderTopSettings();
+    }
+    const targetMoodId = resolveEffectiveBgmMood();
+    const mood = BGM_MOODS[targetMoodId] || BGM_MOODS.acoustic_warm;
+    const subject = getActiveBgmSubject();
+
+    isGeneratingBgm = true;
+    stopBgmPreview();
+    const labelEl = $('#gen-ai-bgm-label');
+    if (labelEl) labelEl.textContent = 'AI BGM 작곡 중…';
+    updateBgmStatusUI(`"${subject}" 컨셉에 맞춘 저작권 무료 AI BGM을 작곡하고 있습니다…`);
+
+    const prompt = `Background music for a Korean short-form video featuring "${subject}". ${mood.lyriaPrompt}`;
+
+    try {
+      let blob = null;
+      const errs = [];
+      for (const model of ['lyria-3-clip-preview', 'lyria-3.5']) {
+        try {
+          const res = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/interactions?key=${encodeURIComponent(apiKey)}`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ model, input: prompt })
+            }
+          );
+          if (!res.ok) {
+            errs.push(`${model}: HTTP ${res.status}`);
+            continue;
+          }
+          const data = await res.json();
+          blob = decodeAudioBlobFromGeminiResponse(data);
+          if (blob && blob.size > 500) break;
+        } catch (err) {
+          errs.push(`${model}: ${err.message}`);
+        }
+      }
+
+      if (!blob) {
+        throw new Error(errs.join(' / ') || 'Lyria 응답에 오디오 없음');
+      }
+
+      const { url, duration } = await measureAudioBlobDuration(blob);
+      const entry = {
+        blob,
+        url,
+        duration: duration || 30,
+        isAi: true,
+        moodId: targetMoodId,
+        label: `AI 맞춤 작곡 (${mood.label})`
+      };
+      aiBgmCache.set(`${targetMoodId}::${subject}`, entry);
+      updateBgmStatusUI();
+      await startBgmPreview();
+      showToast(`"${subject}" 맞춤 저작권 무료 AI BGM 작곡을 완료했습니다!`);
+    } catch (err) {
+      updateBgmStatusUI();
+      showToast(`AI 작곡(Lyria) 호출이 제한되어 내장 오리지널 스튜디오 BGM(저작권 100% 무료)을 사용합니다. (${err.message.slice(0, 70)})`);
+      await startBgmPreview();
+    } finally {
+      isGeneratingBgm = false;
+      if (labelEl) labelEl.textContent = 'AI 맞춤 BGM 작곡';
+      updateBgmStatusUI();
+    }
+  }
+
+  function stopBgmPlayback() {
+    if (bgmPreviewTimer) {
+      clearTimeout(bgmPreviewTimer);
+      bgmPreviewTimer = null;
+    }
+    if (activeBgmAudioEl) {
+      try {
+        activeBgmAudioEl.pause();
+        activeBgmAudioEl.currentTime = 0;
+      } catch {
+        // ignore
+      }
+      activeBgmAudioEl = null;
+    }
+    if (isPreviewingBgm) {
+      isPreviewingBgm = false;
+      const lbl = $('#preview-bgm-label');
+      if (lbl) lbl.textContent = 'BGM 미리듣기';
+    }
+  }
+
+  function stopBgmPreview() {
+    stopBgmPlayback();
+  }
+
+  function getEffectiveBgmGain(isVoiceSpeaking = false) {
+    const base = Math.max(0.03, Math.min(0.7, (Number(state.bgmVolume) || 24) / 100));
+    return isVoiceSpeaking ? base * 0.58 : base;
+  }
+
+  async function startBgmForPlayback(offsetSec = 0) {
+    stopBgmPlayback();
+    const moodId = resolveEffectiveBgmMood();
+    if (moodId === 'none') return;
+    try {
+      const track = await ensureBgmTrack(Math.max(15, getTotalDuration()));
+      if (!track || !track.url || !isPlaying) return;
+      const audio = new Audio(track.url);
+      audio.loop = true;
+      audio.volume = getEffectiveBgmGain(state.voice !== 'mute');
+      if (offsetSec > 0 && track.duration > 0) {
+        audio.currentTime = offsetSec % track.duration;
+      }
+      activeBgmAudioEl = audio;
+      audio.play().catch(() => {});
+    } catch {
+      // ignore
+    }
+  }
+
+  async function startBgmPreview() {
+    if (isPreviewingBgm) {
+      stopBgmPreview();
+      return;
+    }
+    const moodId = resolveEffectiveBgmMood();
+    if (moodId === 'none') {
+      showToast('배경음악 없음 상태입니다. 원하는 BGM 분위기를 선택해 주세요.');
+      return;
+    }
+    stopPlayback();
+    const lbl = $('#preview-bgm-label');
+    if (lbl) lbl.textContent = 'BGM 준비 중…';
+    try {
+      const track = await ensureBgmTrack(12);
+      if (!track || !track.url) return;
+      const audio = new Audio(track.url);
+      audio.volume = Math.min(0.65, Math.max(0.18, (Number(state.bgmVolume) || 24) / 100 * 1.35));
+      activeBgmAudioEl = audio;
+      isPreviewingBgm = true;
+      if (lbl) lbl.textContent = 'BGM 정지';
+      audio.onended = () => stopBgmPreview();
+      await audio.play();
+      bgmPreviewTimer = setTimeout(() => stopBgmPreview(), 8000);
+    } catch (err) {
+      stopBgmPreview();
+      showToast(`BGM 미리듣기 오류: ${err.message}`);
+    }
+  }
+
+  function updateBgmStatusUI(customMsg = '') {
+    const rec = detectRecommendedBgmMood();
+    const effMood = resolveEffectiveBgmMood();
+    const badge = $('#bgm-match-badge');
+    const statusEl = $('#bgm-status-text');
+    const previewBtn = $('#preview-bgm-btn');
+    const aiBtn = $('#gen-ai-bgm-btn');
+    const volInput = $('#bgm-volume');
+    const volLabel = $('#bgm-volume-label');
+
+    if (volInput) volInput.value = String(state.bgmVolume ?? 24);
+    if (volLabel) volLabel.textContent = `${state.bgmVolume ?? 24}%`;
+    if (previewBtn) previewBtn.disabled = isGeneratingBgm || effMood === 'none';
+    if (aiBtn) aiBtn.disabled = isGeneratingBgm;
+
+    if (badge) {
+      if (effMood === 'none') {
+        badge.textContent = 'BGM 꺼짐';
+        badge.className = 'px-sm py-0.5 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm';
+      } else if (getActiveAiBgm(effMood)) {
+        badge.textContent = `AI 맞춤 작곡 · ${BGM_MOODS[effMood]?.label || ''}`;
+        badge.className = 'px-sm py-0.5 rounded-full bg-light-success-container text-light-on-success-container font-label text-label-sm';
+      } else if (state.bgmMood === 'auto') {
+        badge.textContent = `자동 추천: ${BGM_MOODS[rec.mood]?.label || ''}`;
+        badge.className = 'px-sm py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm';
+      } else {
+        badge.textContent = `선택됨 · ${BGM_MOODS[effMood]?.label || ''}`;
+        badge.className = 'px-sm py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm';
+      }
+    }
+
+    if (statusEl) {
+      if (customMsg) {
+        statusEl.textContent = customMsg;
+      } else if (effMood === 'none') {
+        statusEl.textContent = '배경음악 없이 AI 성우 음성 및 자막만으로 렌더링합니다.';
+      } else if (getActiveAiBgm(effMood)) {
+        statusEl.textContent = 'AI 맞춤 작곡 BGM 적용됨 · 성우 음성 재생 시 자동 볼륨 조절(덕킹)';
+      } else if (state.bgmMood === 'auto') {
+        statusEl.textContent = `${rec.reason} 자동 매칭 · 저작권 100% 무료 오리지널 BGM`;
+      } else {
+        statusEl.textContent = '오리지널 자체 합성 BGM · 유튜브·릴스·클립 저작권 걱정 없음';
+      }
+    }
   }
 
   /* ── Playback Engine ─────────────────────────────────────── */
@@ -699,14 +2347,38 @@
     playRafId = null;
     lastSpokenScene = -1;
     stopSpeech();
+    stopBgmPlayback();
     $('#player-play-icon').textContent = 'play_arrow';
     $('#player-img').style.transform = 'scale(1)';
   }
 
-  function startPlayback() {
-    const total = getTotalDuration();
-    if (total <= 0) return;
+  async function startPlayback() {
+    const totalBefore = getTotalDuration();
+    if (totalBefore <= 0) return;
 
+    stopBgmPreview();
+
+    const apiKey = (localStorage.getItem(API_KEY_STORAGE) || '').trim();
+    if (apiKey && state.voice !== 'mute') {
+      const missingAny = state.scenes.some(sc => !getCachedSceneAudio(state.voice, sc.caption));
+      if (missingAny && !isGeneratingVoice) {
+        isGeneratingVoice = true;
+        $('#player-play-icon').textContent = 'hourglass_top';
+        updateVoiceStatusUI();
+        try {
+          await ensureAllScenesAudio(false);
+        } catch (err) {
+          showToast(`AI 음성 생성 오류로 기본 음성으로 재생합니다: ${err.message}`);
+        } finally {
+          isGeneratingVoice = false;
+          const labelEl = $('#gen-all-voice-label');
+          if (labelEl) labelEl.textContent = '전 컷 AI 음성 생성';
+          updateVoiceStatusUI();
+        }
+      }
+    }
+
+    const total = getTotalDuration();
     isPlaying = true;
     $('#player-play-icon').textContent = 'pause';
     const ranges = getSceneRanges();
@@ -716,6 +2388,9 @@
     }
     playStartTime = performance.now() - currentElapsed * 1000;
     lastSpokenScene = -1;
+
+    // Start concept-matched royalty-free BGM synced with preview playback
+    startBgmForPlayback(currentElapsed);
 
     function tick(now) {
       if (!isPlaying) return;
@@ -814,9 +2489,12 @@
       $('#shorts-status-text').textContent = 'STEP 04 · 상세페이지 연동';
     }
 
-    $('#ai-voice').value = state.voice;
+    $('#ai-voice').value = normalizeVoiceId(state.voice);
+    if ($('#bgm-mood')) $('#bgm-mood').value = normalizeBgmMood(state.bgmMood);
     $('#player-mute-icon').textContent = state.voice === 'mute' ? 'volume_off' : 'volume_up';
     $('#total-duration-label').textContent = `총 ${getTotalDuration().toFixed(1)}초`;
+    updateVoiceStatusUI();
+    updateBgmStatusUI();
 
     document.querySelectorAll('.dur-chip').forEach(chip => {
       const active = Number(chip.dataset.dur) === Number(state.duration);
@@ -846,14 +2524,20 @@
       const range = ranges[idx];
       const img = getSceneImage(sc);
       const isActive = idx === activeSceneIdx;
+      const cachedAudio = state.voice !== 'mute' ? getCachedSceneAudio(state.voice, sc.caption) : null;
       return `
         <div data-scene-card="${idx}" class="scene-card p-md rounded transition-colors duration-state-change flex flex-col sm:flex-row sm:items-center gap-md cursor-pointer ${isActive ? 'bg-light-surface-container border-2 border-light-primary' : 'bg-light-surface-container-low border border-light-outline-variant hover:border-light-primary'}">
           <img src="${safeText(img.src)}" alt="씬 ${idx + 1} 썸네일" class="w-14 h-14 rounded-sm object-cover shrink-0 border border-light-outline-variant">
           <div class="flex flex-col gap-xs min-w-0 flex-1">
             <div class="flex flex-wrap items-center justify-between gap-xs">
-              <div class="flex items-center gap-sm">
+              <div class="flex items-center gap-sm flex-wrap">
                 <span class="font-mono text-mono-md text-light-primary tabular-nums">SCENE 0${idx + 1} · ${fmtSec(range.start)}–${fmtSec(range.end)}</span>
                 <span class="px-sm py-0.5 rounded-full font-label text-label-sm ${sc.badgeClass}">${safeText(sc.role)}</span>
+                ${state.voice !== 'mute' ? `
+                  <button type="button" data-scene-speak="${idx}" title="이 컷만 AI 성우로 들어보기" class="inline-flex items-center gap-1 px-sm py-0.5 rounded-full font-label text-label-sm ${cachedAudio ? 'bg-light-success-container text-light-on-success-container' : 'bg-light-surface-container-lowest text-light-secondary border border-light-outline-variant hover:border-light-secondary'}">
+                    <span class="material-symbols-outlined text-label-md" aria-hidden="true">volume_up</span>
+                    <span>${cachedAudio ? `AI 음성 ${cachedAudio.duration ? `${cachedAudio.duration.toFixed(1)}초` : '준비됨'}` : '음성 듣기'}</span>
+                  </button>` : ''}
               </div>
               ${imgs.length > 1 ? `
                 <select data-scene-img="${idx}" aria-label="씬 ${idx + 1} 이미지 선택" class="text-label-sm font-label rounded bg-light-surface-container-lowest border border-light-outline-variant py-0.5 pl-sm pr-6 text-light-on-surface-variant focus:border-light-primary focus:ring-0">
@@ -865,9 +2549,20 @@
         </div>`;
     }).join('');
 
+    list.querySelectorAll('[data-scene-speak]').forEach(btn => {
+      btn.addEventListener('click', async e => {
+        e.stopPropagation();
+        const idx = Number(btn.dataset.sceneSpeak);
+        activeSceneIdx = idx;
+        highlightActiveScene();
+        syncPlayerToActiveScene();
+        await previewSelectedVoice(state.scenes[idx]?.caption || '');
+      });
+    });
+
     list.querySelectorAll('[data-scene-card]').forEach(card => {
       card.addEventListener('click', e => {
-        if (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT') {
+        if (e.target.closest('button') || e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT') {
           activeSceneIdx = Number(card.dataset.sceneCard);
           highlightActiveScene();
           syncPlayerToActiveScene();
@@ -930,7 +2625,6 @@
     playerImg.style.transform = `scale(${scale.toFixed(3)})`;
 
     $('#player-time').textContent = `${fmtSec(elapsedSec)} / ${fmtSec(total)}`;
-    $('#player-scene-badge').textContent = `SCENE 0${activeSceneIdx + 1} · ${sc.role}`;
     $('#player-caption').textContent = sc.caption;
 
     const barsWrap = $('#playerProgressBars');
@@ -1108,29 +2802,155 @@
       const loadedImgs = await Promise.all(state.scenes.map(sc => loadSafeCanvasImage(getSceneImage(sc).src)));
       const usedFallbackBg = loadedImgs.some(im => im === null);
 
-      const mimeCandidates = [
-        'video/mp4;codecs=avc1.42E01E',
-        'video/mp4',
-        'video/webm;codecs=vp9',
-        'video/webm;codecs=vp8',
-        'video/webm'
-      ];
+      // Prepare natural Gemini AI voice + concept-matched royalty-free BGM audio tracks!
+      const apiKey = (localStorage.getItem(API_KEY_STORAGE) || '').trim();
+      const effBgmMood = resolveEffectiveBgmMood();
+      const AudioCtxClass = window.AudioContext || window.webkitAudioContext;
+      let audioCtx = null;
+      let audioDest = null;
+      let decodedAudioBuffers = [];
+      let decodedBgmBuffer = null;
+      let hasVoiceAudioTrack = false;
+      let hasBgmAudioTrack = false;
+
+      if (AudioCtxClass && ((state.voice !== 'mute' && apiKey) || effBgmMood !== 'none')) {
+        audioCtx = new AudioCtxClass();
+        if (audioCtx.state === 'suspended') await audioCtx.resume();
+        audioDest = audioCtx.createMediaStreamDestination();
+      }
+
+      if (state.voice !== 'mute' && apiKey && audioCtx) {
+        progText.textContent = `${VOICE_PROFILES[state.voice]?.label || 'AI 성우'} 음성 합성 및 오디오 트랙 준비 중…`;
+        progPct.textContent = '5%';
+        progBar.style.width = '5%';
+        try {
+          const audioEntries = await ensureAllScenesAudio(true);
+          if (audioEntries.length) {
+            decodedAudioBuffers = await Promise.all(audioEntries.map(async entry => {
+              if (!entry || !entry.blob) return null;
+              try {
+                const ab = await entry.blob.arrayBuffer();
+                return await audioCtx.decodeAudioData(ab.slice(0));
+              } catch {
+                return null;
+              }
+            }));
+            hasVoiceAudioTrack = decodedAudioBuffers.some(Boolean);
+          }
+        } catch {
+          hasVoiceAudioTrack = false;
+        }
+      }
+
+      const ranges = getSceneRanges();
+      const totalSec = getTotalDuration();
+
+      if (effBgmMood !== 'none' && audioCtx) {
+        progText.textContent = `${BGM_MOODS[effBgmMood]?.label || '컨셉 맞춤'} 저작권 무료 BGM 합성 중…`;
+        progPct.textContent = '10%';
+        progBar.style.width = '10%';
+        try {
+          const bgmTrack = await ensureBgmTrack(totalSec);
+          if (bgmTrack && bgmTrack.blob) {
+            const ab = await bgmTrack.blob.arrayBuffer();
+            decodedBgmBuffer = await audioCtx.decodeAudioData(ab.slice(0));
+            hasBgmAudioTrack = Boolean(decodedBgmBuffer);
+          }
+        } catch {
+          hasBgmAudioTrack = false;
+        }
+      }
+
+      const hasAnyAudioTrack = hasVoiceAudioTrack || hasBgmAudioTrack;
+      const mimeCandidates = hasAnyAudioTrack
+        ? [
+            'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+            'video/webm;codecs=vp9,opus',
+            'video/webm;codecs=vp8,opus',
+            'video/webm',
+            'video/mp4'
+          ]
+        : [
+            'video/mp4;codecs=avc1.42E01E',
+            'video/mp4',
+            'video/webm;codecs=vp9',
+            'video/webm;codecs=vp8',
+            'video/webm'
+          ];
       const mimeType = mimeCandidates.find(m => MediaRecorder.isTypeSupported(m)) || '';
       const ext = mimeType.includes('mp4') ? 'mp4' : 'webm';
 
-      const stream = canvas.captureStream(24);
-      const recorder = new MediaRecorder(stream, mimeType ? { mimeType, videoBitsPerSecond: 4000000 } : undefined);
+      const videoStream = canvas.captureStream(24);
+      const combinedTracks = [...videoStream.getVideoTracks()];
+      if (hasAnyAudioTrack && audioDest) {
+        combinedTracks.push(...audioDest.stream.getAudioTracks());
+      }
+      const stream = new MediaStream(combinedTracks);
+      const recorder = new MediaRecorder(
+        stream,
+        mimeType ? { mimeType, videoBitsPerSecond: 4000000, audioBitsPerSecond: 128000 } : undefined
+      );
       const chunks = [];
       recorder.ondataavailable = e => { if (e.data && e.data.size > 0) chunks.push(e.data); };
 
       const donePromise = new Promise(resolve => { recorder.onstop = resolve; });
-
-      const ranges = getSceneRanges();
-      const totalSec = getTotalDuration();
       const ctaText = $('#player-cta').textContent;
 
       recorder.start();
       const startMs = performance.now();
+
+      // Mix concept-matched BGM (with smooth fade-in/out & automatic voice ducking!) + 4-scene AI voiceover
+      if (hasAnyAudioTrack && audioCtx && audioDest) {
+        const baseAudioTime = audioCtx.currentTime + 0.05;
+
+        if (hasBgmAudioTrack && decodedBgmBuffer) {
+          const bgmSrc = audioCtx.createBufferSource();
+          bgmSrc.buffer = decodedBgmBuffer;
+          bgmSrc.loop = true;
+
+          const bgmGain = audioCtx.createGain();
+          const fullVol = getEffectiveBgmGain(false);
+          const duckedVol = getEffectiveBgmGain(true);
+          bgmGain.gain.setValueAtTime(0.0001, baseAudioTime);
+          bgmGain.gain.linearRampToValueAtTime(hasVoiceAudioTrack ? duckedVol : fullVol, baseAudioTime + 0.5);
+
+          // Gently swell BGM between spoken clips and duck cleanly whenever voice is speaking
+          if (hasVoiceAudioTrack) {
+            decodedAudioBuffers.forEach((buf, i) => {
+              if (!buf || !ranges[i]) return;
+              const sStart = baseAudioTime + ranges[i].start;
+              const sEnd = Math.min(baseAudioTime + totalSec - 0.8, sStart + buf.duration);
+              bgmGain.gain.setTargetAtTime(duckedVol, Math.max(baseAudioTime + 0.05, sStart - 0.08), 0.08);
+              if (sEnd > sStart + 0.2 && sEnd < baseAudioTime + totalSec - 1.2) {
+                bgmGain.gain.setTargetAtTime(fullVol * 0.9, sEnd + 0.08, 0.14);
+              }
+            });
+          }
+
+          // Smooth fade out at video end
+          const fadeStart = Math.max(baseAudioTime + 0.6, baseAudioTime + totalSec - 1.2);
+          bgmGain.gain.setValueAtTime(hasVoiceAudioTrack ? duckedVol : fullVol, fadeStart);
+          bgmGain.gain.linearRampToValueAtTime(0.0001, baseAudioTime + totalSec);
+
+          bgmSrc.connect(bgmGain);
+          bgmGain.connect(audioDest);
+          bgmSrc.start(baseAudioTime);
+          bgmSrc.stop(baseAudioTime + totalSec + 0.1);
+        }
+
+        if (hasVoiceAudioTrack) {
+          decodedAudioBuffers.forEach((buf, i) => {
+            if (!buf || !ranges[i]) return;
+            const voiceSrc = audioCtx.createBufferSource();
+            voiceSrc.buffer = buf;
+            const voiceGain = audioCtx.createGain();
+            voiceGain.gain.value = 1.05;
+            voiceSrc.connect(voiceGain);
+            voiceGain.connect(audioDest);
+            voiceSrc.start(baseAudioTime + ranges[i].start);
+          });
+        }
+      }
 
       await new Promise(resolve => {
         function drawFrame(now) {
@@ -1208,28 +3028,23 @@
           ctx.textAlign = 'left';
           ctx.fillText(`${fmtSec(clamped)} / ${fmtSec(totalSec)}`, 56, 97);
 
-          // 5. Bottom Caption Box
-          ctx.font = '700 34px "Noto Sans KR", sans-serif';
+          // 5. Bottom Caption Box (clean viewer-facing subtitle without internal scene tags)
+          ctx.font = '700 32px "Noto Sans KR", sans-serif';
           const lines = wrapCanvasText(ctx, sc.caption, W - 128);
-          const boxH = Math.max(120, 74 + lines.length * 46);
+          const lineH = 46;
+          const padY = 28;
+          const boxH = Math.max(96, padY * 2 + lines.length * lineH);
           const boxY = H - 150 - boxH;
           ctx.fillStyle = 'rgba(23, 29, 24, 0.84)';
           drawRoundedRect(ctx, 36, boxY, W - 72, boxH, 16);
           ctx.fill();
 
-          // Scene role tag inside caption box
-          ctx.fillStyle = '#335337';
-          drawRoundedRect(ctx, W / 2 - 90, boxY + 18, 180, 34, 17);
-          ctx.fill();
-          ctx.fillStyle = '#FFFFFF';
-          ctx.font = '600 18px "Noto Sans KR", sans-serif';
-          ctx.textAlign = 'center';
-          ctx.fillText(`SCENE 0${sIdx + 1} · ${sc.role}`, W / 2, boxY + 41);
-
           ctx.fillStyle = '#FFFFFF';
           ctx.font = '700 32px "Noto Sans KR", sans-serif';
+          ctx.textAlign = 'center';
+          const firstLineY = boxY + padY + 32;
           lines.forEach((line, li) => {
-            ctx.fillText(line, W / 2, boxY + 94 + li * 44);
+            ctx.fillText(line, W / 2, firstLineY + li * lineH);
           });
 
           // 6. Bottom CTA Pill
@@ -1252,6 +3067,9 @@
 
       recorder.stop();
       await donePromise;
+      if (audioCtx) {
+        try { await audioCtx.close(); } catch {}
+      }
 
       const blob = new Blob(chunks, { type: mimeType || 'video/webm' });
       const url = URL.createObjectURL(blob);
@@ -1262,10 +3080,15 @@
       a.click();
       URL.revokeObjectURL(url);
 
+      const audioSummaryParts = [];
+      if (hasVoiceAudioTrack) audioSummaryParts.push(`${VOICE_PROFILES[state.voice]?.label || 'AI 성우'} 음성`);
+      if (hasBgmAudioTrack) audioSummaryParts.push(`${BGM_MOODS[effBgmMood]?.label || '컨셉 BGM'}`);
+      const audioSummary = audioSummaryParts.length ? ` · ${audioSummaryParts.join(' + ')} 포함` : '';
+
       showToast(
         usedFallbackBg
-          ? `숏츠 영상(.${ext})을 저장했습니다. (로컬 파일 보안 정책으로 기본 배경 적용 — 직접 이미지를 추가하면 사진 포함 렌더링됩니다)`
-          : `9:16 숏츠 영상(.${ext}) 렌더링과 다운로드를 완료했습니다!`
+          ? `숏츠 영상(.${ext}${audioSummary})을 저장했습니다.`
+          : `9:16 숏츠 영상(.${ext}${audioSummary}) 렌더링과 다운로드를 완료했습니다!`
       );
     } catch (err) {
       showToast(`영상 렌더링 중 오류가 발생했습니다: ${err.message}`);
@@ -1431,20 +3254,75 @@
       });
     });
 
-    // Voice selector & player mute button
+    // Voice selector, audition button, batch AI voice button & player mute button
     $('#ai-voice').addEventListener('change', e => {
-      state.voice = e.target.value;
-      if (state.voice === 'mute') stopSpeech();
+      stopPlayback();
+      state.voice = normalizeVoiceId(e.target.value);
+      if (state.voice !== 'mute') lastVoiceBeforeMute = state.voice;
       renderTopSettings();
+      renderScenes();
       saveShortsDraft();
     });
 
+    if ($('#preview-voice-btn')) {
+      $('#preview-voice-btn').addEventListener('click', () => previewSelectedVoice());
+    }
+
+    if ($('#gen-all-voice-btn')) {
+      $('#gen-all-voice-btn').addEventListener('click', generateAllSceneVoicesAction);
+    }
+
     $('#player-mute-btn').addEventListener('click', () => {
-      state.voice = state.voice === 'mute' ? 'female' : 'mute';
-      if (state.voice === 'mute') stopSpeech();
+      if (state.voice === 'mute') {
+        state.voice = lastVoiceBeforeMute || 'female_announcer';
+      } else {
+        lastVoiceBeforeMute = state.voice;
+        state.voice = 'mute';
+        stopSpeech();
+      }
       renderTopSettings();
+      renderScenes();
       saveShortsDraft();
     });
+
+    window.addEventListener('ruah:apikey-changed', () => updateVoiceStatusUI());
+
+    // BGM mood selector, volume slider, preview & AI Lyria composer
+    if ($('#bgm-mood')) {
+      $('#bgm-mood').addEventListener('change', e => {
+        const wasPreviewing = isPreviewingBgm;
+        stopBgmPreview();
+        state.bgmMood = normalizeBgmMood(e.target.value);
+        updateBgmStatusUI();
+        saveShortsDraft();
+        if (isPlaying) {
+          startBgmForPlayback(currentElapsed);
+        } else if (wasPreviewing && resolveEffectiveBgmMood() !== 'none') {
+          startBgmPreview();
+        }
+      });
+    }
+
+    if ($('#bgm-volume')) {
+      $('#bgm-volume').addEventListener('input', e => {
+        state.bgmVolume = Number(e.target.value) || 24;
+        if ($('#bgm-volume-label')) $('#bgm-volume-label').textContent = `${state.bgmVolume}%`;
+        if (activeBgmAudioEl) {
+          activeBgmAudioEl.volume = isPreviewingBgm
+            ? Math.min(0.65, Math.max(0.18, (state.bgmVolume / 100) * 1.35))
+            : getEffectiveBgmGain(state.voice !== 'mute');
+        }
+        saveShortsDraft();
+      });
+    }
+
+    if ($('#preview-bgm-btn')) {
+      $('#preview-bgm-btn').addEventListener('click', startBgmPreview);
+    }
+
+    if ($('#gen-ai-bgm-btn')) {
+      $('#gen-ai-bgm-btn').addEventListener('click', generateAiBgmWithLyria);
+    }
 
     // Play / Pause
     $('#player-play-btn').addEventListener('click', () => {

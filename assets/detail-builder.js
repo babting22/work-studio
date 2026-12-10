@@ -112,7 +112,7 @@
         },
         checkpoints: {
           enabled: true,
-          eyebrow: 'CHECK POINT 03',
+          eyebrow: 'CHECK POINT 3가지',
           items: [
             { icon: 'verified', color: 'primary', title: '난각번호 1번', desc: '자연방사 사육' },
             { icon: 'health_and_safety', color: 'secondary', title: '무항생제 HACCP', desc: '엄격한 위생 관리' },
@@ -215,6 +215,9 @@
             generatedImage: isLegacyV2 ? '' : (prev.generatedImage || ''),
             imageMode: isLegacyV2 ? 'auto' : (prev.imageMode || 'auto')
           };
+          if (key === 'checkpoints' && mergedSections[key].eyebrow === 'CHECK POINT 03') {
+            mergedSections[key].eyebrow = 'CHECK POINT 3가지';
+          }
         }
         const existingOrder = Array.isArray(raw.sectionOrder) ? raw.sectionOrder.filter(k => DEFAULT_SECTION_ORDER.includes(k)) : [];
         const fullOrder = [...existingOrder, ...DEFAULT_SECTION_ORDER.filter(k => !existingOrder.includes(k))];
@@ -341,8 +344,82 @@
     if (banner) banner.classList.add('hidden');
   }
 
+  const DEFAULT_SAMPLE_NOTES = '당일 산란 선별, 무항생제 HACCP 인증, 2중 에어캡 파손 안심 포장';
+  const DEFAULT_SAMPLE_CATEGORY = '계란류 · 친환경관';
+
+  function isEggProductName(name) {
+    return /유정란|계란|달걀|난각|구운란|훈제란/.test(String(name || ''));
+  }
+
+  function inferCategoryFromProductName(name) {
+    const text = String(name || '').toLowerCase();
+    if (!text.trim()) return '가공식품관';
+    if (isEggProductName(text)) return '계란류 · 친환경관';
+    if (/밀가루|백밀|통밀|우리밀|박력분|중력분|강력분|부침가루|튀김가루|핫케이크|쌀가루|찹쌀가루|미숫가루|곡물|오트밀|귀리|현미|잡곡|베이킹/.test(text)) {
+      return '곡물·가루·베이킹관';
+    }
+    if (/떡국|떡볶이|가래떡|인절미|만두|국수|칼국수|우동|라면|파스타|소면|밀키트|간편식|죽|스프|카레/.test(text)) {
+      return '간편식관';
+    }
+    if (/한우|한돈|소고기|돼지고기|삼겹|목살|불고기|갈비|닭|오리|고등어|연어|새우|갈치|오징어|전복|멸치|미역|다시마|김|수산|생선/.test(text)) {
+      return '정육·수산관';
+    }
+    if (/사과|배|딸기|귤|감귤|토마토|고구마|감자|양파|마늘|땅콩|채소|과일|버섯|나물|쌀|배추|무|당근|브로콜리/.test(text)) {
+      return '농산물관 · 산지직송';
+    }
+    return '가공식품관';
+  }
+
+  function clearAllSectionGeneratedImages() {
+    for (const key of DEFAULT_SECTION_ORDER) {
+      if (state.sections && state.sections[key]) {
+        state.sections[key].generatedImage = '';
+        state.sections[key].imageMode = 'auto';
+      }
+    }
+  }
+
+  function sanitizeStaleContextForNewProduct() {
+    const isEgg = isEggProductName(state.productName);
+    let cleaned = false;
+
+    if (!isEgg) {
+      // 1. Remove leftover default egg sample images immediately
+      const beforeLen = state.images.length;
+      state.images = state.images.filter(img => !img.isDefaultSample && !/product_eggs_/i.test(String(img.src || '')));
+      if (state.images.length !== beforeLen) cleaned = true;
+
+      // 2. Auto-correct leftover default '계란류 · 친환경관' category
+      if (state.category === DEFAULT_SAMPLE_CATEGORY) {
+        state.category = inferCategoryFromProductName(state.productName);
+        cleaned = true;
+      }
+
+      // 3. Clear leftover default egg sample notes (or obvious egg-only sample phrases)
+      const trimmedNotes = (state.notes || '').trim();
+      if (
+        trimmedNotes === DEFAULT_SAMPLE_NOTES ||
+        (/당일\s*산란/.test(trimmedNotes) && !isEgg)
+      ) {
+        state.notes = '';
+        cleaned = true;
+      }
+    }
+
+    // Always clear previous product's AI-generated section images & old insights before rebuilding
+    clearAllSectionGeneratedImages();
+    state.insight = {
+      sourceCount: 0,
+      certTitle: '새 상품 정보 분석 중…',
+      certBody: '',
+      keywords: [],
+      sources: []
+    };
+    return cleaned;
+  }
+
   function getRelevantUploadedImages() {
-    const isEggProduct = /유정란|계란|달걀|난각/.test(state.productName || '');
+    const isEggProduct = isEggProductName(state.productName);
     return state.images.filter(img => !img.isDefaultSample || isEggProduct);
   }
 
@@ -522,12 +599,16 @@
   /* ── Real Photorealistic Gemini Image Generation (Multi-Path) ── */
   async function callGeminiPhotoGen(apiKey, sectionPrompt, aspectRatio, customRefSrc = null, customFullPrompt = null) {
     const cleanName = (state.productName || '프리미엄 한국 식품').replace(/\[[^\]]*\]/g, '').trim();
+    const nonEggGuard = isEggProductName(cleanName)
+      ? ''
+      : 'STRICT SUBJECT GUARD: Depict ONLY the target product and matching ingredients/dishes for this exact product. NEVER draw raw eggs, egg yolks, chickens, or unrelated livestock unless explicitly required by the scene.';
     const fullPrompt = customFullPrompt || [
       `Photorealistic high-resolution commercial food photography for a Korean premium grocery product detail page (${cleanName}).`,
       `Scene description: ${sectionPrompt}`,
       'Lighting: soft natural daylight, warm appetizing color tones, clean Korean culinary editorial styling, shallow depth of field, shot on professional DSLR camera.',
+      nonEggGuard,
       'STRICT REQUIREMENT: Pure photograph ONLY. Do NOT include any text, Korean/English letters, numbers, captions, watermarks, labels, UI boxes, arrows, or infographic banners anywhere in the image.'
-    ].join('\n');
+    ].filter(Boolean).join('\n');
 
     // Use explicit reference photo when compositing a product cutout; otherwise use relevant user-uploaded photo
     let refB64 = customRefSrc ? extractBase64Parts(customRefSrc) : null;
@@ -1144,23 +1225,41 @@
       }
     };
     const preset = tonePresets[tone] || tonePresets.eco;
-    const lower = `${rawName} ${notes} ${category}`.toLowerCase();
+    const nameOnly = `${rawName} ${notes}`.toLowerCase();
+    const isEgg = isEggProductName(rawName);
+    const effectiveCategory = !isEgg && category === DEFAULT_SAMPLE_CATEGORY
+      ? inferCategoryFromProductName(rawName)
+      : category;
+
+    // Derive clean product-specific fallback keywords from the actual product name
+    const nameTokens = cleanName
+      .replace(/\d+(?:\.\d+)?\s*(g|kg|ml|l|구|팩|봉|개입|입|세트|박스)/gi, ' ')
+      .split(/[\s,·/|]+/)
+      .map(s => s.trim())
+      .filter(s => s.length >= 2 && s.length <= 12);
+    const shortProduct = nameTokens.slice(-2).join('') || cleanName.replace(/\s+/g, '').slice(0, 12);
 
     // Pure Photographic Prompts (Product / Ingredients / Nature / Recipe / Table / Packaging)
     let photoPrompts = {
       hero: `따뜻한 자연광이 드는 원목 식탁 위 정갈하게 담긴 ${cleanName} 대표 상품 실물 화보 사진, 고급 한국 프리미엄 식료품 스튜디오 촬영`,
       problem: `깨끗하고 정돈된 한국 가정 주방 원목 조리대 위 신선한 ${cleanName} 원재료가 준비된 밝은 자연광 라이프스타일 사진`,
       checkpoints: `신선한 ${cleanName}과 깨끗한 천연 원재료, 린넨 매트가 조화롭게 놓인 와이드 자연광 푸드 화보 사진`,
-      freshness: `${cleanName}의 신선한 윤기와 쫀득·아삭한 단면 질감이 생생하게 보이는 초근접 매크로 푸드 사진, 부드러운 자연광`,
+      freshness: `${cleanName} 본연의 신선한 색감과 고운 입자·단면 질감이 생생하게 보이는 초근접 매크로 푸드 사진, 부드러운 자연광`,
       origin: `${cleanName}의 원재료가 자라는 맑은 아침 햇살과 안개가 낀 청정 한국 농촌 들녘과 푸른 자연 산지 풍경 사진`,
-      recipe: `${cleanName}으로 정성스럽게 요리해 김이 모락모락 나는 따뜻한 한식 완성 요리 플레이팅 사진, 도자기 그릇과 원목 식탁`,
-      reviews: `온 가족이 함께 즐기는 밝고 따뜻한 한국 가정 식탁 위에 차려진 ${cleanName} 요리와 반찬 라이프스타일 사진`,
-      delivery: `깨끗한 친환경 아이스박스 안에 보냉 아이스팩과 완충재로 정갈하게 포장된 ${cleanName} 신선 냉장 배송 연출 스튜디오 사진`
+      recipe: `${cleanName}을 활용해 정성스럽게 요리한 먹음직스러운 한국 집밥·홈쿡 완성 요리 플레이팅 사진, 도자기 그릇과 원목 식탁`,
+      reviews: `온 가족이 함께 즐기는 밝고 따뜻한 한국 가정 식탁 위에 차려진 ${cleanName} 활용 요리와 정갈한 상차림 라이프스타일 사진`,
+      delivery: `깨끗한 친환경 택배 박스 안에 완충재와 깔끔한 패키지로 정갈하게 포장된 ${cleanName} 안심 배송 연출 스튜디오 사진`
     };
 
-    let certTitle = '원산지 · 품질 안전 기준';
-    let certBody = `${cleanName}의 원재료 원산지 표시, 위생 가공 기준, 안전 포장 기준을 8개 상세 섹션에 구조화했습니다.`;
-    let keywords = ['밥상충전소', '산지직송', '신선배송', '재구매추천'];
+    let certTitle = `${cleanName} 원산지 · 품질 안전 기준`;
+    let certBody = `${cleanName}의 원재료 원산지 표시, 위생 제조 기준, 안전 보관·포장 포인트를 8개 상세 섹션에 구조화했습니다.`;
+    let keywords = [
+      shortProduct,
+      ...nameTokens.slice(0, 2).map(t => `${t}추천`),
+      '밥상충전소',
+      '친환경먹거리',
+      '안심배송'
+    ].filter((v, i, a) => v && a.indexOf(v) === i);
     let pains = [
       `시중에서 고른 ${cleanName}, 원재료와 신선도가 매번 들쭉날쭉해 아쉽다`,
       '원산지와 제조·위생 인증이 투명한지 확인하기 어렵다',
@@ -1179,26 +1278,73 @@
     let originSteps = [
       { step: 'STEP 01', title: '산지 원물 당일 선별', desc: '최적의 수확·생산 시점에 맞춰 상위 등급 원물만 엄선합니다.' },
       { step: 'STEP 02', title: 'HACCP 위생 품질 검수', desc: '외관·신선도·규격 검사를 거쳐 기준을 통과한 제품만 선별합니다.' },
-      { step: 'STEP 03', title: '전용 포장 당일 출고', desc: '신선도를 지키는 전용 완충·보냉 포장으로 산지에서 바로 발송합니다.' }
+      { step: 'STEP 03', title: '전용 포장 당일 출고', desc: '신선도를 지키는 전용 완충·밀봉 포장으로 안전하게 발송합니다.' }
     ];
     let recipeTips = [
       { title: `${cleanName} 본연의 맛 살리기`, desc: '과한 양념 없이 기본 조리만으로도 원물 고유의 고소하고 깔끔한 풍미를 느낄 수 있습니다.' },
       { title: '바쁜 평일 5분 집밥 메뉴', desc: '간단한 채소나 기본 육수를 곁들이면 온 가족이 좋아하는 든든한 한 끼가 완성됩니다.' },
-      { title: '소분 보관으로 끝까지 신선하게', desc: '1회 분량씩 나누어 보관하면 마지막까지 처음 받아본 신선한 식감을 유지할 수 있습니다.' }
+      { title: '소분 보관으로 끝까지 신선하게', desc: '1회 분량씩 밀봉 보관하면 마지막까지 처음 받아본 신선한 풍미를 유지할 수 있습니다.' }
     ];
     let reviews = [
       { author: '김*연 님 · 3회 재구매', quote: `${cleanName} 퀄리티가 확실히 달라요. 포장도 꼼꼼해서 매번 믿고 주문합니다.` },
       { author: '이*준 님 · 가족 추천', quote: '원재료가 깨끗해서 아이와 함께 안심하고 먹고 있어요. 재구매 의사 100%입니다.' }
     ];
     let deliveryRows = [
-      { label: '원산지 · 인증', value: '국내산 원물 선별 · HACCP 위생 관리 기준 준수' },
-      { label: '보관 방법', value: '수령 후 상품 라벨의 보관 기준(냉장·냉동)에 맞춰 보관해 주세요.' },
-      { label: '안전 포장', value: '제품 특성에 맞춘 전용 완충재와 보냉 패키지로 안전하게 배송합니다.' },
+      { label: '원산지 · 인증', value: `${cleanName} 엄선 원물 · 위생 관리 기준 준수` },
+      { label: '보관 방법', value: '수령 후 상품 라벨의 보관 기준에 맞춰 서늘하고 건조한 곳(또는 냉장)에 밀봉 보관해 주세요.' },
+      { label: '안전 포장', value: '제품 특성에 맞춘 전용 완충재와 꼼꼼한 포장으로 파손 걱정 없이 안전하게 배송합니다.' },
       { label: '출고 안내', value: '평일 오후 2시 이전 결제 건은 당일 순차 출고됩니다. (주말·공휴일 제외)' }
     ];
 
-    // Specialized rich photography & copy for Rice Cakes (떡국떡 / 떡볶이떡 / 떡)
-    if (/떡국|떡볶이|가래떡|떡찌니|햅쌀|쌀떡/.test(lower)) {
+    // 1. Flour / Korean Wheat / Grain Powder (밀가루·백밀가루·우리밀·통밀·부침가루·곡물가루)
+    if (/밀가루|백밀|통밀|우리밀|박력분|중력분|강력분|부침가루|튀김가루|핫케이크|쌀가루|찹쌀가루|미숫가루|곡물가루/.test(nameOnly)) {
+      certTitle = '유기농 · 무표백 위생 제분 기준';
+      certBody = `${cleanName}은 표백제와 불필요한 첨가물을 넣지 않고 정직하게 제분한 밀가루로, 고운 입자와 담백한 곡물 풍미가 살아 있어 아이 간식·홈베이킹·한식 요리에 안심하고 사용할 수 있습니다.`;
+      keywords = ['유기농밀가루', '무표백백밀가루', '국산우리밀', '홈베이킹밀가루', '수제비칼국수', '아이간식재료'];
+      pains = [
+        '시판 일반 밀가루는 표백제나 방부제, 수입 농약 잔류가 늘 신경 쓰인다',
+        '반죽이 뭉치거나 텁텁해 전·수제비·베이킹 식감이 깔끔하게 살지 않는다',
+        '아이와 함께 먹을 빵이나 팬케이크를 만들 때 믿을 수 있는 원재료를 찾기 어렵다'
+      ];
+      solution = `밥상충전소가 선별한 ${cleanName}은 화학 표백 없이 곱게 빻아 뭉침 없이 부드럽게 풀리고, 구웠을 때 고소하고 담백한 밀 본연의 풍미가 살아납니다.`;
+      checkpoints = [
+        { icon: 'eco', color: 'primary', title: '유기농 · 무표백 원물', desc: '첨가물 없는 정직한 원재료' },
+        { icon: 'grain', color: 'secondary', title: '고운 입자 · 찰진 반죽', desc: '한식·베이킹 다용도 활용' },
+        { icon: 'inventory_2', color: 'tertiary', title: '습기 차단 안심 포장', desc: '신선함 유지 위생 패키징' }
+      ];
+      freshnessTitle = '체로 친 듯 곱고 부드러운 입자, 담백한 곡물의 고소함';
+      freshnessBody = '불필요한 화학 표백 과정을 거치지 않아 자연스러운 미색을 띠며, 입자가 곱고 균일해 반죽할 때 쉽게 뭉치지 않습니다. 수제비·칼국수부터 팬케이크·쿠키까지 쫀득하고 깔끔한 식감을 완성해 줍니다.';
+      originSteps = [
+        { step: 'STEP 01', title: '유기농 밀 원곡 엄선', desc: '건강한 토양에서 햇살과 바람을 맞고 자란 깨끗한 유기농 밀 원곡만 선별합니다.' },
+        { step: 'STEP 02', title: '저온 정밀 제분 · 이물 선별', desc: '밀 본연의 영양과 구수한 향이 손실되지 않도록 위생 시설에서 곱게 제분합니다.' },
+        { step: 'STEP 03', title: '밀봉 위생 포장 · 신속 출고', desc: '습기와 냄새 유입을 막는 밀봉 패키지에 담아 파손 완충 포장으로 발송합니다.' }
+      ];
+      recipeTips = [
+        { title: '겉바속촉 해물파전 · 야채전', desc: '찬물과 1:1 비율로 가볍게 풀어 쪽파·오징어·새우를 넣고 부치면 텁텁함 없이 바삭고소한 전이 완성됩니다.' },
+        { title: '쫄깃하고 구수한 손수제비 · 칼국수', desc: '소금 한 꼬집과 미지근한 물로 반죽해 30분 숙성하면 멸치 육수에 끓였을 때 쫀득하고 속이 편안한 한 끼가 됩니다.' },
+        { title: '아이 영양 간식 부드러운 팬케이크 · 쿠키', desc: '우유와 버터를 살짝 섞어 약불에서 노릇하게 구우면 자극 없이 담백한 홈베이킹 간식이 뚝딱 완성됩니다.' }
+      ];
+      reviews = [
+        { author: '박*지 님 · 3회 재구매', quote: '입자가 정말 곱고 반죽이 부드럽게 잘 풀려요! 아이랑 주말마다 팬케이크랑 수제비 해 먹는데 속이 훨씬 편해요.' },
+        { author: '윤*영 님 · 홈베이킹 추천', quote: '유기농 백밀가루라 믿고 쓰는데 부침개 부치면 바삭함이 다르고 밀가루 특유의 텁텁한 냄새가 전혀 없어요.' }
+      ];
+      deliveryRows = [
+        { label: '원재료 · 인증', value: `${cleanName} · 유기농 원물 · 무표백 위생 제분` },
+        { label: '보관 방법', value: '직사광선과 습기를 피해 서늘한 곳에 밀봉 보관하세요. 개봉 후 지퍼백에 담아 냉장·냉동 보관하면 더욱 신선합니다.' },
+        { label: '안전 포장', value: '포장 터짐을 방지하는 전용 완충재와 단단한 박스로 안전하게 출고합니다.' },
+        { label: '출고 안내', value: '평일 오후 2시 이전 주문 시 당일 순차 출고됩니다. (주말·공휴일 제외)' }
+      ];
+      photoPrompts = {
+        hero: `따뜻한 아침 자연광이 비치는 원목 식탁 위 도자기 그릇에 소복이 담긴 고운 하얀 ${cleanName}과 나무 스푼, 옆에 놓인 황금빛 밀 이삭, 고급 한국 식료품 화보 사진`,
+        problem: `깨끗하고 정돈된 한국 가정 주방 원목 조리대 위 체에 곱게 내려지는 유기농 밀가루와 나무 반죽 볼, 밝은 자연광 홈쿡 라이프스타일 사진`,
+        checkpoints: `고운 유기농 백밀가루, 황금빛 밀 이삭, 깨끗한 린넨 천과 나무 계량스푼이 조화롭게 놓인 와이드 스튜디오 식품 사진`,
+        freshness: `나무 스푼 위로 사르르 쏟아지는 눈처럼 곱고 부드러운 미색 유기농 백밀가루 입자의 초근접 매크로 푸드 사진, 따뜻한 자연광`,
+        origin: `맑은 햇살과 바람 아래 황금빛으로 출렁이는 청정 유기농 밀밭과 푸른 산자락이 어우러진 평화로운 자연 농장 풍경 사진`,
+        recipe: `따뜻한 원목 식탁 위 뚝배기에 김이 모락모락 나는 쫄깃한 손수제비와 바삭하게 부친 노릇한 해물파전, 부드러운 홈베이킹 팬케이크가 정갈하게 차려진 한국 집밥 요리 플레이팅 사진`,
+        reviews: `햇살 좋은 주말 오후 따뜻한 한국 가정 원목 식탁에서 가족이 함께 즐기는 홈베이킹 팬케이크와 따뜻한 수제비 한 상 라이프스타일 사진`,
+        delivery: `깨끗한 친환경 크라프트 택배 박스 안에 종이 완충재로 꼼꼼하게 감싸 정갈하게 담긴 프리미엄 곡물·밀가루 패키지 언박싱 스튜디오 사진`
+      };
+    } else if (/떡국|떡볶이|가래떡|떡찌니|햅쌀|쌀떡/.test(nameOnly)) {
       certTitle = '유기농 국내산 햅쌀 · HACCP 위생 제조';
       certBody = '유기농 국내산 햅쌀 100%, 냉장숙성 공법, HACCP 인증 제조 시설의 위생 기준과 쫄깃한 식감 포인트를 상세페이지에 반영했습니다.';
       keywords = ['유기농떡국떡', '국산햅쌀떡', '냉장숙성쫄깃함', 'HACCP인증'];
@@ -1239,7 +1385,7 @@
         reviews: `따뜻한 햇살이 드는 한국 가정 원목 식탁 위에 정갈하게 차려진 떡국과 김치 반찬, 숟가락이 놓인 행복한 가족 식사 풍경 사진`,
         delivery: `깔끔한 친환경 택배 박스 안에 보냉 아이스팩과 완충재로 정성껏 포장된 신선 식품 냉장 배송 언박싱 스튜디오 사진`
       };
-    } else if (category.includes('계란') || /계란|유정란|난각|달걀/.test(lower)) {
+    } else if (isEgg) {
       certTitle = '국가 공인 인증 · 사육 환경';
       certBody = `${badgeHighlight ? `${badgeHighlight}, ` : ''}자유방사 사육 기준, 무항생제 축산물 및 HACCP 인증 시설 선별 기준을 자동 반영했습니다.`;
       keywords = ['난각번호1번', '비린내없는유정란', '에어캡안전포장', '당일산란직송'];
@@ -1266,10 +1412,10 @@
         reviews: '햇살 좋은 아침 원목 식탁에 계란 요리와 정갈한 반찬이 차려진 따뜻한 한국 가족 식탁 라이프스타일 사진',
         delivery: '친환경 크라프트 박스와 두툼한 완충재, 에어캡으로 안전하게 감싼 계란 택배 패키지 스튜디오 사진'
       };
-    } else if (category.includes('농산물') || /땅콩|고구마|사과|배|쌀|채소|과일|버섯|감자|마늘/.test(lower)) {
+    } else if (effectiveCategory.includes('농산물') || /땅콩|고구마|사과|배|쌀|채소|과일|버섯|감자|마늘/.test(nameOnly)) {
       certTitle = '산지 직송 · 농산물 선별 기준';
       certBody = '국내 산지 수확 시기, 당도·크기 선별 기준, GAP/친환경 농산물 관리 기준을 바탕으로 8단계 설득 구조를 정리했습니다.';
-      keywords = ['국내산산지직송', '제철신선원물', '밥상충전소선별', '고소한원물맛'];
+      keywords = [shortProduct, '국내산산지직송', '제철신선원물', '밥상충전소선별', '고소한원물맛'].filter((v, i, a) => v && a.indexOf(v) === i);
       photoPrompts.origin = `${cleanName}이 자라는 햇살 좋은 한국 청정 농촌 밭과 푸른 산자락, 갓 수확한 신선한 농산물 산지 자연 풍경 사진`;
       photoPrompts.recipe = `갓 손질하고 조리해 먹음직스럽게 담아낸 ${cleanName} 건강 간식 및 한식 요리 플레이팅 사진, 자연광 우드 테이블`;
     }
@@ -1317,7 +1463,7 @@
         },
         checkpoints: {
           enabled: true,
-          eyebrow: 'CHECK POINT 03',
+          eyebrow: 'CHECK POINT 3가지',
           items: checkpoints,
           aspectRatio: keepRatio('checkpoints'),
           imagePrompt: photoPrompts.checkpoints,
@@ -1359,7 +1505,7 @@
           eyebrow: 'SPEC & REAL REVIEWS',
           title: '재구매로 증명되는 밥상충전소 고객 후기',
           rating: '4.9',
-          specSummary: `상품명: ${cleanName}${state.productPrice ? ` · 가격: ${state.productPrice}` : ''} · 카테고리: ${category}`,
+          specSummary: `상품명: ${cleanName}${state.productPrice ? ` · 가격: ${state.productPrice}` : ''} · 카테고리: ${effectiveCategory}`,
           items: reviews,
           aspectRatio: keepRatio('reviews'),
           imagePrompt: photoPrompts.reviews,
@@ -1382,89 +1528,115 @@
 
   /* ── Gemini Multimodal Vision + Web Search (8 Sections) ─── */
   async function callGeminiMultimodal8Sections(apiKey) {
+    const cleanName = (state.productName || '').trim();
+    const isEgg = isEggProductName(cleanName);
     const promptText = [
       '당신은 친환경 식품 자사몰 "밥상충전소(루아에프앤비)"의 수석 상세페이지 기획자입니다.',
-      '첨부된 상품 이미지(있는 경우)를 분석하고 Google 검색을 활용해 아래 상품의 8단계 고전환 상세페이지 구조와 각 섹션용 순수 실사 사진 프롬프트를 한국어 JSON으로 작성하세요.',
-      `상품명: ${state.productName}`,
+      '첨부된 상품 사진(패키지 문구·브랜드·인증 마크·원재료 표시 포함)을 정밀 분석하고 Google 검색을 활용해 아래 상품의 8단계 고전환 상세페이지 구조, 소비자 검색 관심 키워드 6개, 그리고 각 섹션용 순수 실사 사진 프롬프트를 한국어 JSON으로 작성하세요.',
+      `상품명: ${cleanName}`,
       `가격: ${state.productPrice || '미입력'}`,
       `카테고리: ${state.category}`,
       `추가 메모: ${state.notes || '없음'}`,
       `카피 톤앤매너: ${TONE_LABELS[state.tone] || state.tone}`,
       '',
-      '중요 규칙: 모든 imagePrompt는 인포그래픽/텍스트 카드가 아니라 순수 실사 사진(상품 화보, 원재료 클로즈업, 한국 청정 자연·산지 풍경, 완성 요리 레시피 플레이팅, 따뜻한 식탁, 신선 보냉 패키지 사진 등) 묘사로 작성하세요.',
+      '절대 규칙:',
+      `1. 모든 문구·인증 정보·관심 키워드·레시피·고객 후기·배송 보관 안내·imagePrompt는 반드시 현재 상품("${cleanName}")과 첨부된 상품 사진에만 100% 맞춰 새로 작성하세요.`,
+      isEgg ? '' : '2. 현재 상품은 계란/유정란/축산물이 아닙니다. 계란, 유정란, 노른자, 난각번호, 무항생제 축산물, 닭 농장 등 관련 없는 품목 언급을 절대 포함하지 마세요.',
+      '3. keywords 배열에는 네이버/구글에서 소비자가 이 상품을 찾을 때 실제로 많이 검색하는 핵심 구매·활용 키워드 6개를 # 없이 넣으세요.',
+      '4. 모든 imagePrompt는 인포그래픽/텍스트 카드가 아니라 순수 실사 사진(상품 화보, 원재료 클로즈업, 원재료가 자라는 청정 자연·산지 풍경, 완성 요리 레시피 플레이팅, 따뜻한 식탁, 안전한 패키지 사진) 묘사로 작성하세요.',
       '',
-      '반드시 코드블록 없이 아래 순수 JSON 스키마로만 응답하세요:',
+      '반드시 마크다운 코드블록 없이 아래 순수 JSON 스키마로만 응답하세요:',
       '{',
-      '  "imageAnalysisSummary": "첨부 이미지 및 상품 시각 기획 전략 요약 1~2문장",',
-      '  "certTitle": "인증/원산지 요약 제목",',
-      '  "certBody": "웹서치로 확인한 인증·원산지 요약 1~2문장",',
-      '  "keywords": ["키워드1", "키워드2", "키워드3", "키워드4"],',
+      '  "imageAnalysisSummary": "첨부 이미지에서 확인한 상품 특징과 시각 기획 전략 요약 1~2문장",',
+      '  "certTitle": "현재 상품의 핵심 인증/원산지/제조 특징 요약 제목",',
+      '  "certBody": "웹서치 및 패키지 분석으로 확인한 현재 상품의 원재료·인증·품질 요약 1~2문장",',
+      '  "keywords": ["핵심키워드1", "핵심키워드2", "핵심키워드3", "핵심키워드4", "핵심키워드5", "핵심키워드6"],',
       '  "hero": {"eyebrow": "...", "title": "2줄(\\n 포함) 헤드라인", "subtitle": "...", "imagePrompt": "상품 메인 실사 화보 묘사"},',
       '  "problem": {"title": "...", "pains": ["고민1", "고민2", "고민3"], "solution": "...", "imagePrompt": "주방·원재료 실사 사진 묘사"},',
       '  "checkpoints": {"items": [{"icon": "verified", "title": "...", "desc": "..."}, {"icon": "health_and_safety", "title": "...", "desc": "..."}, {"icon": "inventory_2", "title": "...", "desc": "..."}], "imagePrompt": "품질 디테일 와이드 사진 묘사"},',
-      '  "freshness": {"title": "...", "body": "...", "imagePrompt": "초근접 질감·신선도 매크로 사진 묘사"},',
-      '  "origin": {"title": "...", "steps": [{"step": "STEP 01", "title": "...", "desc": "..."}, {"step": "STEP 02", "title": "...", "desc": "..."}, {"step": "STEP 03", "title": "...", "desc": "..."}], "imagePrompt": "상품 원재료와 어울리는 한국 청정 자연·산지 풍경 사진 묘사"},',
-      '  "recipe": {"title": "...", "tips": [{"title": "...", "desc": "..."}, {"title": "...", "desc": "..."}, {"title": "...", "desc": "..."}], "imagePrompt": "완성 요리 레시피 플레이팅 실사 사진 묘사"},',
-      '  "reviews": {"title": "...", "rating": "4.9", "specSummary": "...", "items": [{"author": "...", "quote": "..."}, {"author": "...", "quote": "..."}], "imagePrompt": "따뜻한 가족 식탁 라이프스타일 사진 묘사"},',
-      '  "delivery": {"title": "...", "rows": [{"label": "원산지 · 인증", "value": "..."}, {"label": "보관 방법", "value": "..."}, {"label": "안전 포장", "value": "..."}, {"label": "출고 안내", "value": "..."}], "imagePrompt": "친환경 보냉·완충 패키지 실사 사진 묘사"}',
+      '  "freshness": {"title": "...", "body": "...", "imagePrompt": "현재 상품 원물의 초근접 질감·입자·신선도 매크로 사진 묘사"},',
+      '  "origin": {"title": "...", "steps": [{"step": "STEP 01", "title": "...", "desc": "..."}, {"step": "STEP 02", "title": "...", "desc": "..."}, {"step": "STEP 03", "title": "...", "desc": "..."}], "imagePrompt": "현재 상품 원재료와 어울리는 청정 자연·산지 풍경 사진 묘사"},',
+      '  "recipe": {"title": "...", "tips": [{"title": "...", "desc": "..."}, {"title": "...", "desc": "..."}, {"title": "...", "desc": "..."}], "imagePrompt": "현재 상품으로 만든 완성 요리 레시피 플레이팅 실사 사진 묘사"},',
+      '  "reviews": {"title": "...", "rating": "4.9", "specSummary": "...", "items": [{"author": "...", "quote": "..."}, {"author": "...", "quote": "..."}], "imagePrompt": "현재 상품 요리가 차려진 따뜻한 가족 식탁 라이프스타일 사진 묘사"},',
+      '  "delivery": {"title": "...", "rows": [{"label": "원산지 · 인증", "value": "..."}, {"label": "보관 방법", "value": "..."}, {"label": "안전 포장", "value": "..."}, {"label": "출고 안내", "value": "..."}], "imagePrompt": "친환경 완충·보관 패키지 실사 사진 묘사"}',
       '}'
-    ].join('\n');
+    ].filter(Boolean).join('\n');
 
     const relevant = getRelevantUploadedImages().filter(i => !i.isDefaultSample);
     const inlineImages = relevant.slice(0, 2).map(img => extractBase64Parts(img.src)).filter(Boolean);
 
-    let data = null;
-    // Try CORS-safe generateContent first (works reliably on file:// and https://), then interactions
-    try {
+    async function tryGenerateContentText(model, useSearch) {
       const parts = [{ text: promptText }];
       for (const b64 of inlineImages) {
         parts.push({ inlineData: { mimeType: b64.mimeType, data: b64.data } });
       }
+      const body = { contents: [{ parts }] };
+      if (useSearch) body.tools = [{ google_search: {} }];
       const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ parts }],
-            tools: [{ google_search: {} }]
-          })
-        }
-      );
-      if (res.ok) data = await res.json();
-    } catch {
-      // fall through to interactions
-    }
-
-    if (!data) {
-      const inputParts = [{ type: 'text', text: promptText }];
-      for (const b64 of inlineImages) {
-        inputParts.push({ type: 'image', data: b64.data, mime_type: b64.mimeType });
-      }
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/interactions?key=${encodeURIComponent(apiKey)}`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Api-Revision': '2026-05-20'
-          },
-          body: JSON.stringify({
-            model: 'gemini-3.8-flash',
-            input: inputParts,
-            tools: [{ type: 'google_search' }]
-          })
+          body: JSON.stringify(body)
         }
       );
       if (!res.ok) {
-        const errText = await res.text().catch(() => '');
-        throw new Error(`Gemini API 오류 (${res.status}) ${errText.slice(0, 120)}`);
+        const errBody = await res.text().catch(() => '');
+        throw new Error(`${model}${useSearch ? '+search' : ''} HTTP ${res.status}: ${errBody.slice(0, 100)}`);
       }
-      data = await res.json();
+      return await res.json();
+    }
+
+    let data = null;
+    const errors = [];
+    const textAttempts = [
+      () => tryGenerateContentText('gemini-2.5-flash', true),
+      () => tryGenerateContentText('gemini-2.5-flash-lite', true),
+      () => tryGenerateContentText('gemini-2.5-flash', false),
+      async () => {
+        const inputParts = [{ type: 'text', text: promptText }];
+        for (const b64 of inlineImages) {
+          inputParts.push({ type: 'image', data: b64.data, mime_type: b64.mimeType });
+        }
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/interactions?key=${encodeURIComponent(apiKey)}`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Api-Revision': '2026-05-20'
+            },
+            body: JSON.stringify({
+              model: 'gemini-3.8-flash',
+              input: inputParts,
+              tools: [{ type: 'google_search' }]
+            })
+          }
+        );
+        if (!res.ok) {
+          const errText = await res.text().catch(() => '');
+          throw new Error(`interactions HTTP ${res.status}: ${errText.slice(0, 100)}`);
+        }
+        return await res.json();
+      }
+    ];
+
+    for (const run of textAttempts) {
+      try {
+        data = await run();
+        if (data) break;
+      } catch (err) {
+        errors.push(err.message);
+      }
+    }
+
+    if (!data) {
+      throw new Error(`Gemini 호출 실패 (${errors.join(' / ')})`);
     }
 
     const { rawText, sources } = extractTextAndSourcesFromGemini(data);
-    const jsonMatch = rawText.match(/\{[\s\S]*\}/);
+    const stripped = String(rawText || '').replace(/```json\s*/gi, '').replace(/```\s*/g, '').trim();
+    const jsonMatch = stripped.match(/\{[\s\S]*\}/);
     if (!jsonMatch) throw new Error('AI 응답에서 JSON 구조를 파싱하지 못했습니다.');
     const p = JSON.parse(jsonMatch[0]);
 
@@ -1478,12 +1650,12 @@
         sourceCount: sources.length || 4,
         certTitle: p.certTitle || fallback.insight.certTitle,
         certBody: p.certBody || fallback.insight.certBody,
-        keywords: (Array.isArray(p.keywords) && p.keywords.length ? p.keywords : fallback.insight.keywords).map(k => String(k).replace(/^#/, '')).slice(0, 6),
+        keywords: (Array.isArray(p.keywords) && p.keywords.length ? p.keywords : fallback.insight.keywords).map(k => String(k).replace(/^#/, '').trim()).filter(Boolean).slice(0, 6),
         sources
       },
       sections: {
-        hero: { ...fallback.sections.hero, ...(p.hero || {}), enabled: true },
-        problem: { ...fallback.sections.problem, ...(p.problem || {}), enabled: true },
+        hero: { ...fallback.sections.hero, ...(p.hero || {}), generatedImage: '', imageMode: 'auto', enabled: true },
+        problem: { ...fallback.sections.problem, ...(p.problem || {}), generatedImage: '', imageMode: 'auto', enabled: true },
         checkpoints: {
           ...fallback.sections.checkpoints,
           ...(p.checkpoints || {}),
@@ -1495,31 +1667,41 @@
               title: it.title || '',
               desc: it.desc || ''
             })),
+          generatedImage: '',
+          imageMode: 'auto',
           enabled: true
         },
-        freshness: { ...fallback.sections.freshness, ...(p.freshness || {}), enabled: true },
+        freshness: { ...fallback.sections.freshness, ...(p.freshness || {}), generatedImage: '', imageMode: 'auto', enabled: true },
         origin: {
           ...fallback.sections.origin,
           ...(p.origin || {}),
           steps: Array.isArray(p.origin?.steps) && p.origin.steps.length ? p.origin.steps.slice(0, 3) : fallback.sections.origin.steps,
+          generatedImage: '',
+          imageMode: 'auto',
           enabled: true
         },
         recipe: {
           ...fallback.sections.recipe,
           ...(p.recipe || {}),
           tips: Array.isArray(p.recipe?.tips) && p.recipe.tips.length ? p.recipe.tips.slice(0, 3) : fallback.sections.recipe.tips,
+          generatedImage: '',
+          imageMode: 'auto',
           enabled: true
         },
         reviews: {
           ...fallback.sections.reviews,
           ...(p.reviews || {}),
           items: Array.isArray(p.reviews?.items) && p.reviews.items.length ? p.reviews.items.slice(0, 3) : fallback.sections.reviews.items,
+          generatedImage: '',
+          imageMode: 'auto',
           enabled: true
         },
         delivery: {
           ...fallback.sections.delivery,
           ...(p.delivery || {}),
           rows: Array.isArray(p.delivery?.rows) && p.delivery.rows.length ? p.delivery.rows.slice(0, 4) : fallback.sections.delivery.rows,
+          generatedImage: '',
+          imageMode: 'auto',
           enabled: true
         }
       }
@@ -2762,7 +2944,7 @@
         drawDivider();
         y += 56;
         ctx.font = '700 16px "Noto Sans KR", sans-serif';
-        y += drawLines([b.eyebrow || 'CHECK POINT 03'], W / 2, y, 24, '#335337', 'center');
+        y += drawLines([b.eyebrow || 'CHECK POINT 3가지'], W / 2, y, 24, '#335337', 'center');
         y += 24;
 
         const items = (b.items || []).slice(0, 3);
@@ -3158,6 +3340,14 @@
 
     $('#product-name').addEventListener('input', e => {
       state.productName = e.target.value;
+      if (state.productName.trim() && !isEggProductName(state.productName)) {
+        if (state.category === DEFAULT_SAMPLE_CATEGORY) {
+          state.category = inferCategoryFromProductName(state.productName);
+        }
+        if ((state.notes || '').trim() === DEFAULT_SAMPLE_NOTES) {
+          state.notes = '';
+        }
+      }
       syncInputs();
     });
     $('#product-price').addEventListener('input', e => {
@@ -3171,6 +3361,37 @@
     $('#product-notes').addEventListener('input', e => {
       state.notes = e.target.value;
     });
+
+    // Reset all fields, old images & old generated sections for a fresh new product
+    const resetNewBtn = $('#reset-new-product-btn');
+    if (resetNewBtn) {
+      resetNewBtn.addEventListener('click', () => {
+        hideGenError();
+        state.productName = '';
+        state.productPrice = '';
+        state.category = '가공식품관';
+        state.notes = '';
+        state.images = [];
+        state.imageAnalysis = {
+          summary: '새 상품명과 상품 사진을 입력한 뒤 [이미지 분석 + 8섹션 자동 구성]을 눌러주세요.',
+          palette: ['#335337', '#00696B', '#A34818', '#EFF5ED'],
+          badges: ['새 상품 대기', '860px 상세 규격']
+        };
+        const fresh = buildSmart8Sections(true);
+        state.insight = {
+          sourceCount: 0,
+          certTitle: '새 상품 입력 대기 중',
+          certBody: '상품명과 사진을 넣고 [이미지 분석 + 8섹션 자동 구성]을 누르면 새 상품 기준으로 웹서치와 관심 키워드를 수집합니다.',
+          keywords: [],
+          sources: []
+        };
+        state.sections = fresh.sections;
+        renderAll();
+        saveDraft(true);
+        $('#product-name').focus();
+        showToast('기존 상품 데이터를 모두 비웠습니다. 새 상품명과 사진을 입력해 주세요.');
+      });
+    }
 
     // Clear all attached images
     $('#clear-images-btn').addEventListener('click', async () => {
@@ -3220,7 +3441,7 @@
       showToast('첨부 이미지의 색감과 구도를 분석해 8개 섹션에 최적 배치했습니다.');
     });
 
-    // Main 8-section compose button
+    // Main 8-section compose button — ALWAYS clears stale/previous product data before searching & building
     $('#regenerate-btn').addEventListener('click', async () => {
       if (!state.productName.trim()) {
         showToast('먼저 상품명을 입력해 주세요.');
@@ -3233,8 +3454,12 @@
       const label = $('#regenerate-label');
       const apiKey = (localStorage.getItem(API_KEY_STORAGE) || '').trim();
 
+      // Clear previous product's AI images, old keywords, old insights, and stale egg defaults
+      sanitizeStaleContextForNewProduct();
+      syncInputs();
+
       btn.disabled = true;
-      label.textContent = apiKey ? 'Gemini 비전 분석 · 8섹션 구성 중…' : '이미지 분석 · 8섹션 구성 중…';
+      label.textContent = apiKey ? '기존 초기화 · Gemini 웹서치 · 8섹션 구성 중…' : '기존 초기화 · 이미지 분석 · 8섹션 구성 중…';
 
       try {
         await analyzeAttachedImages(true);
@@ -3243,15 +3468,15 @@
         if (apiKey) {
           try {
             generated = await callGeminiMultimodal8Sections(apiKey);
-            showToast('Gemini 분석으로 8개 섹션과 실사 사진 프롬프트를 구성했습니다. 이제 [실사 이미지 일괄 생성]을 눌러보세요.');
+            showToast(`"${state.productName}" 기준으로 기존 데이터를 초기화하고 Gemini 웹서치·8섹션 구성을 완료했습니다. 이제 [실사 이미지 일괄 생성]을 눌러보세요.`);
           } catch (err) {
             generated = buildSmart8Sections(true);
-            showGenError(`8섹션 AI 구성 호출 실패 (기본 템플릿으로 구성됨): ${err.message}`);
-            showToast('AI 호출 오류로 기본 8섹션 템플릿을 구성했습니다.');
+            showGenError(`8섹션 AI 웹서치 호출 실패 (상품 맞춤 내장 템플릿으로 구성됨): ${err.message}`);
+            showToast('AI 호출 오류로 새 상품 맞춤 기본 8섹션 템플릿을 구성했습니다.');
           }
         } else {
           generated = buildSmart8Sections(true);
-          showToast('8개 상세페이지 섹션과 실사 사진 프롬프트를 구성했습니다.');
+          showToast(`"${state.productName}" 기준으로 기존 데이터를 초기화하고 8개 상세페이지 섹션을 새로 구성했습니다.`);
         }
 
         state.insight = generated.insight;
