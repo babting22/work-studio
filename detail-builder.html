@@ -146,9 +146,15 @@
               </header>
 
               <div class="flex flex-col gap-md">
-                <div class="flex flex-col gap-xs">
-                  <label for="product-name" class="font-label text-label-md text-light-on-surface-variant">상품명</label>
-                  <input id="product-name" type="text" placeholder="예: [난각번호 1번] 자연방사 무항생제 유정란 20구" class="w-full px-md py-sm rounded bg-light-surface-container-low border border-light-outline-variant text-light-on-surface font-body text-body-md focus:outline-none focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+                <div class="grid grid-cols-1 sm:grid-cols-12 gap-md">
+                  <div class="sm:col-span-5 flex flex-col gap-xs">
+                    <label for="product-brand" class="font-label text-label-md text-light-on-surface-variant">브랜드 / 제조사명 (웹서치 정확도 ↑)</label>
+                    <input id="product-brand" type="text" placeholder="예: 오월애담, 떡찌니, 우리밀" class="w-full px-md py-sm rounded bg-light-surface-container-low border border-light-outline-variant text-light-on-surface font-body text-body-md focus:outline-none focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+                  </div>
+                  <div class="sm:col-span-7 flex flex-col gap-xs">
+                    <label for="product-name" class="font-label text-label-md text-light-on-surface-variant">상품명</label>
+                    <input id="product-name" type="text" placeholder="예: 유기농 우리밀국수 400g" class="w-full px-md py-sm rounded bg-light-surface-container-low border border-light-outline-variant text-light-on-surface font-body text-body-md focus:outline-none focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+                  </div>
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-md">
@@ -198,6 +204,39 @@
                         실제 상품 사진을 드래그해 올리면 해당 사진을 참조해 상세페이지용 실사 이미지를 생성합니다.
                       </p>
                       <button type="button" id="clear-images-btn" class="hidden font-label text-label-sm text-light-tertiary hover:underline shrink-0">이미지 전체 비우기</button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Back-of-Package Nutrition / Ingredients Label OCR Slot (Not shown in visual detail page!) -->
+                <div class="flex flex-col gap-xs">
+                  <div class="flex items-center justify-between gap-sm">
+                    <span class="font-label text-label-md text-light-on-surface-variant">뒷면 표시사항·원재료 사진 (선택 · AI 자동 읽기)</span>
+                    <div class="flex items-center gap-xs">
+                      <button type="button" id="label-ocr-btn" class="hidden inline-flex items-center gap-1 px-sm py-0.5 rounded bg-light-secondary text-light-on-secondary hover:opacity-90 font-label text-label-sm disabled:opacity-60">
+                        <span class="material-symbols-outlined text-label-lg" aria-hidden="true">document_scanner</span>
+                        <span id="label-ocr-label">표시사항 AI 읽기</span>
+                      </button>
+                      <label class="inline-flex items-center gap-1 px-sm py-0.5 rounded bg-light-surface-container-low text-light-secondary border border-light-outline-variant hover:border-light-secondary font-label text-label-sm cursor-pointer">
+                        <span class="material-symbols-outlined text-label-lg" aria-hidden="true">fact_check</span>
+                        <span>뒷면 사진 올리기</span>
+                        <input id="label-photo-input" type="file" accept="image/*" class="hidden">
+                      </label>
+                    </div>
+                  </div>
+                  <div id="labelDropZone" class="upload-zone p-sm rounded border border-dashed border-light-outline-variant bg-light-surface-container-low/40 flex flex-col gap-xs">
+                    <div id="label-empty-hint" class="font-label text-label-sm text-light-on-surface-variant">
+                      포장지 뒷면(원재료명·함량·보관법·제조원) 사진을 드래그해 올리면 상세페이지 이미지에는 노출되지 않고 <b>텍스트 정보만 정확히 추출</b>해 반영합니다.
+                    </div>
+                    <div id="label-photo-preview-wrap" class="hidden flex items-start gap-sm">
+                      <img id="label-photo-thumb" src="" alt="뒷면 표시사항 사진" class="w-12 h-12 rounded-sm object-cover shrink-0 border border-light-outline-variant">
+                      <div class="flex flex-col gap-0.5 min-w-0 flex-1">
+                        <div class="flex items-center justify-between gap-xs">
+                          <span id="label-photo-status" class="font-label text-label-sm text-light-secondary font-semibold truncate">뒷면 표시사항 사진 등록됨</span>
+                          <button type="button" id="label-remove-btn" class="font-label text-label-sm text-light-tertiary hover:underline shrink-0">삭제</button>
+                        </div>
+                        <p id="label-ocr-summary" class="font-body text-label-sm text-light-on-surface-variant leading-snug"></p>
+                      </div>
                     </div>
                   </div>
                 </div>
