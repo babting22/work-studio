@@ -49,6 +49,7 @@
       const parsed = JSON.parse(localStorage.getItem(META_STORAGE_KEY) || 'null');
       if (parsed && typeof parsed === 'object') {
         return {
+          ...parsed,
           tasks: Array.isArray(parsed.tasks) ? parsed.tasks : [],
           lastReportAt: parsed.lastReportAt || ''
         };
