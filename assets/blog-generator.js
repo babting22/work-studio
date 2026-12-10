@@ -3750,14 +3750,36 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       const safeFile = (state.mainKeyword || state.product.productName || '블로그이미지').replace(/[\\/:*?"<>|]/g, '').slice(0, 35);
+      const zipFileName = `네이버블로그_사진및카드_${safeFile}.zip`;
       a.href = url;
-      a.download = `네이버블로그_사진및카드_${safeFile}.zip`;
+      a.download = zipFileName;
       a.click();
       URL.revokeObjectURL(url);
 
       showToast(
         `상품 사진 ${photoAdded}장 + 스튜디오 디자인 카드 ${cardAdded}장을 ZIP으로 저장했습니다! 압축 해제 후 네이버 글쓰기 창에 드래그하세요.`
       );
+
+      // Auto-archive SEO blog draft to Firestore permanent DB + upload ZIP to Google Drive
+      if (window.RuahArchiveHub && typeof window.RuahArchiveHub.archiveCurrentWork === 'function') {
+        const isTopic = state.sourceMode === 'topic';
+        const itemTitle = isTopic ? (state.topic?.title || state.post?.title || '독립주제 블로그') : (state.product?.productName || state.post?.title || '상품 블로그');
+        window.RuahArchiveHub.archiveCurrentWork({
+          kind: 'blog',
+          title: itemTitle,
+          brand: isTopic ? '독립 주제' : (state.product?.productBrand || ''),
+          category: isTopic ? (state.topic?.category || '') : (state.product?.category || ''),
+          summary: `네이버 SEO 블로그: ${state.post?.title || itemTitle} (사진 ${photoAdded}장 · 카드 ${cardAdded}장)`.slice(0, 180),
+          tags: state.post?.hashtags || state.subKeywords || [],
+          payloadObj: isTopic
+            ? { isTopic: true, topic_blog_draft: JSON.parse(localStorage.getItem(TOPIC_BLOG_DRAFT_KEY) || 'null') }
+            : { isTopic: false, blog_draft: JSON.parse(localStorage.getItem(BLOG_DRAFT_KEY) || 'null') },
+          fileBlob: blob,
+          fileName: zipFileName,
+          mimeType: 'application/zip',
+          folderName: itemTitle
+        }).catch(() => {});
+      }
     } finally {
       btn.disabled = false;
       label.textContent = `② 사진 ${getPhotos().length}장 + 스튜디오 카드 저장 (ZIP)`;

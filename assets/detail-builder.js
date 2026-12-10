@@ -3549,8 +3549,9 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       const safeFile = (state.productName || '상세페이지').replace(/[\\/:*?"<>|]/g, '').slice(0, 40);
+      const pngFileName = `상세페이지_${safeFile}_860px.png`;
       a.href = url;
-      a.download = `상세페이지_${safeFile}_860px.png`;
+      a.download = pngFileName;
       a.click();
       URL.revokeObjectURL(url);
 
@@ -3559,6 +3560,23 @@
           ? `상세페이지 PNG(${W}×${totalH}px)를 저장했습니다. (기본 샘플 사진은 브라우저 로컬 보안 정책으로 제외되며, 직접 업로드·생성한 사진은 모두 포함됩니다)`
           : `상세페이지 PNG(${W}×${totalH}px) 파일을 다운로드했습니다.`
       );
+
+      // Auto-archive snapshot to Firestore permanent DB + Google Drive (non-blocking)
+      if (window.RuahArchiveHub && typeof window.RuahArchiveHub.archiveCurrentWork === 'function') {
+        window.RuahArchiveHub.archiveCurrentWork({
+          kind: 'detail',
+          title: state.productName || '상세페이지',
+          brand: state.productBrand || '',
+          category: state.category || '',
+          summary: `8섹션 상세페이지 PNG(${W}×${totalH}px) 완성 · ${(state.sections?.hero?.title || '').replace(/\n/g, ' ')}`.slice(0, 180),
+          tags: state.insight?.keywords || [],
+          payloadObj: { detail_draft: state, shared_product: buildHandoffPayload() },
+          fileBlob: blob,
+          fileName: pngFileName,
+          mimeType: 'image/png',
+          folderName: state.productName || '상세페이지'
+        }).catch(() => {});
+      }
     } catch (err) {
       showToast(`PNG 저장 중 오류가 발생했습니다: ${err.message}`);
     } finally {

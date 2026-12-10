@@ -3443,8 +3443,9 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       const safeName = (state.sourceMode === 'topic' ? state.topic.title : state.product.productName || '루아숏츠').replace(/[\\/:*?"<>|]/g, '').slice(0, 32);
+      const videoFileName = `루아숏츠_${safeName}_${state.duration}초.${ext}`;
       a.href = url;
-      a.download = `루아숏츠_${safeName}_${state.duration}초.${ext}`;
+      a.download = videoFileName;
       a.click();
       URL.revokeObjectURL(url);
 
@@ -3458,6 +3459,27 @@
           ? `숏츠 영상(.${ext}${audioSummary})을 저장했습니다.`
           : `9:16 숏츠 영상(.${ext}${audioSummary}) 렌더링과 다운로드를 완료했습니다!`
       );
+
+      // Auto-archive Shorts draft to Firestore permanent DB + upload video to Google Drive
+      if (window.RuahArchiveHub && typeof window.RuahArchiveHub.archiveCurrentWork === 'function') {
+        const isTopic = state.sourceMode === 'topic';
+        const itemTitle = isTopic ? (state.topic?.title || '독립 주제 숏츠') : (state.product?.productName || '상품 숏츠');
+        window.RuahArchiveHub.archiveCurrentWork({
+          kind: 'shorts',
+          title: itemTitle,
+          brand: isTopic ? '독립 주제' : (state.product?.productBrand || ''),
+          category: isTopic ? (state.topic?.category || '') : (state.product?.category || ''),
+          summary: `9:16 숏츠(${state.duration}초${audioSummary}) · ${(state.scenes?.[0]?.caption || '').slice(0, 60)}`.slice(0, 180),
+          tags: isTopic ? (state.topic?.hashtags || []) : (state.product?.keywords || []),
+          payloadObj: isTopic
+            ? { isTopic: true, topic_shorts_draft: JSON.parse(localStorage.getItem(TOPIC_SHORTS_DRAFT_KEY) || 'null') }
+            : { isTopic: false, shorts_draft: JSON.parse(localStorage.getItem(SHORTS_DRAFT_KEY) || 'null') },
+          fileBlob: blob,
+          fileName: videoFileName,
+          mimeType: mimeType || 'video/webm',
+          folderName: itemTitle
+        }).catch(() => {});
+      }
     } catch (err) {
       showToast(`영상 렌더링 중 오류가 발생했습니다: ${err.message}`);
     } finally {

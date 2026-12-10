@@ -197,6 +197,19 @@
       title: `업무 완료 보고 (#${target.no})`,
       detail: reportText
     });
+
+    // Also persist completed boss task into permanent Archive DB + Google Sheets ledger
+    if (window.RuahArchiveHub && typeof window.RuahArchiveHub.archiveCurrentWork === 'function') {
+      window.RuahArchiveHub.archiveCurrentWork({
+        kind: 'task_done',
+        title: `#${target.no} ${target.text}`.slice(0, 140),
+        brand: target.assignedBy || '대표님 지시',
+        category: '사내 업무 완료',
+        summary: target.completedNote ? `완료 메모: ${target.completedNote}` : `${target.completedBy} 완료 처리`,
+        tags: ['업무완료', target.completedBy || '직원'],
+        payloadObj: { task: target }
+      }).catch(() => {});
+    }
     showHubToast(
       res.ok
         ? `#${target.no} 업무를 완료 처리하고 대표님 텔레그램으로 보고했습니다!`
@@ -263,12 +276,42 @@
     const meta = readMeta();
     const def = defaultOrchestration();
     const raw = meta.orchestration && typeof meta.orchestration === 'object' ? meta.orchestration : {};
-    return {
+    const merged = {
       ...def,
       ...raw,
       agents: { ...def.agents, ...(raw.agents || {}) },
       history: Array.isArray(raw.history) ? raw.history : []
     };
+
+    // Even before a new v2.1 worker run occurs, reflect existing live workspace drafts & agent logs so the board is informative right away
+    if (merged.status === 'idle') {
+      try {
+        const sp = JSON.parse(localStorage.getItem('ruah_shared_product_v1') || 'null');
+        const bd = JSON.parse(localStorage.getItem('ruah_blog_draft_v2') || 'null');
+        const sd = JSON.parse(localStorage.getItem('ruah_shorts_draft_v1') || 'null');
+        const logs = Array.isArray(meta.agentLogs) ? meta.agentLogs : [];
+        if (sp && sp.productName) {
+          merged.agents.detail = { ...merged.agents.detail, detail: `최근 연동: ${sp.productName.slice(0, 28)}`, href: 'detail-builder.html' };
+        }
+        if (bd && bd.post?.title) {
+          merged.agents.blog = { ...merged.agents.blog, detail: `최근 초안: ${bd.post.title.slice(0, 28)}`, href: 'blog-generator.html' };
+        }
+        if (sd && sd.linkedProductName) {
+          merged.agents.shorts = { ...merged.agents.shorts, detail: `최근 30초 숏츠: ${sd.linkedProductName.slice(0, 26)}`, href: 'shorts-generator.html' };
+        }
+        if (logs.length && !merged.history.length) {
+          merged.history = logs.slice(0, 8).map(l => ({
+            id: l.id || l.at,
+            status: l.status || 'done',
+            summary: l.summary || '',
+            at: l.at || ''
+          }));
+        }
+      } catch {
+        // ignore
+      }
+    }
+    return merged;
   }
 
   function ensureOrchStyles() {
