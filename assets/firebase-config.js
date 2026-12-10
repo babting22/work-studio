@@ -21,6 +21,9 @@ window.RUAH_CLOUD_CONFIG = {
   // 같은 WORKSPACE_ID 를 사용하는 직원끼리 정산·상세페이지·블로그·숏츠가 실시간 동기화됩니다.
   WORKSPACE_ID: 'ruah-main',
 
+  // 텔레그램 지시·보고용 Cloudflare Worker 주소 (배포 완료 · 전 직원 자동 연결)
+  TELEGRAM_WORKER_URL: 'https://ruah-telegram-bot.eaststar78.workers.dev',
+
   // Firebase 콘솔(ruah-fnb-studio) 웹 앱 연동 설정 (자동 설정 완료)
   FIREBASE_CONFIG: {
     apiKey: 'AIzaSyDihjFKfU1lJGexxBe2_-qIAFQc3U7hsAI',

@@ -18,7 +18,8 @@
     ruah_topic_blog_draft_v1: 'topic_blog_draft',
     ruah_shared_topic_v1: 'shared_topic',
     ruah_shorts_draft_v1: 'shorts_draft',
-    ruah_topic_shorts_draft_v1: 'topic_shorts_draft'
+    ruah_topic_shorts_draft_v1: 'topic_shorts_draft',
+    ruah_workspace_meta_v1: 'meta'
   };
 
   const DOC_TO_STORAGE_KEY = Object.fromEntries(
@@ -34,7 +35,8 @@
     topic_blog_draft: '독립 주제 블로그',
     shared_topic: '독립 주제 연동 정보',
     shorts_draft: '상품 숏츠 초안',
-    topic_shorts_draft: '독립 주제 숏츠'
+    topic_shorts_draft: '독립 주제 숏츠',
+    meta: '텔레그램 업무 지시'
   };
 
   const MAX_CLOUD_BYTES = 910000; // Safe margin below Firestore 1 MiB limit
@@ -447,6 +449,7 @@
     if (!fbDb) return 0;
     const snap = await stateCollectionRef().get();
     let applied = 0;
+    let metaChanged = false;
     isApplyingRemote = true;
     try {
       snap.forEach(doc => {
@@ -456,12 +459,16 @@
         const current = localStorage.getItem(storageKey);
         if (current !== data.payload) {
           localStorage.setItem(storageKey, data.payload);
-          applied++;
+          if (doc.id === 'meta') metaChanged = true;
+          else applied++;
         }
         if (data.updatedAt) remoteStampMap.set(doc.id, String(data.updatedAt));
       });
     } finally {
       isApplyingRemote = false;
+    }
+    if (metaChanged) {
+      window.dispatchEvent(new CustomEvent('ruah:meta-updated', { detail: { fromRemote: true } }));
     }
     lastSyncTime = new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
     updateSyncUI('synced', `클라우드 동기화됨 · ${lastSyncTime}`);
@@ -539,6 +546,7 @@
             return;
           }
           const changedLabels = [];
+          let metaUpdated = false;
           isApplyingRemote = true;
           try {
             snapshot.docChanges().forEach(change => {
@@ -552,11 +560,18 @@
               const current = localStorage.getItem(storageKey);
               if (current !== data.payload) {
                 localStorage.setItem(storageKey, data.payload);
-                changedLabels.push(DOC_FRIENDLY_NAMES[doc.id] || doc.id);
+                if (doc.id === 'meta') {
+                  metaUpdated = true;
+                } else {
+                  changedLabels.push(DOC_FRIENDLY_NAMES[doc.id] || doc.id);
+                }
               }
             });
           } finally {
             isApplyingRemote = false;
+          }
+          if (metaUpdated) {
+            window.dispatchEvent(new CustomEvent('ruah:meta-updated', { detail: { fromRemote: true } }));
           }
           if (changedLabels.length) {
             lastSyncTime = new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
