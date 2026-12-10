@@ -65,8 +65,19 @@
   }
 
   function getDriveBridgeUrl() {
+    const shared = String(getStaticConfig().DRIVE_BRIDGE_URL || '').trim().replace(/\/+$/, '');
+    const seenSharedKey = 'ruah_drive_shared_seen_v1';
+    try {
+      const prevSeen = (localStorage.getItem(seenSharedKey) || '').trim();
+      if (shared && prevSeen !== shared) {
+        localStorage.setItem(seenSharedKey, shared);
+        localStorage.removeItem(DRIVE_URL_KEY);
+        localStorage.removeItem(DRIVE_LINKS_KEY);
+      }
+    } catch {
+      // ignore
+    }
     const local = (localStorage.getItem(DRIVE_URL_KEY) || '').trim();
-    const shared = String(getStaticConfig().DRIVE_BRIDGE_URL || '').trim();
     return (local || shared).replace(/\/+$/, '');
   }
 

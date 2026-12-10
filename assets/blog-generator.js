@@ -3927,9 +3927,50 @@
         const cardSent = images.filter(i => i.kind === 'card').length;
         showToast(
           photoSent === 0
-            ? `네이버 글쓰기 탭을 열었습니다! (카드 ${cardSent}장 전송 · 기본 샘플 사진은 제외되므로 좌측 [사진 추가]로 실제 사진을 올려주세요)`
-            : `네이버 블로그 글쓰기 탭을 열었습니다! (사진 ${photoSent}장 · 스튜디오 카드 ${cardSent}장 전송 완료)`
+            ? `네이버 글쓰기 탭을 열었습니다! (카드 ${cardSent}장 전송 · 영구 DB 및 구글 드라이브 자동 백업 진행)`
+            : `네이버 블로그 글쓰기 탭을 열었습니다! (사진 ${photoSent}장 · 카드 ${cardSent}장 전송 · DB/드라이브 자동 백업)`
         );
+
+        // Treat Naver Autofill click as blog completion -> auto-archive to Firestore DB + upload ZIP (text + photos + cards) to Google Drive!
+        if (window.RuahArchiveHub && typeof window.RuahArchiveHub.archiveCurrentWork === 'function') {
+          try {
+            saveBlogDraft();
+            const isTopic = state.sourceMode === 'topic';
+            const itemTitle = isTopic
+              ? (state.topic?.title || state.post?.title || '독립주제 블로그')
+              : (state.product?.productName || state.post?.title || '상품 블로그');
+            const safeFile = (state.mainKeyword || itemTitle || '블로그').replace(/[\\/:*?"<>|]/g, '').slice(0, 35);
+            const zipEntries = [
+              { name: `00_네이버블로그_원고_${safeFile}.txt`, bytes: new TextEncoder().encode(buildPlainText()) }
+            ];
+            for (const im of images) {
+              const b64Idx = String(im.dataUrl || '').indexOf('base64,');
+              if (b64Idx < 0) continue;
+              const bin = atob(im.dataUrl.slice(b64Idx + 7));
+              const bytes = new Uint8Array(bin.length);
+              for (let j = 0; j < bin.length; j++) bytes[j] = bin.charCodeAt(j);
+              zipEntries.push({ name: im.name || 'image.jpg', bytes });
+            }
+            const backupZipBlob = buildZipBlob(zipEntries);
+            window.RuahArchiveHub.archiveCurrentWork({
+              kind: 'blog',
+              title: itemTitle,
+              brand: isTopic ? '독립 주제' : (state.product?.productBrand || ''),
+              category: isTopic ? (state.topic?.category || '') : (state.product?.category || ''),
+              summary: `[네이버 자동입력 완료] ${state.post?.title || itemTitle} (사진 ${photoSent}장 · 카드 ${cardSent}장)`.slice(0, 180),
+              tags: state.post?.hashtags || state.subKeywords || [],
+              payloadObj: isTopic
+                ? { isTopic: true, topic_blog_draft: JSON.parse(localStorage.getItem(TOPIC_BLOG_DRAFT_KEY) || 'null') }
+                : { isTopic: false, blog_draft: JSON.parse(localStorage.getItem(BLOG_DRAFT_KEY) || 'null') },
+              fileBlob: backupZipBlob,
+              fileName: `네이버블로그_완료백업_${safeFile}.zip`,
+              mimeType: 'application/zip',
+              folderName: itemTitle
+            }).catch(() => {});
+          } catch {
+            // non-fatal background backup
+          }
+        }
       } else if (ack && ack.timeout) {
         openExtInstallModal();
       } else {

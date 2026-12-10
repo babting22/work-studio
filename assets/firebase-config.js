@@ -25,7 +25,7 @@ window.RUAH_CLOUD_CONFIG = {
   TELEGRAM_WORKER_URL: 'https://ruah-telegram-bot.eaststar78.workers.dev',
 
   // Google Drive & Google Sheets 자동 백업용 Apps Script 웹 앱 주소 (배포 완료 · 전 직원 자동 연결)
-  DRIVE_BRIDGE_URL: 'https://script.google.com/macros/s/AKfycbwk0HtKea9weNcLRS03BAxHGukif-PWP4bwAbJfmLKHMK-J-1HVoANs-o03E_jz8Go1AA/exec',
+  DRIVE_BRIDGE_URL: 'https://script.google.com/macros/s/AKfycbwEKDfiHhKFnAdL6is5J4VImv30k2Pd4lcsJO2B1lzKguAOtm7SR4yUaI5RLbgdWmsi/exec',
 
   // Firebase 콘솔(ruah-fnb-studio) 웹 앱 연동 설정 (자동 설정 완료)
   FIREBASE_CONFIG: {
