@@ -226,6 +226,313 @@
     el._t = setTimeout(() => { el.style.display = 'none'; }, 3400);
   }
 
+  const ORCH_COLLAPSED_KEY = 'ruah_orch_board_collapsed_v1';
+
+  const AGENT_DIRECTORY = [
+    { key: 'orchestrator', icon: 'hub',           emoji: '🧠', name: '총괄 오케스트레이터', role: '지시 해석 · 업무 배분' },
+    { key: 'researcher',   icon: 'travel_explore', emoji: '🔍', name: '리서치 · OCR',        role: '웹서치 · 표시사항 판독' },
+    { key: 'detail',       icon: 'view_quilt',    emoji: '🛍️', name: '상세페이지 에이전트', role: '8섹션 카피 · 키워드' },
+    { key: 'blog',         icon: 'article',       emoji: '📝', name: '블로그 에이전트',     role: 'SEO 장문 · 레시피 · FAQ' },
+    { key: 'shorts',       icon: 'movie_edit',    emoji: '🎬', name: '숏츠 에이전트',       role: '30초 4컷 대본 · 구도' },
+    { key: 'settlement',   icon: 'payments',      emoji: '💰', name: '정산 브리핑 에이전트', role: '매일 09:00 자동 보고' }
+  ];
+
+  function defaultOrchestration() {
+    return {
+      runId: '',
+      command: '',
+      targetName: '',
+      mode: 'idle',
+      status: 'idle',
+      progress: 0,
+      startedAt: '',
+      updatedAt: '',
+      agents: {
+        orchestrator: { status: 'idle', detail: '텔레그램 지시 대기 중', updatedAt: '', href: '' },
+        researcher:   { status: 'idle', detail: '웹서치 · 표시사항 OCR 대기', updatedAt: '', href: 'detail-builder.html' },
+        detail:       { status: 'idle', detail: '8섹션 상세페이지 대기', updatedAt: '', href: 'detail-builder.html' },
+        blog:         { status: 'idle', detail: '네이버 SEO 블로그 대기', updatedAt: '', href: 'blog-generator.html' },
+        shorts:       { status: 'idle', detail: '30초 4컷 숏츠 대기', updatedAt: '', href: 'shorts-generator.html' },
+        settlement:   { status: 'idle', detail: '매일 09:00 자동 브리핑 대기', updatedAt: '', href: 'index.html' }
+      },
+      history: []
+    };
+  }
+
+  function getOrchestrationState() {
+    const meta = readMeta();
+    const def = defaultOrchestration();
+    const raw = meta.orchestration && typeof meta.orchestration === 'object' ? meta.orchestration : {};
+    return {
+      ...def,
+      ...raw,
+      agents: { ...def.agents, ...(raw.agents || {}) },
+      history: Array.isArray(raw.history) ? raw.history : []
+    };
+  }
+
+  function ensureOrchStyles() {
+    if (document.getElementById('ruah-orch-keyframes')) return;
+    const st = document.createElement('style');
+    st.id = 'ruah-orch-keyframes';
+    st.textContent = `
+      @keyframes ruahPulseDot {
+        0%, 100% { transform: scale(1); opacity: 1; }
+        50% { transform: scale(1.45); opacity: 0.45; }
+      }
+      .ruah-pulse-dot {
+        display: inline-block;
+        width: 8px;
+        height: 8px;
+        border-radius: 999px;
+        background: #00696B;
+        animation: ruahPulseDot 1.2s ease-in-out infinite;
+      }
+    `;
+    document.head.appendChild(st);
+  }
+
+  function agentStatusStyle(status) {
+    if (status === 'running') {
+      return {
+        pill: '<span style="display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:999px;background:#D6F0F0;color:#005254;font-size:10.5px;font-weight:700;"><i class="ruah-pulse-dot"></i>작업 중</span>',
+        cardBg: '#F0FAFA',
+        cardBorder: '#57B0B2',
+        titleColor: '#005254'
+      };
+    }
+    if (status === 'done') {
+      return {
+        pill: '<span style="padding:2px 8px;border-radius:999px;background:#DCEFE0;color:#1D5B45;font-size:10.5px;font-weight:700;">✓ 완료</span>',
+        cardBg: '#F6FBF6',
+        cardBorder: '#A9CFAF',
+        titleColor: '#1D5B45'
+      };
+    }
+    if (status === 'queued') {
+      return {
+        pill: '<span style="padding:2px 8px;border-radius:999px;background:#FFF3DF;color:#8A4B00;font-size:10.5px;font-weight:700;">⏳ 대기</span>',
+        cardBg: '#FFFDF8',
+        cardBorder: '#E5CFA8',
+        titleColor: '#7A4700'
+      };
+    }
+    if (status === 'error') {
+      return {
+        pill: '<span style="padding:2px 8px;border-radius:999px;background:#FDECEB;color:#BA1A1A;font-size:10.5px;font-weight:700;">! 오류</span>',
+        cardBg: '#FFF8F8',
+        cardBorder: '#E6B3B0',
+        titleColor: '#BA1A1A'
+      };
+    }
+    if (status === 'skipped') {
+      return {
+        pill: '<span style="padding:2px 8px;border-radius:999px;background:#EFF2EE;color:#788178;font-size:10.5px;font-weight:600;">생략</span>',
+        cardBg: '#FAFBFA',
+        cardBorder: '#E2E7E1',
+        titleColor: '#6E766E'
+      };
+    }
+    return {
+      pill: '<span style="padding:2px 8px;border-radius:999px;background:#EFF2EE;color:#5A625B;font-size:10.5px;font-weight:600;">대기</span>',
+      cardBg: '#FFFFFF',
+      cardBorder: '#DCE3DB',
+      titleColor: '#334034'
+    };
+  }
+
+  function renderAgentPipelineCards(orch, includeSettlement = false) {
+    const list = includeSettlement ? AGENT_DIRECTORY : AGENT_DIRECTORY.slice(0, 5);
+    return list.map((meta, idx) => {
+      const ag = orch.agents[meta.key] || { status: 'idle', detail: meta.role, updatedAt: '', href: '' };
+      const st = agentStatusStyle(ag.status);
+      const canOpen = Boolean(ag.href) && (ag.status === 'done' || includeSettlement);
+      return `
+        <div style="background:${st.cardBg};border:1.5px solid ${st.cardBorder};border-radius:10px;padding:10px 11px;display:flex;flex-direction:column;gap:6px;min-width:0;position:relative;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+            <span style="font-size:12px;font-weight:700;color:${st.titleColor};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${meta.emoji} ${escapeHtml(meta.name)}</span>
+            ${st.pill}
+          </div>
+          <div style="font-size:11.5px;color:#39433A;line-height:1.45;word-break:keep-all;min-height:32px;">
+            ${escapeHtml(ag.detail || meta.role)}
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:auto;padding-top:4px;border-top:1px dashed rgba(0,0,0,0.07);">
+            <span style="font-size:10px;color:#788178;">${ag.updatedAt ? escapeHtml(ag.updatedAt) : escapeHtml(meta.role)}</span>
+            ${canOpen ? `<a href="${escapeHtml(ag.href)}" style="font-size:10.5px;font-weight:700;color:#00696B;text-decoration:none;white-space:nowrap;">열기 ↗</a>` : ''}
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  /* ── Top Live AI Orchestration Board ─────────────────────── */
+  function renderOrchestrationBoard() {
+    const main = document.querySelector('main > div') || document.querySelector('main');
+    if (!main) return;
+    ensureOrchStyles();
+
+    const orch = getOrchestrationState();
+    let board = document.getElementById('ruah-ai-orch-board');
+
+    // Only auto-show top board when an AI orchestration run is active or completed
+    if (orch.status === 'idle' && !orch.targetName) {
+      if (board) board.remove();
+      return;
+    }
+
+    if (orch.status === 'running') {
+      sessionStorage.removeItem(ORCH_COLLAPSED_KEY);
+    }
+    const isCollapsed = sessionStorage.getItem(ORCH_COLLAPSED_KEY) === '1' && orch.status !== 'running';
+
+    if (!board) {
+      board = document.createElement('section');
+      board.id = 'ruah-ai-orch-board';
+      board.setAttribute('aria-label', '루아 AI 에이전트 오케스트레이션 현황');
+      board.style.cssText = 'background:#FFFFFF;border:1px solid #B7D4BC;border-radius:14px;padding:12px 16px;box-shadow:0 4px 16px rgba(23,29,24,0.05);display:flex;flex-direction:column;gap:10px;';
+      const taskBanner = document.getElementById('ruah-tg-task-banner');
+      if (taskBanner && taskBanner.parentNode === main) {
+        main.insertBefore(board, taskBanner);
+      } else {
+        main.insertBefore(board, main.firstChild);
+      }
+    }
+
+    const statusChip = orch.status === 'running'
+      ? `<span style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:#D6F0F0;color:#005254;font-size:11px;font-weight:700;"><i class="ruah-pulse-dot"></i>AI 에이전트 가동 중 · ${orch.progress}%</span>`
+      : orch.status === 'error'
+        ? '<span style="padding:3px 9px;border-radius:999px;background:#FDECEB;color:#BA1A1A;font-size:11px;font-weight:700;">⚠️ 처리 오류</span>'
+        : `<span style="padding:3px 9px;border-radius:999px;background:#DCEFE0;color:#1D5B45;font-size:11px;font-weight:700;">✅ 오케스트레이션 완료 (${escapeHtml(orch.updatedAt || '')})</span>`;
+
+    board.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0;">
+          <span class="material-symbols-outlined" style="font-size:20px;color:#00696B;" aria-hidden="true">hub</span>
+          <strong style="font-size:13.5px;color:#171D18;">루아 AI 에이전트 오케스트레이션</strong>
+          ${statusChip}
+          ${orch.targetName ? `<span style="font-size:12px;color:#424841;font-weight:600;">· ${escapeHtml(orch.targetName)}</span>` : ''}
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <button type="button" data-open-orch-modal style="border:1px solid #9EC4A3;background:#F5FBF2;color:#1D5B45;border-radius:999px;padding:4px 10px;font-size:11.5px;font-weight:700;cursor:pointer;">관제판 전체 보기</button>
+          <button type="button" data-toggle-orch-board style="border:1px solid #D3DBD2;background:#FFFFFF;color:#5A625B;border-radius:999px;padding:4px 9px;font-size:11.5px;font-weight:600;cursor:pointer;">${isCollapsed ? '펼치기 ▾' : '접기 ▴'}</button>
+        </div>
+      </div>
+      ${isCollapsed ? '' : `
+        <div style="height:6px;border-radius:999px;background:#EAF0EA;overflow:hidden;">
+          <div style="height:100%;width:${Math.min(100, Math.max(5, Number(orch.progress) || 0))}%;background:linear-gradient(90deg,#335337,#00696B);transition:width 400ms ease;"></div>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:8px;">
+          ${renderAgentPipelineCards(orch, false)}
+        </div>
+      `}
+    `;
+
+    board.querySelector('[data-open-orch-modal]')?.addEventListener('click', openOrchestrationModal);
+    board.querySelector('[data-toggle-orch-board]')?.addEventListener('click', () => {
+      if (isCollapsed) sessionStorage.removeItem(ORCH_COLLAPSED_KEY);
+      else sessionStorage.setItem(ORCH_COLLAPSED_KEY, '1');
+      renderOrchestrationBoard();
+    });
+  }
+
+  /* ── Full 6-Agent Orchestration Control Center Modal ─────── */
+  function renderOrchestrationModalBody() {
+    const body = document.getElementById('ruah-orch-modal-body');
+    if (!body) return;
+    ensureOrchStyles();
+    const orch = getOrchestrationState();
+    const history = orch.history || [];
+
+    const statusText = orch.status === 'running'
+      ? `⚡ 실시간 협업 가동 중 (${orch.progress}%)`
+      : orch.status === 'done'
+        ? `✅ 최근 작업 완료 (${orch.updatedAt || ''})`
+        : orch.status === 'error'
+          ? '⚠️ 최근 작업 중 오류 발생'
+          : '🟢 전 에이전트 대기 중 (텔레그램 지시 시 자동 가동)';
+
+    body.innerHTML = `
+      <div style="padding:12px 14px;border-radius:12px;background:#F5FBF2;border:1px solid #C8DEC9;display:flex;flex-direction:column;gap:8px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <strong style="font-size:13px;color:#1D5B45;">${escapeHtml(statusText)}</strong>
+          ${orch.startedAt ? `<span style="font-size:11px;color:#5A625B;">시작 ${escapeHtml(orch.startedAt)} · 갱신 ${escapeHtml(orch.updatedAt || '')}</span>` : ''}
+        </div>
+        ${orch.command ? `<div style="font-size:12px;color:#171D18;"><b>최근 지시:</b> “${escapeHtml(orch.command)}”</div>` : '<div style="font-size:12px;color:#5A625B;">텔레그램 봇에 <code>"유기농 우리밀국수 3종 다 만들어~"</code> 처럼 지시하면 아래 6개 담당 에이전트가 순차적으로 불이 들어오며 실시간 처리합니다.</div>'}
+        <div style="height:7px;border-radius:999px;background:#E0EBE1;overflow:hidden;">
+          <div style="height:100%;width:${orch.status === 'idle' ? 0 : Math.min(100, Math.max(8, Number(orch.progress) || 0))}%;background:linear-gradient(90deg,#335337,#00696B);transition:width 400ms ease;"></div>
+        </div>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        <div style="font-size:13px;font-weight:700;color:#171D18;">담당 AI 에이전트 6인 실시간 상태</div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;">
+          ${renderAgentPipelineCards(orch, true)}
+        </div>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        <div style="font-size:13px;font-weight:700;color:#171D18;">최근 오케스트레이션 실행 기록</div>
+        ${history.length ? `
+          <div style="display:flex;flex-direction:column;gap:5px;max-height:170px;overflow-y:auto;">
+            ${history.map(h => `
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border-radius:8px;background:#F8FBF7;border:1px solid #E3EAE1;font-size:12px;">
+                <span style="color:#171D18;font-weight:500;">${h.status === 'error' ? '⚠️' : '✅'} ${escapeHtml(h.summary || h.targetName || '')}</span>
+                <span style="font-size:11px;color:#6E766E;white-space:nowrap;">${escapeHtml(h.at || '')}</span>
+              </div>
+            `).join('')}
+          </div>
+        ` : '<div style="padding:12px;text-align:center;font-size:12px;color:#6E766E;background:#F8FBF7;border:1px dashed #C2C8BF;border-radius:8px;">아직 오케스트레이션 실행 기록이 없습니다.</div>'}
+      </div>
+    `;
+  }
+
+  function openOrchestrationModal() {
+    let modal = document.getElementById('ruah-orch-modal');
+    if (modal) modal.remove();
+
+    modal = document.createElement('div');
+    modal.id = 'ruah-orch-modal';
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    modal.style.cssText = 'position:fixed;inset:0;z-index:2147482510;background:rgba(23,29,24,0.52);backdrop-filter:blur(2px);display:flex;align-items:center;justify-content:center;padding:16px;font-family:"Noto Sans KR",sans-serif;';
+
+    modal.innerHTML = `
+      <div style="width:100%;max-width:760px;max-height:90vh;overflow-y:auto;background:#FFFFFF;border:1px solid #C2C8BF;border-radius:16px;padding:24px;box-shadow:0 24px 60px rgba(0,0,0,0.24);display:flex;flex-direction:column;gap:16px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <span class="material-symbols-outlined" style="font-size:26px;color:#00696B;">hub</span>
+            <div>
+              <h2 style="margin:0;font-size:17px;font-weight:700;color:#171D18;">루아 AI 에이전트 오케스트레이션 관제판</h2>
+              <p style="margin:2px 0 0;font-size:12px;color:#5A625B;">총괄 실장과 5개 전문 에이전트가 텔레그램 지시를 실시간으로 분담 처리하는 현황입니다.</p>
+            </div>
+          </div>
+          <button type="button" id="ruah-orch-close" aria-label="닫기" style="border:0;background:none;font-size:22px;color:#5A625B;cursor:pointer;padding:4px;">×</button>
+        </div>
+
+        <div id="ruah-orch-modal-body" style="display:flex;flex-direction:column;gap:14px;"></div>
+
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding-top:10px;border-top:1px solid #E5ECE4;">
+          <div style="display:flex;flex-wrap:wrap;gap:6px;">
+            <a href="detail-builder.html" style="padding:6px 10px;border-radius:8px;background:#F5FBF2;border:1px solid #B7CEB9;color:#1D5B45;font-size:12px;font-weight:700;text-decoration:none;">🛍️ 상세페이지</a>
+            <a href="blog-generator.html" style="padding:6px 10px;border-radius:8px;background:#F5FBF2;border:1px solid #B7CEB9;color:#1D5B45;font-size:12px;font-weight:700;text-decoration:none;">📝 네이버 블로그</a>
+            <a href="shorts-generator.html" style="padding:6px 10px;border-radius:8px;background:#F5FBF2;border:1px solid #B7CEB9;color:#1D5B45;font-size:12px;font-weight:700;text-decoration:none;">🎬 숏츠 영상</a>
+          </div>
+          <button type="button" id="ruah-orch-open-tg" style="border:0;background:#335337;color:#FFFFFF;border-radius:8px;padding:7px 12px;font-size:12px;font-weight:700;cursor:pointer;">📋 업무 지시·보고 창 열기</button>
+        </div>
+      </div>
+    `;
+
+    document.body.appendChild(modal);
+    renderOrchestrationModalBody();
+
+    modal.addEventListener('click', e => { if (e.target === modal) modal.remove(); });
+    document.getElementById('ruah-orch-close').addEventListener('click', () => modal.remove());
+    document.getElementById('ruah-orch-open-tg').addEventListener('click', () => {
+      modal.remove();
+      openTelegramModal();
+    });
+  }
+
   function renderTaskLinksHtml(links) {
     if (!Array.isArray(links) || !links.length) return '';
     return `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:5px;">${links.map(lk =>
@@ -308,45 +615,83 @@
     });
   }
 
-  /* ── Sidebar Button & Badge ──────────────────────────────── */
+  /* ── Sidebar Buttons & Live Badges ───────────────────────── */
   function injectSidebarButton() {
     const sidebar = document.getElementById('app-sidebar');
-    if (!sidebar || document.getElementById('sidebar-telegram-btn')) return;
+    if (!sidebar) return;
 
     const footer = sidebar.querySelector('div.border-t');
     if (!footer) return;
 
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.id = 'sidebar-telegram-btn';
-    btn.className = 'w-full flex items-center justify-between gap-sm px-md py-sm rounded bg-light-surface-container-low border border-light-outline-variant hover:border-light-secondary transition-colors duration-state-change text-left';
-    btn.innerHTML = `
-      <span class="flex items-center gap-sm min-w-0">
-        <span class="material-symbols-outlined text-light-secondary text-title-md shrink-0" aria-hidden="true">send</span>
-        <span class="font-label text-label-md text-light-on-surface truncate">텔레그램 지시·보고</span>
-      </span>
-      <span id="sidebar-tg-badge" class="px-sm py-0.5 rounded-full font-label text-label-sm shrink-0 bg-light-surface-container text-light-on-surface-variant">설정</span>
-    `;
-    btn.addEventListener('click', openTelegramModal);
-    footer.insertBefore(btn, footer.firstChild);
+    if (!document.getElementById('sidebar-telegram-btn')) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.id = 'sidebar-telegram-btn';
+      btn.className = 'w-full flex items-center justify-between gap-sm px-md py-sm rounded bg-light-surface-container-low border border-light-outline-variant hover:border-light-secondary transition-colors duration-state-change text-left';
+      btn.innerHTML = `
+        <span class="flex items-center gap-sm min-w-0">
+          <span class="material-symbols-outlined text-light-secondary text-title-md shrink-0" aria-hidden="true">send</span>
+          <span class="font-label text-label-md text-light-on-surface truncate">텔레그램 지시·보고</span>
+        </span>
+        <span id="sidebar-tg-badge" class="px-sm py-0.5 rounded-full font-label text-label-sm shrink-0 bg-light-surface-container text-light-on-surface-variant">설정</span>
+      `;
+      btn.addEventListener('click', openTelegramModal);
+      footer.insertBefore(btn, footer.firstChild);
+    }
+
+    if (!document.getElementById('sidebar-orch-btn')) {
+      const orchBtn = document.createElement('button');
+      orchBtn.type = 'button';
+      orchBtn.id = 'sidebar-orch-btn';
+      orchBtn.className = 'w-full flex items-center justify-between gap-sm px-md py-sm rounded bg-light-surface-container-low border border-light-outline-variant hover:border-light-primary transition-colors duration-state-change text-left';
+      orchBtn.innerHTML = `
+        <span class="flex items-center gap-sm min-w-0">
+          <span class="material-symbols-outlined text-light-primary text-title-md shrink-0" aria-hidden="true">hub</span>
+          <span class="font-label text-label-md text-light-on-surface truncate">AI 오케스트레이션</span>
+        </span>
+        <span id="sidebar-orch-badge" class="px-sm py-0.5 rounded-full font-label text-label-sm shrink-0 bg-light-surface-container text-light-on-surface-variant">대기</span>
+      `;
+      orchBtn.addEventListener('click', openOrchestrationModal);
+      footer.insertBefore(orchBtn, footer.firstChild);
+    }
+
     updateSidebarBadge();
   }
 
   function updateSidebarBadge() {
     const badge = document.getElementById('sidebar-tg-badge');
-    if (!badge) return;
     const pendingCount = readMeta().tasks.filter(t => t.status !== 'done').length;
     const hasUrl = Boolean(getWorkerUrl());
 
-    if (pendingCount > 0) {
-      badge.textContent = `지시 ${pendingCount}`;
-      badge.className = 'px-sm py-0.5 rounded-full font-label text-label-sm shrink-0 bg-light-warning-container text-light-on-warning-container';
-    } else if (hasUrl) {
-      badge.textContent = '연동됨';
-      badge.className = 'px-sm py-0.5 rounded-full font-label text-label-sm shrink-0 bg-light-success-container text-light-on-success-container';
-    } else {
-      badge.textContent = '설정';
-      badge.className = 'px-sm py-0.5 rounded-full font-label text-label-sm shrink-0 bg-light-surface-container text-light-on-surface-variant';
+    if (badge) {
+      if (pendingCount > 0) {
+        badge.textContent = `지시 ${pendingCount}`;
+        badge.className = 'px-sm py-0.5 rounded-full font-label text-label-sm shrink-0 bg-light-warning-container text-light-on-warning-container';
+      } else if (hasUrl) {
+        badge.textContent = '연동됨';
+        badge.className = 'px-sm py-0.5 rounded-full font-label text-label-sm shrink-0 bg-light-success-container text-light-on-success-container';
+      } else {
+        badge.textContent = '설정';
+        badge.className = 'px-sm py-0.5 rounded-full font-label text-label-sm shrink-0 bg-light-surface-container text-light-on-surface-variant';
+      }
+    }
+
+    const orchBadge = document.getElementById('sidebar-orch-badge');
+    if (orchBadge) {
+      const orch = getOrchestrationState();
+      if (orch.status === 'running') {
+        orchBadge.textContent = `가동 ${orch.progress}%`;
+        orchBadge.className = 'px-sm py-0.5 rounded-full font-label text-label-sm shrink-0 bg-light-secondary-container text-light-on-secondary-container';
+      } else if (orch.status === 'done') {
+        orchBadge.textContent = '완료';
+        orchBadge.className = 'px-sm py-0.5 rounded-full font-label text-label-sm shrink-0 bg-light-success-container text-light-on-success-container';
+      } else if (orch.status === 'error') {
+        orchBadge.textContent = '오류';
+        orchBadge.className = 'px-sm py-0.5 rounded-full font-label text-label-sm shrink-0 bg-light-warning-container text-light-on-warning-container';
+      } else {
+        orchBadge.textContent = '대기';
+        orchBadge.className = 'px-sm py-0.5 rounded-full font-label text-label-sm shrink-0 bg-light-surface-container text-light-on-surface-variant';
+      }
     }
   }
 
@@ -558,10 +903,18 @@
   function init() {
     injectSidebarButton();
     renderTaskBanner();
+    renderOrchestrationBoard();
     window.addEventListener('ruah:meta-updated', () => {
       renderTaskBanner();
+      renderOrchestrationBoard();
       updateSidebarBadge();
       renderModalTaskList();
+      renderOrchestrationModalBody();
+      const orch = getOrchestrationState();
+      if (orch.status === 'running') {
+        showHubToast(`🤖 AI 에이전트 가동 중 (${orch.progress}%): ${orch.targetName || '작업 진행 중'}`);
+        return;
+      }
       const pending = readMeta().tasks.filter(t => t.status !== 'done');
       if (pending.length) {
         showHubToast(`대표님 텔레그램 새 업무 지시 (#${pending[0].no}): ${pending[0].text.slice(0, 32)}`);
@@ -571,8 +924,9 @@
 
   window.RuahTelegramHub = {
     openModal: openTelegramModal,
+    openOrchestrationModal,
     sendReport: sendTelegramReport,
-    refresh: () => { renderTaskBanner(); updateSidebarBadge(); }
+    refresh: () => { renderTaskBanner(); renderOrchestrationBoard(); updateSidebarBadge(); }
   };
 
   if (document.readyState === 'loading') {
