@@ -359,22 +359,20 @@
     });
   }
 
+  function getWorkerUrl() {
+    const local = (localStorage.getItem('ruah_telegram_worker_url_v1') || '').trim();
+    const shared = String(getStaticConfig().TELEGRAM_WORKER_URL || '').trim();
+    return (local || shared).replace(/\/+$/, '');
+  }
+
   async function postToDriveBridge(payloadObj) {
-    const url = getDriveBridgeUrl();
-    if (!url) {
+    const driveUrl = getDriveBridgeUrl();
+    if (!driveUrl) {
       return { ok: false, notConfigured: true, error: '구글 드라이브 브릿지 주소(DRIVE_BRIDGE_URL)가 아직 설정되지 않았습니다.' };
     }
-    try {
-      // text/plain avoids CORS preflight OPTIONS on Google Apps Script Web Apps while delivering clean JSON
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ secret: getStudioSecret(), ...payloadObj })
-      });
-      const text = await res.text();
-      let data = {};
-      try { data = JSON.parse(text); } catch { data = { ok: false, error: 'Apps Script 응답 파싱 실패 (배포 권한을 "모든 사용자"로 확인하세요)' }; }
-      if (data.ok && (data.rootFolderUrl || data.ledgerUrl || data.folderUrl)) {
+
+    const rememberLinks = data => {
+      if (data && data.ok && (data.rootFolderUrl || data.ledgerUrl || data.folderUrl)) {
         try {
           const prev = JSON.parse(localStorage.getItem(DRIVE_LINKS_KEY) || '{}');
           localStorage.setItem(DRIVE_LINKS_KEY, JSON.stringify({
@@ -385,9 +383,47 @@
           // ignore
         }
       }
+    };
+
+    // Priority 1: Route via Cloudflare Worker CORS-safe proxy (/api/drive) — avoids browser 302 CORS errors on script.google.com!
+    const workerUrl = getWorkerUrl();
+    if (workerUrl) {
+      try {
+        const res = await fetch(`${workerUrl}/api/drive`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Studio-Secret': getStudioSecret()
+          },
+          body: JSON.stringify({ secret: getStudioSecret(), driveUrl, ...payloadObj })
+        });
+        if (res.status !== 404) {
+          const data = await res.json().catch(() => ({ ok: false, error: `프록시 응답 오류 (HTTP ${res.status})` }));
+          rememberLinks(data);
+          return data;
+        }
+      } catch {
+        // fall through to direct fetch
+      }
+    }
+
+    // Priority 2: Direct Apps Script POST fallback
+    try {
+      const res = await fetch(driveUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ secret: getStudioSecret(), ...payloadObj })
+      });
+      const text = await res.text();
+      let data = {};
+      try { data = JSON.parse(text); } catch { data = { ok: false, error: 'Apps Script 응답 파싱 실패 (배포 권한을 "모든 사용자"로 확인하세요)' }; }
+      rememberLinks(data);
       return data;
     } catch (err) {
-      return { ok: false, error: err.message || '구글 드라이브 연결 오류' };
+      return {
+        ok: false,
+        error: `${err.message || '연결 오류'} — Apps Script 액세스 권한이 "모든 사용자"인지 확인하시고, Cloudflare Worker v2.2.4 배포 후 다시 시도해 주세요.`
+      };
     }
   }
 
