@@ -136,7 +136,13 @@
             <section aria-label="상품 정보 입력" class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-xl flex flex-col gap-lg">
               <header class="flex items-center justify-between gap-sm">
                 <h2 class="font-title text-title-lg text-light-on-surface">1. 상품명 및 이미지 입력</h2>
-                <span id="input-status-badge" class="px-md py-xs rounded-full bg-light-success-container text-light-on-success-container font-label text-label-md">입력 완료</span>
+                <div class="flex items-center gap-xs">
+                  <button type="button" id="reset-new-product-btn" class="inline-flex items-center gap-1 px-sm py-xs rounded-full bg-light-surface-container-low text-light-on-surface-variant border border-light-outline-variant hover:text-light-tertiary hover:border-light-tertiary font-label text-label-sm transition-colors duration-state-change" title="기존 상품 정보·이미지·상세페이지를 모두 비우고 새 상품을 입력합니다">
+                    <span class="material-symbols-outlined text-label-lg" aria-hidden="true">restart_alt</span>
+                    <span>새 상품</span>
+                  </button>
+                  <span id="input-status-badge" class="px-md py-xs rounded-full bg-light-success-container text-light-on-success-container font-label text-label-md">입력 완료</span>
+                </div>
               </header>
 
               <div class="flex flex-col gap-md">
@@ -153,10 +159,12 @@
                   <div class="flex flex-col gap-xs">
                     <label for="product-category" class="font-label text-label-md text-light-on-surface-variant">쇼핑몰 카테고리</label>
                     <select id="product-category" class="w-full px-md py-sm rounded bg-light-surface-container-low border border-light-outline-variant text-light-on-surface font-body text-body-md focus:outline-none focus:border-light-primary focus:ring-1 focus:ring-light-primary">
-                      <option value="계란류 · 친환경관">계란류 · 친환경관</option>
+                      <option value="곡물·가루·베이킹관">곡물·가루·베이킹관</option>
                       <option value="농산물관 · 산지직송">농산물관 · 산지직송</option>
                       <option value="가공식품관">가공식품관</option>
                       <option value="간편식관">간편식관</option>
+                      <option value="계란류 · 친환경관">계란류 · 친환경관</option>
+                      <option value="정육·수산관">정육·수산관</option>
                     </select>
                   </div>
                 </div>
@@ -355,6 +363,8 @@
     <span id="toastText" class="font-label text-label-lg"></span>
   </div>
 
+  <script src="./assets/firebase-config.js"></script>
+  <script src="./assets/workspace-sync.js"></script>
   <script src="./assets/api-settings.js"></script>
   <script src="./assets/detail-builder.js"></script>
 </body>
