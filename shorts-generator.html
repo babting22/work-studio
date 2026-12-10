@@ -227,12 +227,73 @@
                 </div>
 
                 <div class="flex flex-col gap-xs">
-                  <label for="ai-voice" class="font-label text-label-md text-light-on-surface-variant">AI 성우 보이스 (미리듣기)</label>
+                  <div class="flex items-center justify-between gap-xs">
+                    <label for="ai-voice" class="font-label text-label-md text-light-on-surface-variant">AI 성우 보이스 (자연스러운 한국어)</label>
+                    <span id="voice-engine-badge" class="px-sm py-0.5 rounded-full bg-light-success-container text-light-on-success-container font-label text-label-sm">Gemini AI 성우</span>
+                  </div>
                   <select id="ai-voice" class="w-full px-md py-sm rounded bg-light-surface-container-low border border-light-outline-variant text-light-on-surface font-body text-body-md focus:outline-none focus:border-light-primary focus:ring-1 focus:ring-light-primary">
-                    <option value="female" selected>차분한 여성 내레이션 (민서)</option>
-                    <option value="male">경쾌한 쇼호스트 톤 (지훈)</option>
+                    <option value="female_announcer" selected>여자 아나운서 (또렷하고 따뜻한 방송 톤)</option>
+                    <option value="male_announcer">남자 아나운서 (차분하고 신뢰감 있는 저음)</option>
+                    <option value="boy">남자아이 (밝고 또랑또랑한 어린이 목소리)</option>
+                    <option value="girl">여자아이 (발랄하고 사랑스러운 어린이 목소리)</option>
                     <option value="mute">자막 전용 (내레이션 없음)</option>
                   </select>
+                  <div class="flex flex-wrap items-center gap-xs pt-0.5">
+                    <button type="button" id="preview-voice-btn" class="inline-flex items-center gap-1 px-sm py-1 rounded bg-light-surface-container-low text-light-primary border border-light-outline-variant hover:border-light-primary font-label text-label-sm disabled:opacity-60 transition-colors duration-state-change">
+                      <span class="material-symbols-outlined text-label-lg" aria-hidden="true">record_voice_over</span>
+                      <span id="preview-voice-label">목소리 미리듣기</span>
+                    </button>
+                    <button type="button" id="gen-all-voice-btn" class="inline-flex items-center gap-1 px-sm py-1 rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container font-label text-label-sm disabled:opacity-60 transition-colors duration-state-change">
+                      <span class="material-symbols-outlined text-label-lg" aria-hidden="true">graphic_eq</span>
+                      <span id="gen-all-voice-label">전 컷 AI 음성 생성</span>
+                    </button>
+                  </div>
+                  <p id="voice-status-text" class="font-label text-label-sm text-light-on-surface-variant">
+                    Gemini AI 성우가 자막을 자연스러운 한국어 억양으로 읽고, 영상 렌더링 시 음성까지 함께 입혀집니다.
+                  </p>
+                </div>
+              </div>
+
+              <!-- Copyright-Free Concept-Matched BGM Strip -->
+              <div class="p-md rounded bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-sm">
+                <div class="flex flex-wrap items-center justify-between gap-xs">
+                  <div class="flex items-center gap-xs">
+                    <span class="material-symbols-outlined text-title-md text-light-secondary" aria-hidden="true">music_note</span>
+                    <label for="bgm-mood" class="font-label text-label-md text-light-on-surface">배경음악 BGM (저작권 100% 무료)</label>
+                  </div>
+                  <span id="bgm-match-badge" class="px-sm py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm">컨셉 자동 매칭</span>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-12 gap-sm items-center">
+                  <select id="bgm-mood" class="sm:col-span-7 w-full px-md py-sm rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:outline-none focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+                    <option value="auto" selected>상품 컨셉 자동 추천 (최적 분위기 자동 선택)</option>
+                    <option value="acoustic_warm">따뜻한 어쿠스틱 · 자연광 (유기농·우리밀·농산물)</option>
+                    <option value="bright_cooking">경쾌한 쿠킹 팝 · 마림바 (레시피·간편식·떡·특가)</option>
+                    <option value="cozy_kids">밝고 포근한 우쿨렐레 (아이간식·유정란·가족)</option>
+                    <option value="premium_jazz">고급 카페 재즈 피아노 (프리미엄·선물·한우·수산)</option>
+                    <option value="vlog_lofi">산뜻한 브이로그 로파이 (맛집 탐방·국내 여행·일상)</option>
+                    <option value="none">배경음악 없음 (음성·자막만)</option>
+                  </select>
+
+                  <div class="sm:col-span-5 flex items-center gap-xs px-sm py-xs rounded bg-light-surface-container-lowest border border-light-outline-variant">
+                    <span class="font-label text-label-sm text-light-on-surface-variant shrink-0">볼륨</span>
+                    <input id="bgm-volume" type="range" min="5" max="60" step="1" value="24" aria-label="배경음악 볼륨" class="w-full accent-[#335337] cursor-pointer">
+                    <span id="bgm-volume-label" class="font-mono text-label-sm text-light-primary tabular-nums w-8 text-right shrink-0">24%</span>
+                  </div>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-xs">
+                  <div class="flex flex-wrap items-center gap-xs">
+                    <button type="button" id="preview-bgm-btn" class="inline-flex items-center gap-1 px-sm py-1 rounded bg-light-surface-container-lowest text-light-secondary border border-light-outline-variant hover:border-light-secondary font-label text-label-sm disabled:opacity-60 transition-colors duration-state-change">
+                      <span class="material-symbols-outlined text-label-lg" aria-hidden="true">play_circle</span>
+                      <span id="preview-bgm-label">BGM 미리듣기</span>
+                    </button>
+                    <button type="button" id="gen-ai-bgm-btn" class="inline-flex items-center gap-1 px-sm py-1 rounded bg-light-secondary text-light-on-secondary hover:opacity-90 font-label text-label-sm disabled:opacity-60 transition-opacity duration-state-change">
+                      <span class="material-symbols-outlined text-label-lg" aria-hidden="true">auto_awesome</span>
+                      <span id="gen-ai-bgm-label">AI 맞춤 BGM 작곡</span>
+                    </button>
+                  </div>
+                  <span id="bgm-status-text" class="font-label text-label-sm text-light-on-surface-variant">오리지널 자체 합성 BGM · 유튜브·릴스·클립 저작권 걱정 없음</span>
                 </div>
               </div>
             </section>
@@ -292,9 +353,8 @@
 
               <!-- Player Bottom Caption & CTA -->
               <div class="relative z-10 flex flex-col gap-md">
-                <div class="p-md rounded bg-light-inverse-surface/85 text-center backdrop-blur-sm">
-                  <span id="player-scene-badge" class="inline-block mb-xs px-sm py-0.5 rounded-full bg-light-primary text-light-on-primary font-label text-label-sm">SCENE 01</span>
-                  <p id="player-caption" class="font-body text-body-md text-light-inverse-on-surface text-balance leading-snug"></p>
+                <div class="px-md py-md rounded bg-light-inverse-surface/85 text-center backdrop-blur-sm">
+                  <p id="player-caption" class="font-body text-body-md text-light-inverse-on-surface text-balance break-keep leading-relaxed"></p>
                 </div>
                 <div class="px-md py-sm rounded-full bg-light-primary text-light-on-primary text-center">
                   <span id="player-cta" class="font-label text-label-md tabular-nums truncate block">밥상충전소 · 유정란 20구 11,900원</span>
@@ -331,6 +391,8 @@
     <span id="toastText" class="font-label text-label-lg"></span>
   </div>
 
+  <script src="./assets/firebase-config.js"></script>
+  <script src="./assets/workspace-sync.js"></script>
   <script src="./assets/sample-images-data.js"></script>
   <script src="./assets/api-settings.js"></script>
   <script src="./assets/shorts-generator.js"></script>
