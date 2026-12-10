@@ -48,10 +48,13 @@
 
   function createDefaultState() {
     return {
+      productBrand: '',
       productName: '[난각번호 1번] 자연방사 무항생제 유정란 20구',
       productPrice: '11,900원 (27% 할인)',
       category: '계란류 · 친환경관',
       notes: '당일 산란 선별, 무항생제 HACCP 인증, 2중 에어캡 파손 안심 포장',
+      labelPhoto: '',
+      labelInfo: null,
       tone: 'eco',
       images: [
         {
@@ -259,10 +262,12 @@
       }
     }
     return {
+      productBrand: state.productBrand || '',
       productName: state.productName,
       productPrice: state.productPrice,
       category: state.category,
       notes: state.notes,
+      labelInfo: state.labelInfo || null,
       tone: state.tone,
       keywords: state.insight.keywords,
       certSummary: state.insight.certBody,
@@ -355,11 +360,11 @@
     const text = String(name || '').toLowerCase();
     if (!text.trim()) return '가공식품관';
     if (isEggProductName(text)) return '계란류 · 친환경관';
-    if (/밀가루|백밀|통밀|우리밀|박력분|중력분|강력분|부침가루|튀김가루|핫케이크|쌀가루|찹쌀가루|미숫가루|곡물|오트밀|귀리|현미|잡곡|베이킹/.test(text)) {
-      return '곡물·가루·베이킹관';
-    }
-    if (/떡국|떡볶이|가래떡|인절미|만두|국수|칼국수|우동|라면|파스타|소면|밀키트|간편식|죽|스프|카레/.test(text)) {
+    if (/국수|소면|중면|칼국수|우동|라면|파스타|냉면|막국수|쫄면|당면|쌀국수|떡국|떡볶이|가래떡|인절미|만두|밀키트|간편식|죽|스프|카레/.test(text)) {
       return '간편식관';
+    }
+    if (/밀가루|백밀가루|통밀가루|박력분|중력분|강력분|부침가루|튀김가루|핫케이크가루|쌀가루|찹쌀가루|미숫가루|곡물가루|오트밀|귀리|현미|잡곡|베이킹/.test(text)) {
+      return '곡물·가루·베이킹관';
     }
     if (/한우|한돈|소고기|돼지고기|삼겹|목살|불고기|갈비|닭|오리|고등어|연어|새우|갈치|오징어|전복|멸치|미역|다시마|김|수산|생선/.test(text)) {
       return '정육·수산관';
@@ -389,9 +394,10 @@
       state.images = state.images.filter(img => !img.isDefaultSample && !/product_eggs_/i.test(String(img.src || '')));
       if (state.images.length !== beforeLen) cleaned = true;
 
-      // 2. Auto-correct leftover default '계란류 · 친환경관' category
-      if (state.category === DEFAULT_SAMPLE_CATEGORY) {
-        state.category = inferCategoryFromProductName(state.productName);
+      // 2. Auto-correct mismatched category when product name clearly belongs to another category
+      const inferredCat = inferCategoryFromProductName(state.productName);
+      if (state.category === DEFAULT_SAMPLE_CATEGORY || (inferredCat !== '가공식품관' && state.category !== inferredCat)) {
+        state.category = inferredCat;
         cleaned = true;
       }
 
@@ -1296,8 +1302,55 @@
       { label: '출고 안내', value: '평일 오후 2시 이전 결제 건은 당일 순차 출고됩니다. (주말·공휴일 제외)' }
     ];
 
-    // 1. Flour / Korean Wheat / Grain Powder (밀가루·백밀가루·우리밀·통밀·부침가루·곡물가루)
-    if (/밀가루|백밀|통밀|우리밀|박력분|중력분|강력분|부침가루|튀김가루|핫케이크|쌀가루|찹쌀가루|미숫가루|곡물가루/.test(nameOnly)) {
+    // 1. Noodles (국수·우리밀국수·소면·칼국수·우동·파스타) — MUST check BEFORE flour!
+    if (/국수|소면|중면|칼국수|우동|라면|파스타|냉면|막국수|쫄면|당면|쌀국수/.test(nameOnly)) {
+      certTitle = '유기농 국산 원물 · 저온 숙성 제면 기준';
+      certBody = `${cleanName}은 엄선한 원물로 정성껏 숙성·건조해 끓여도 쉽게 불지 않고 쫄깃하고 부드러운 면발 식감을 살린 건강 건면입니다.`;
+      keywords = [shortProduct, '우리밀국수추천', '유기농소면', '안불어나는국수', '잔치국수레시피', '비빔국수황금레시피'].filter((v, i, a) => v && a.indexOf(v) === i);
+      pains = [
+        '일반 소면은 삶고 나서 금방 붇고 뚝뚝 끊어져 식감이 아쉽다',
+        '아이와 자주 먹는 국수인데 수입 밀가루나 불필요한 첨가물이 걱정된다',
+        '국수 특유의 텁텁한 밀가루 냄새 때문에 먹고 나면 속이 더부룩하다'
+      ];
+      solution = `밥상충전소가 선별한 ${cleanName}은 깐깐하게 고른 원물과 정직한 제면 공정으로 마지막 한 젓가락까지 탱글하고 속이 편안한 면 요리를 완성합니다.`;
+      checkpoints = [
+        { icon: 'eco', color: 'primary', title: '유기농 · 국산 원물', desc: '첨가물 없는 정직한 재료' },
+        { icon: 'ramen_dining', color: 'secondary', title: '쉽게 불지 않는 찰진 면발', desc: '부드럽고 쫄깃한 식감' },
+        { icon: 'inventory_2', color: 'tertiary', title: '파손 방지 안심 포장', desc: '부러짐 최소화 안전 배송' }
+      ];
+      freshnessTitle = '끝까지 퍼지지 않고 매끄럽게 넘어가는 쫄깃한 면발';
+      freshnessBody = '정성껏 반죽하고 천천히 숙성·건조해 면발에 탄력이 살아 있습니다. 끓는 물에 3~4분만 삶아 찬물에 헹구면 텁텁함 없이 구수하고 깔끔한 국수 본연의 풍미를 느낄 수 있습니다.';
+      originSteps = [
+        { step: 'STEP 01', title: '유기농 국산 원곡 엄선', desc: '청정 자연에서 자란 건강한 원재료만 깐깐하게 선별합니다.' },
+        { step: 'STEP 02', title: '저온 숙성 · 정밀 제면', desc: '반죽을 충분히 숙성해 쫄깃한 탄력과 부드러운 목넘김을 살립니다.' },
+        { step: 'STEP 03', title: '건조 검수 · 파손 안심 포장', desc: '부러짐 없이 온전한 상태로 받아보실 수 있도록 완충 포장해 출고합니다.' }
+      ];
+      recipeTips = [
+        { title: '구수한 멸치다시마 잔치국수', desc: '끓는 물에 3분 30초 삶아 찬물에 헹군 뒤 진한 멸치 육수에 애호박·김가루·양념장을 올려 즐겨보세요.' },
+        { title: '새콤달콤 아삭한 골뱅이·야채 비빔국수', desc: '탱글하게 삶은 면발에 오이·상추와 고추장 양념, 참기름을 버무리면 입맛 살리는 별미가 완성됩니다.' },
+        { title: '고소하고 든든한 들기름 막국수·콩국수', desc: '간장 1큰술과 들기름 2큰술, 구운 김가루만 곁들여도 아이부터 어른까지 좋아하는 5분 건강 한 끼가 됩니다.' }
+      ];
+      reviews = [
+        { author: '김*서 님 · 3회 재구매', quote: '국수가 진짜 쫄깃하고 끝까지 잘 안 불어요! 먹고 나도 속이 편해서 아이랑 자주 끓여 먹습니다.' },
+        { author: '이*현 님 · 가족 추천', quote: '우리밀 특유의 구수한 향이 살아있고 들기름 국수로 먹으니 정말 깔끔하고 맛있네요. 부러짐 없이 잘 왔어요.' }
+      ];
+      deliveryRows = [
+        { label: '원재료 · 인증', value: `${cleanName} · 엄선 원물 · HACCP 위생 제면` },
+        { label: '보관 방법', value: '직사광선과 습기를 피해 서늘하고 통풍이 잘되는 실온에 밀봉 보관해 주세요.' },
+        { label: '안전 포장', value: '면 부러짐을 최소화하는 전용 완충재와 단단한 박스로 안전하게 출고합니다.' },
+        { label: '출고 안내', value: '평일 오후 2시 이전 주문 시 당일 순차 출고됩니다. (주말·공휴일 제외)' }
+      ];
+      photoPrompts = {
+        hero: `따뜻한 아침 자연광이 비치는 원목 식탁 위 깔끔한 도자기 접시에 가지런히 놓인 ${cleanName} 건면 다발과 황금빛 밀 이삭, 고급 한국 식료품 화보 사진`,
+        problem: `깨끗한 한국 가정 주방 원목 조리대 위 끓는 냄비 옆에 준비된 가지런한 ${cleanName} 국수 면발과 채반, 밝은 자연광 홈쿡 라이프스타일 사진`,
+        checkpoints: `가지런히 묶인 고운 미색 ${cleanName} 건면과 황금빛 밀 이삭, 깨끗한 린넨 천이 어우러진 와이드 스튜디오 식품 사진`,
+        freshness: `방금 삶아 찬물에 헹궈 윤기가 좌르르 흐르는 탱글하고 매끄러운 ${cleanName} 삶은 국수 면발 초근접 매크로 푸드 사진, 부드러운 자연광`,
+        origin: `맑은 햇살과 바람 아래 황금빛으로 익어가는 청정 한국 유기농 밀밭과 푸른 산자락 자연 풍경 사진`,
+        recipe: `도자기 그릇에 김이 모락모락 나는 따뜻한 멸치 잔치국수 한 그릇, 노란 계란 지단과 애호박 볶음, 구운 김가루, 썬 대파 고명이 올라간 먹음직스러운 한국 집밥 요리 플레이팅 사진`,
+        reviews: `햇살 좋은 주말 점심 따뜻한 한국 가정 원목 식탁에 잔치국수와 새콤달콤 비빔국수, 정갈한 반찬이 차려진 행복한 가족 식사 풍경 사진`,
+        delivery: `깨끗한 친환경 크라프트 택배 박스 안에 완충재로 꼼꼼히 감싸 부러짐 없이 정갈하게 담긴 프리미엄 건면 국수 패키지 언박싱 스튜디오 사진`
+      };
+    } else if (/밀가루|백밀가루|통밀가루|박력분|중력분|강력분|부침가루|튀김가루|핫케이크가루|쌀가루|찹쌀가루|미숫가루|곡물가루/.test(nameOnly)) {
       certTitle = '유기농 · 무표백 위생 제분 기준';
       certBody = `${cleanName}은 표백제와 불필요한 첨가물을 넣지 않고 정직하게 제분한 밀가루로, 고운 입자와 담백한 곡물 풍미가 살아 있어 아이 간식·홈베이킹·한식 요리에 안심하고 사용할 수 있습니다.`;
       keywords = ['유기농밀가루', '무표백백밀가루', '국산우리밀', '홈베이킹밀가루', '수제비칼국수', '아이간식재료'];
@@ -1427,6 +1480,39 @@
       }
     }
 
+    // Inject verified back-of-package OCR facts & brand/manufacturer when available
+    const brandStr = (state.productBrand || state.labelInfo?.brand || '').trim();
+    if (brandStr && !keywords.includes(brandStr.replace(/\s+/g, ''))) {
+      keywords.unshift(brandStr.replace(/\s+/g, ''));
+    }
+    if (state.labelInfo) {
+      const li = state.labelInfo;
+      if (li.ingredients || li.certifications || li.manufacturer) {
+        certTitle = `${brandStr ? `${brandStr} · ` : ''}${li.certifications || '패키지 표시사항 검증'}`;
+        certBody = [
+          li.manufacturer ? `제조원: ${li.manufacturer}` : '',
+          li.ingredients ? `원재료: ${li.ingredients}` : '',
+          li.certifications ? `인증: ${li.certifications}` : ''
+        ].filter(Boolean).join(' · ') || certBody;
+      }
+      const verifiedRows = [];
+      if (li.manufacturer || brandStr) {
+        verifiedRows.push({ label: '제조사 · 브랜드', value: [brandStr, li.manufacturer].filter(Boolean).join(' / ') });
+      }
+      if (li.ingredients) {
+        verifiedRows.push({ label: '원재료 · 함량', value: li.ingredients });
+      }
+      if (li.storage) {
+        verifiedRows.push({ label: '보관 · 소비기한', value: li.storage });
+      }
+      if (verifiedRows.length) {
+        deliveryRows = [
+          ...verifiedRows,
+          { label: '출고 안내', value: '평일 오후 2시 이전 결제 건은 당일 순차 출고됩니다. (주말·공휴일 제외)' }
+        ].slice(0, 4);
+      }
+    }
+
     const prevSections = state.sections || {};
     const keepGen = key => (clearPreviousGenerated ? '' : ((prevSections[key] && prevSections[key].generatedImage) || ''));
     const keepRatio = key => (prevSections[key] && prevSections[key].aspectRatio) || SECTION_META[key].defaultRatio;
@@ -1526,30 +1612,125 @@
     };
   }
 
+  /* ── Back-of-Package Label OCR (Gemini Vision Factual Extractor) ── */
+  async function extractLabelInfoWithGemini(apiKey) {
+    if (!state.labelPhoto) return null;
+    const b64 = extractBase64Parts(state.labelPhoto);
+    if (!b64) return null;
+
+    const ocrPrompt = [
+      '첨부된 한국 식품 패키지 뒷면(식품위생법 한글표시사항·원재료명·영양정보·보관방법·제조원) 사진을 꼼꼼히 읽고 사실 그대로만 한국어 JSON으로 추출하세요.',
+      '사진에 보이지 않는 내용은 추측하지 말고 빈 문자열("")로 두세요.',
+      '반드시 순수 JSON으로만 응답하세요:',
+      '{',
+      '  "brand": "브랜드명 또는 유통전문판매원",',
+      '  "manufacturer": "제조원(생산자) 및 소재지",',
+      '  "ingredients": "원재료명 및 함량 (예: 유기농 국산 밀 98%, 국내산 천일염 2%)",',
+      '  "certifications": "유기가공식품, HACCP, 무농약 등 표시된 인증",',
+      '  "netWeight": "내용량 (예: 400g)",',
+      '  "storage": "보관방법 및 유통기한/소비기한 안내",',
+      '  "cooking": "포장지에 적힌 조리방법/섭취방법 요약",',
+      '  "summary": "뒷면 표시사항 핵심 요약 1~2문장"',
+      '}'
+    ].join('\n');
+
+    let lastErr = '';
+    for (const model of ['gemini-4-hydrogen', 'gemini-3.5-flash-lite', 'gemini-2.5-flash']) {
+      try {
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{
+                parts: [
+                  { text: ocrPrompt },
+                  { inlineData: { mimeType: b64.mimeType, data: b64.data } }
+                ]
+              }],
+              generationConfig: { responseMimeType: 'application/json' }
+            })
+          }
+        );
+        if (!res.ok) {
+          lastErr = `${model} HTTP ${res.status}`;
+          continue;
+        }
+        const data = await res.json();
+        const { rawText } = extractTextAndSourcesFromGemini(data);
+        const stripped = String(rawText || '').replace(/```json\s*/gi, '').replace(/```\s*/g, '').trim();
+        const first = stripped.indexOf('{');
+        const last = stripped.lastIndexOf('}');
+        if (first < 0 || last <= first) continue;
+        const parsed = JSON.parse(stripped.slice(first, last + 1));
+        state.labelInfo = {
+          brand: String(parsed.brand || '').trim(),
+          manufacturer: String(parsed.manufacturer || '').trim(),
+          ingredients: String(parsed.ingredients || '').trim(),
+          certifications: String(parsed.certifications || '').trim(),
+          netWeight: String(parsed.netWeight || '').trim(),
+          storage: String(parsed.storage || '').trim(),
+          cooking: String(parsed.cooking || '').trim(),
+          summary: String(parsed.summary || '').trim()
+        };
+        if (!state.productBrand.trim() && (state.labelInfo.brand || state.labelInfo.manufacturer)) {
+          state.productBrand = state.labelInfo.brand || state.labelInfo.manufacturer.split(/[,(]/)[0].trim();
+        }
+        return state.labelInfo;
+      } catch (err) {
+        lastErr = `${model}: ${err.message}`;
+      }
+    }
+    throw new Error(`뒷면 표시사항 읽기 실패 (${lastErr})`);
+  }
+
   /* ── Gemini Multimodal Vision + Web Search (8 Sections) ─── */
   async function callGeminiMultimodal8Sections(apiKey) {
     const cleanName = (state.productName || '').trim();
+    const brandName = (state.productBrand || state.labelInfo?.brand || '').trim();
+    const searchQueryTitle = brandName && !cleanName.includes(brandName)
+      ? `${brandName} ${cleanName}`
+      : cleanName;
     const isEgg = isEggProductName(cleanName);
+
+    const labelFactsBlock = state.labelInfo
+      ? [
+          '',
+          '=== 패키지 뒷면 표시사항에서 직접 추출한 실제 팩트 (절대 임의로 바꾸지 말고 그대로 반영!) ===',
+          state.labelInfo.brand ? `- 브랜드/판매원: ${state.labelInfo.brand}` : '',
+          state.labelInfo.manufacturer ? `- 제조원: ${state.labelInfo.manufacturer}` : '',
+          state.labelInfo.ingredients ? `- 원재료명 및 함량: ${state.labelInfo.ingredients}` : '',
+          state.labelInfo.certifications ? `- 인증 사항: ${state.labelInfo.certifications}` : '',
+          state.labelInfo.netWeight ? `- 내용량: ${state.labelInfo.netWeight}` : '',
+          state.labelInfo.storage ? `- 보관·소비기한: ${state.labelInfo.storage}` : '',
+          state.labelInfo.cooking ? `- 포장지 조리법: ${state.labelInfo.cooking}` : ''
+        ].filter(Boolean).join('\n')
+      : '';
+
     const promptText = [
       '당신은 친환경 식품 자사몰 "밥상충전소(루아에프앤비)"의 수석 상세페이지 기획자입니다.',
-      '첨부된 상품 사진(패키지 문구·브랜드·인증 마크·원재료 표시 포함)을 정밀 분석하고 Google 검색을 활용해 아래 상품의 8단계 고전환 상세페이지 구조, 소비자 검색 관심 키워드 6개, 그리고 각 섹션용 순수 실사 사진 프롬프트를 한국어 JSON으로 작성하세요.',
+      `첨부된 상품 사진(앞면 패키지 및 뒷면 원재료 표시사항 포함)을 정밀 분석하고 Google 검색으로 "${searchQueryTitle}"의 실제 스펙·인증·소비자 인기 검색 키워드·활용 레시피를 조사해 8단계 고전환 상세페이지 구조와 각 섹션용 순수 실사 사진 프롬프트를 한국어 JSON으로 작성하세요.`,
+      `브랜드 / 제조사: ${brandName || '미입력 (이미지·웹서치로 확인)'}`,
       `상품명: ${cleanName}`,
       `가격: ${state.productPrice || '미입력'}`,
       `카테고리: ${state.category}`,
       `추가 메모: ${state.notes || '없음'}`,
       `카피 톤앤매너: ${TONE_LABELS[state.tone] || state.tone}`,
+      labelFactsBlock,
       '',
       '절대 규칙:',
-      `1. 모든 문구·인증 정보·관심 키워드·레시피·고객 후기·배송 보관 안내·imagePrompt는 반드시 현재 상품("${cleanName}")과 첨부된 상품 사진에만 100% 맞춰 새로 작성하세요.`,
-      isEgg ? '' : '2. 현재 상품은 계란/유정란/축산물이 아닙니다. 계란, 유정란, 노른자, 난각번호, 무항생제 축산물, 닭 농장 등 관련 없는 품목 언급을 절대 포함하지 마세요.',
-      '3. keywords 배열에는 네이버/구글에서 소비자가 이 상품을 찾을 때 실제로 많이 검색하는 핵심 구매·활용 키워드 6개를 # 없이 넣으세요.',
-      '4. 모든 imagePrompt는 인포그래픽/텍스트 카드가 아니라 순수 실사 사진(상품 화보, 원재료 클로즈업, 원재료가 자라는 청정 자연·산지 풍경, 완성 요리 레시피 플레이팅, 따뜻한 식탁, 안전한 패키지 사진) 묘사로 작성하세요.',
+      `1. 모든 문구·인증 정보·관심 키워드·레시피·고객 후기·배송 보관 안내·imagePrompt는 반드시 현재 상품("${searchQueryTitle}")과 첨부된 사진의 사실에만 100% 맞춰 새로 작성하세요.`,
+      isEgg ? '' : '2. 현재 상품은 계란/유정란/축산물이 아닙니다. 관련 없는 품목(계란·유정란·밀가루 반죽 등) 언급을 절대 혼입하지 마세요.',
+      '3. 뒷면 표시사항 팩트가 주어진 경우 원재료 함량·제조원·보관방법·조리법을 delivery.rows와 certBody에 사실 그대로 정확히 반영하세요.',
+      '4. keywords 배열에는 네이버/구글에서 소비자가 이 상품을 찾을 때 실제로 많이 검색하는 핵심 구매·활용 키워드 6개를 # 없이 넣으세요.',
+      '5. 모든 imagePrompt는 인포그래픽/텍스트 카드가 아니라 순수 실사 사진(상품 화보, 원재료 클로즈업, 원재료가 자라는 청정 자연·산지 풍경, 완성 요리 레시피 플레이팅, 따뜻한 식탁, 안전한 패키지 사진) 묘사로 작성하세요.',
       '',
       '반드시 마크다운 코드블록 없이 아래 순수 JSON 스키마로만 응답하세요:',
       '{',
       '  "imageAnalysisSummary": "첨부 이미지에서 확인한 상품 특징과 시각 기획 전략 요약 1~2문장",',
       '  "certTitle": "현재 상품의 핵심 인증/원산지/제조 특징 요약 제목",',
-      '  "certBody": "웹서치 및 패키지 분석으로 확인한 현재 상품의 원재료·인증·품질 요약 1~2문장",',
+      '  "certBody": "웹서치 및 패키지 표시사항 분석으로 확인한 현재 상품의 원재료·인증·품질 요약 1~2문장",',
       '  "keywords": ["핵심키워드1", "핵심키워드2", "핵심키워드3", "핵심키워드4", "핵심키워드5", "핵심키워드6"],',
       '  "hero": {"eyebrow": "...", "title": "2줄(\\n 포함) 헤드라인", "subtitle": "...", "imagePrompt": "상품 메인 실사 화보 묘사"},',
       '  "problem": {"title": "...", "pains": ["고민1", "고민2", "고민3"], "solution": "...", "imagePrompt": "주방·원재료 실사 사진 묘사"},',
@@ -1558,20 +1739,46 @@
       '  "origin": {"title": "...", "steps": [{"step": "STEP 01", "title": "...", "desc": "..."}, {"step": "STEP 02", "title": "...", "desc": "..."}, {"step": "STEP 03", "title": "...", "desc": "..."}], "imagePrompt": "현재 상품 원재료와 어울리는 청정 자연·산지 풍경 사진 묘사"},',
       '  "recipe": {"title": "...", "tips": [{"title": "...", "desc": "..."}, {"title": "...", "desc": "..."}, {"title": "...", "desc": "..."}], "imagePrompt": "현재 상품으로 만든 완성 요리 레시피 플레이팅 실사 사진 묘사"},',
       '  "reviews": {"title": "...", "rating": "4.9", "specSummary": "...", "items": [{"author": "...", "quote": "..."}, {"author": "...", "quote": "..."}], "imagePrompt": "현재 상품 요리가 차려진 따뜻한 가족 식탁 라이프스타일 사진 묘사"},',
-      '  "delivery": {"title": "...", "rows": [{"label": "원산지 · 인증", "value": "..."}, {"label": "보관 방법", "value": "..."}, {"label": "안전 포장", "value": "..."}, {"label": "출고 안내", "value": "..."}], "imagePrompt": "친환경 완충·보관 패키지 실사 사진 묘사"}',
+      '  "delivery": {"title": "...", "rows": [{"label": "제조사 · 원재료", "value": "..."}, {"label": "보관 방법", "value": "..."}, {"label": "안전 포장", "value": "..."}, {"label": "출고 안내", "value": "..."}], "imagePrompt": "친환경 완충·보관 패키지 실사 사진 묘사"}',
       '}'
     ].filter(Boolean).join('\n');
 
     const relevant = getRelevantUploadedImages().filter(i => !i.isDefaultSample);
     const inlineImages = relevant.slice(0, 2).map(img => extractBase64Parts(img.src)).filter(Boolean);
+    if (state.labelPhoto) {
+      const labelB64 = extractBase64Parts(state.labelPhoto);
+      if (labelB64) inlineImages.push(labelB64);
+    }
 
-    async function tryGenerateContentText(model, useSearch) {
+    function parseAiJsonSafely(rawText) {
+      const stripped = String(rawText || '').replace(/```json\s*/gi, '').replace(/```\s*/g, '').trim();
+      const firstBrace = stripped.indexOf('{');
+      const lastBrace = stripped.lastIndexOf('}');
+      if (firstBrace < 0 || lastBrace <= firstBrace) {
+        throw new Error('AI 응답에서 JSON 구조를 찾지 못했습니다.');
+      }
+      const candidate = stripped.slice(firstBrace, lastBrace + 1);
+      try {
+        return JSON.parse(candidate);
+      } catch {
+        // Repair common LLM JSON hiccups (trailing commas, stray control characters)
+        const repaired = candidate
+          .replace(/,\s*([}\]])/g, '$1')
+          .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
+        return JSON.parse(repaired);
+      }
+    }
+
+    async function tryGenerateContentText(model, useSearch, forceJsonMime = false) {
       const parts = [{ text: promptText }];
       for (const b64 of inlineImages) {
         parts.push({ inlineData: { mimeType: b64.mimeType, data: b64.data } });
       }
       const body = { contents: [{ parts }] };
-      if (useSearch) body.tools = [{ google_search: {} }];
+      if (useSearch) body.tools = [{ googleSearch: {} }];
+      if (forceJsonMime && !useSearch) {
+        body.generationConfig = { responseMimeType: 'application/json' };
+      }
       const res = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
         {
@@ -1588,57 +1795,43 @@
     }
 
     let data = null;
+    let parsedJson = null;
+    let parsedSources = [];
     const errors = [];
     const textAttempts = [
-      () => tryGenerateContentText('gemini-2.5-flash', true),
-      () => tryGenerateContentText('gemini-2.5-flash-lite', true),
-      () => tryGenerateContentText('gemini-2.5-flash', false),
-      async () => {
-        const inputParts = [{ type: 'text', text: promptText }];
-        for (const b64 of inlineImages) {
-          inputParts.push({ type: 'image', data: b64.data, mime_type: b64.mimeType });
-        }
-        const res = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/interactions?key=${encodeURIComponent(apiKey)}`,
-          {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'Api-Revision': '2026-05-20'
-            },
-            body: JSON.stringify({
-              model: 'gemini-3.8-flash',
-              input: inputParts,
-              tools: [{ type: 'google_search' }]
-            })
-          }
-        );
-        if (!res.ok) {
-          const errText = await res.text().catch(() => '');
-          throw new Error(`interactions HTTP ${res.status}: ${errText.slice(0, 100)}`);
-        }
-        return await res.json();
-      }
+      // 1. Current GA Gemini models with LIVE Google Search Grounding + Vision
+      { label: 'gemini-4-hydrogen+search', run: () => tryGenerateContentText('gemini-4-hydrogen', true, false) },
+      { label: 'gemini-3.5-flash-lite+search', run: () => tryGenerateContentText('gemini-3.5-flash-lite', true, false) },
+      { label: 'gemini-2.5-flash+search', run: () => tryGenerateContentText('gemini-2.5-flash', true, false) },
+      // 2. Fallback to strict JSON mode + Vision if search grounding fails on key/tier
+      { label: 'gemini-4-hydrogen(json)', run: () => tryGenerateContentText('gemini-4-hydrogen', false, true) },
+      { label: 'gemini-3.5-flash-lite(json)', run: () => tryGenerateContentText('gemini-3.5-flash-lite', false, true) },
+      { label: 'gemini-2.5-flash(json)', run: () => tryGenerateContentText('gemini-2.5-flash', false, true) }
     ];
 
-    for (const run of textAttempts) {
+    for (const att of textAttempts) {
       try {
-        data = await run();
-        if (data) break;
+        const candidateData = await att.run();
+        const { rawText, sources } = extractTextAndSourcesFromGemini(candidateData);
+        const obj = parseAiJsonSafely(rawText);
+        if (obj && (obj.hero || obj.keywords || obj.certBody)) {
+          data = candidateData;
+          parsedJson = obj;
+          parsedSources = sources;
+          break;
+        }
+        errors.push(`${att.label}: 필수 필드 누락`);
       } catch (err) {
-        errors.push(err.message);
+        errors.push(`${att.label}: ${err.message}`);
       }
     }
 
-    if (!data) {
-      throw new Error(`Gemini 호출 실패 (${errors.join(' / ')})`);
+    if (!data || !parsedJson) {
+      throw new Error(`Gemini 웹서치 호출 실패 (${errors.slice(0, 3).join(' / ')})`);
     }
 
-    const { rawText, sources } = extractTextAndSourcesFromGemini(data);
-    const stripped = String(rawText || '').replace(/```json\s*/gi, '').replace(/```\s*/g, '').trim();
-    const jsonMatch = stripped.match(/\{[\s\S]*\}/);
-    if (!jsonMatch) throw new Error('AI 응답에서 JSON 구조를 파싱하지 못했습니다.');
-    const p = JSON.parse(jsonMatch[0]);
+    const p = parsedJson;
+    const sources = parsedSources;
 
     const fallback = buildSmart8Sections(true);
     const colors = ['primary', 'secondary', 'tertiary'];
@@ -1907,11 +2100,45 @@
   }
 
   /* ── Rendering ───────────────────────────────────────────── */
+  function renderLabelPhoto() {
+    const emptyHint = $('#label-empty-hint');
+    const previewWrap = $('#label-photo-preview-wrap');
+    const thumb = $('#label-photo-thumb');
+    const statusEl = $('#label-photo-status');
+    const summaryEl = $('#label-ocr-summary');
+    const ocrBtn = $('#label-ocr-btn');
+
+    const hasPhoto = Boolean(state.labelPhoto);
+    if (emptyHint) emptyHint.classList.toggle('hidden', hasPhoto);
+    if (previewWrap) previewWrap.classList.toggle('hidden', !hasPhoto);
+    if (ocrBtn) ocrBtn.classList.toggle('hidden', !hasPhoto);
+    if (!hasPhoto) return;
+
+    if (thumb) thumb.src = state.labelPhoto;
+    if (state.labelInfo) {
+      const li = state.labelInfo;
+      if (statusEl) statusEl.textContent = `표시사항 AI 추출 완료${li.brand ? ` · ${li.brand}` : ''}`;
+      if (summaryEl) {
+        const parts = [
+          li.ingredients ? `원재료: ${li.ingredients}` : '',
+          li.certifications ? `인증: ${li.certifications}` : '',
+          li.storage ? `보관: ${li.storage}` : ''
+        ].filter(Boolean);
+        summaryEl.textContent = parts.join(' / ') || li.summary || '표시사항 텍스트를 추출했습니다.';
+      }
+    } else {
+      if (statusEl) statusEl.textContent = '뒷면 표시사항 사진 등록됨 (상세페이지 노출 안 됨)';
+      if (summaryEl) summaryEl.textContent = '[표시사항 AI 읽기] 또는 [이미지 분석 + 8섹션 자동 구성]을 누르면 원재료·제조사·보관법을 자동 추출합니다.';
+    }
+  }
+
   function syncInputs() {
+    if ($('#product-brand')) $('#product-brand').value = state.productBrand || '';
     $('#product-name').value = state.productName;
     $('#product-price').value = state.productPrice;
     $('#product-category').value = state.category;
     $('#product-notes').value = state.notes || '';
+    renderLabelPhoto();
 
     const hasInput = Boolean(state.productName.trim());
     const badge = $('#input-status-badge');
@@ -3338,6 +3565,12 @@
       });
     }
 
+    if ($('#product-brand')) {
+      $('#product-brand').addEventListener('input', e => {
+        state.productBrand = e.target.value;
+      });
+    }
+
     $('#product-name').addEventListener('input', e => {
       state.productName = e.target.value;
       if (state.productName.trim() && !isEggProductName(state.productName)) {
@@ -3362,16 +3595,117 @@
       state.notes = e.target.value;
     });
 
+    // Back-of-package label photo upload, drag-and-drop & Gemini OCR
+    async function handleLabelPhotoFile(file) {
+      if (!file || !file.type.startsWith('image/')) {
+        showToast('이미지 파일(.jpg, .png, .webp)만 올릴 수 있습니다.');
+        return;
+      }
+      try {
+        state.labelPhoto = await compressImage(file);
+        state.labelInfo = null;
+        renderLabelPhoto();
+        saveDraft(true);
+
+        const apiKey = (localStorage.getItem(API_KEY_STORAGE) || '').trim();
+        if (apiKey) {
+          const ocrBtn = $('#label-ocr-btn');
+          const ocrLabel = $('#label-ocr-label');
+          if (ocrBtn) ocrBtn.disabled = true;
+          if (ocrLabel) ocrLabel.textContent = '표시사항 읽는 중…';
+          try {
+            await extractLabelInfoWithGemini(apiKey);
+            syncInputs();
+            saveDraft(true);
+            showToast('뒷면 원재료·제조사·보관법 표시사항을 AI가 정확히 읽었습니다!');
+          } catch (err) {
+            showToast(`뒷면 사진은 등록되었으나 자동 읽기 오류: ${err.message}`);
+          } finally {
+            if (ocrBtn) ocrBtn.disabled = false;
+            if (ocrLabel) ocrLabel.textContent = '표시사항 AI 읽기';
+          }
+        } else {
+          showToast('뒷면 표시사항 사진을 등록했습니다. Gemini API 키를 연결하면 글자를 자동으로 읽어 반영합니다.');
+        }
+      } catch {
+        showToast('뒷면 사진을 불러오지 못했습니다.');
+      }
+    }
+
+    if ($('#label-photo-input')) {
+      $('#label-photo-input').addEventListener('change', async e => {
+        const f = e.target.files?.[0];
+        e.target.value = '';
+        if (f) await handleLabelPhotoFile(f);
+      });
+    }
+
+    if ($('#label-ocr-btn')) {
+      $('#label-ocr-btn').addEventListener('click', async () => {
+        const apiKey = (localStorage.getItem(API_KEY_STORAGE) || '').trim();
+        if (!apiKey) {
+          showToast('표시사항 AI 읽기를 위해 좌측 [Gemini API 키 설정]에 키를 입력해 주세요.');
+          document.getElementById('sidebar-api-btn')?.click();
+          return;
+        }
+        const btn = $('#label-ocr-btn');
+        const lbl = $('#label-ocr-label');
+        btn.disabled = true;
+        lbl.textContent = '읽는 중…';
+        try {
+          await extractLabelInfoWithGemini(apiKey);
+          syncInputs();
+          saveDraft(true);
+          showToast('뒷면 표시사항(원재료·제조사·인증·보관법)을 추출했습니다!');
+        } catch (err) {
+          showToast(`표시사항 읽기 실패: ${err.message}`);
+        } finally {
+          btn.disabled = false;
+          lbl.textContent = '표시사항 AI 읽기';
+        }
+      });
+    }
+
+    if ($('#label-remove-btn')) {
+      $('#label-remove-btn').addEventListener('click', () => {
+        state.labelPhoto = '';
+        state.labelInfo = null;
+        renderLabelPhoto();
+        saveDraft(true);
+        showToast('뒷면 표시사항 사진을 삭제했습니다.');
+      });
+    }
+
+    const labelZone = $('#labelDropZone');
+    if (labelZone) {
+      let lDrag = 0;
+      const hasFilesEv = ev => Array.from(ev.dataTransfer?.types || []).includes('Files');
+      labelZone.addEventListener('dragenter', ev => { if (!hasFilesEv(ev)) return; ev.preventDefault(); lDrag++; labelZone.classList.add('dragover'); });
+      labelZone.addEventListener('dragover', ev => { if (!hasFilesEv(ev)) return; ev.preventDefault(); ev.dataTransfer.dropEffect = 'copy'; labelZone.classList.add('dragover'); });
+      labelZone.addEventListener('dragleave', ev => { if (!hasFilesEv(ev)) return; ev.preventDefault(); lDrag = Math.max(0, lDrag - 1); if (lDrag === 0) labelZone.classList.remove('dragover'); });
+      labelZone.addEventListener('drop', async ev => {
+        if (!hasFilesEv(ev)) return;
+        ev.preventDefault();
+        lDrag = 0;
+        labelZone.classList.remove('dragover');
+        const f = ev.dataTransfer?.files?.[0];
+        if (f) await handleLabelPhotoFile(f);
+      });
+    }
+
     // Reset all fields, old images & old generated sections for a fresh new product
     const resetNewBtn = $('#reset-new-product-btn');
     if (resetNewBtn) {
       resetNewBtn.addEventListener('click', () => {
         hideGenError();
+        state.productBrand = '';
         state.productName = '';
         state.productPrice = '';
         state.category = '가공식품관';
         state.notes = '';
         state.images = [];
+        state.labelPhoto = '';
+        state.labelInfo = null;
         state.imageAnalysis = {
           summary: '새 상품명과 상품 사진을 입력한 뒤 [이미지 분석 + 8섹션 자동 구성]을 눌러주세요.',
           palette: ['#335337', '#00696B', '#A34818', '#EFF5ED'],
@@ -3463,6 +3797,18 @@
 
       try {
         await analyzeAttachedImages(true);
+
+        // If back-of-package label photo is attached and not yet OCR'd, extract factual ingredients/manufacturer first!
+        if (apiKey && state.labelPhoto && !state.labelInfo) {
+          label.textContent = '뒷면 표시사항 OCR 읽는 중…';
+          try {
+            await extractLabelInfoWithGemini(apiKey);
+            syncInputs();
+          } catch {
+            // continue even if OCR fails (label photo is still sent inline to multimodal call)
+          }
+          label.textContent = 'Gemini 웹서치 · 8섹션 구성 중…';
+        }
 
         let generated;
         if (apiKey) {
