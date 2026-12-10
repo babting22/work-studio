@@ -200,6 +200,22 @@
   }
 
   /* ── Storage & Migration ─────────────────────────────────── */
+  function buildCleanFallbackPrompt(key, productName) {
+    const clean = String(productName || '프리미엄 식품').replace(/\[[^\]]*\]/g, '').trim();
+    const isFlour = /밀가루|튀김가루|부침가루|곡물가루|쌀가루|전분|파우더/.test(clean);
+    const isNoodle = /국수|소면|중면|칼국수|우동|라면|파스타/.test(clean);
+    if (key === 'freshness') {
+      if (isFlour) return `나무 스푼에서 도자기 그릇으로 곱게 떨어지는 ${clean}의 보송한 가루 입자와 바삭하게 튀겨진 황금빛 야채·새우튀김 단면, 초근접 매크로 푸드 사진`;
+      if (isNoodle) return `채반 위에 정갈하게 담긴 ${clean}의 곱고 탱글한 면발 질감과 김이 모락모락 나는 잔치국수 초근접 매크로 푸드 사진`;
+      return `${clean} 본연의 신선한 원물 질감과 깨끗한 재료 디테일을 가까이에서 담은 초근접 매크로 푸드 사진`;
+    }
+    if (key === 'origin') return `맑은 아침 햇살이 비치는 한국 청정 들판과 황금빛 우리밀·곡물 산지 자연 풍경 사진`;
+    if (key === 'recipe') return `${clean}을(를) 활용해 정성껏 완성한 먹음직스러운 한국 가정식 요리 플레이팅 사진, 자연광 푸드 스타일링`;
+    if (key === 'reviews') return `햇살 좋은 식탁에 ${clean} 요리가 정갈하게 차려진 따뜻한 한국 가족 식사 라이프스타일 사진`;
+    if (key === 'delivery') return `깨끗한 친환경 크라프트 박스와 정갈한 완충 포장이 담긴 프리미엄 식품 언박싱 스튜디오 사진`;
+    return `따뜻한 아침 자연광이 비치는 원목 식탁 위 ${clean} 스타일링, 고급 한국 식료품 에디토리얼 사진`;
+  }
+
   function loadDraft() {
     const def = createDefaultState();
     try {
@@ -207,12 +223,18 @@
       const raw = rawV3 || JSON.parse(localStorage.getItem(LEGACY_DRAFT_KEY) || 'null');
       if (raw && raw.sections) {
         const isLegacyV2 = !rawV3;
+        const isEgg = isEggProductName(raw.productName || '');
         const mergedSections = {};
         for (const key of DEFAULT_SECTION_ORDER) {
           const prev = raw.sections[key] || {};
+          const rawPrompt = String(prev.imagePrompt || '').trim();
+          const safePrompt = (!isEgg && (!rawPrompt || /유정란|계란|달걀|노른자|난각|닭/.test(rawPrompt)))
+            ? buildCleanFallbackPrompt(key, raw.productName)
+            : (rawPrompt || def.sections[key].imagePrompt);
           mergedSections[key] = {
             ...def.sections[key],
             ...prev,
+            imagePrompt: safePrompt,
             aspectRatio: prev.aspectRatio || SECTION_META[key].defaultRatio,
             // Discard old v2 canvas text-card images so user gets clean photographic regeneration
             generatedImage: isLegacyV2 ? '' : (prev.generatedImage || ''),
@@ -620,14 +642,17 @@
   /* ── Real Photorealistic Gemini Image Generation (Multi-Path) ── */
   async function callGeminiPhotoGen(apiKey, sectionPrompt, aspectRatio, customRefSrc = null, customFullPrompt = null) {
     const cleanName = (state.productName || '프리미엄 한국 식품').replace(/\[[^\]]*\]/g, '').trim();
-    const nonEggGuard = isEggProductName(cleanName)
-      ? ''
-      : 'STRICT SUBJECT GUARD: Depict ONLY the target product and matching ingredients/dishes for this exact product. NEVER draw raw eggs, egg yolks, chickens, or unrelated livestock unless explicitly required by the scene.';
+    const isEgg = isEggProductName(cleanName);
+    const cleanedScenePrompt = (!isEgg && (!sectionPrompt || /유정란|계란|달걀|노른자|난각|양계|닭/.test(sectionPrompt)))
+      ? buildCleanFallbackPrompt('freshness', cleanName)
+      : sectionPrompt;
+    // IMPORTANT: Never mention unrelated foods (like "eggs" or "yolks") even in negative phrasing — diffusion/image models suffer from pink-elephant bias!
+    const subjectFocus = `STRICT SUBJECT FOCUS: Depict ONLY "${cleanName}" itself, its authentic raw texture/ingredients, and finished dishes made directly with "${cleanName}". Keep the entire visual focus 100% faithful to "${cleanName}".`;
     const fullPrompt = customFullPrompt || [
       `Photorealistic high-resolution commercial food photography for a Korean premium grocery product detail page (${cleanName}).`,
-      `Scene description: ${sectionPrompt}`,
+      `Scene description: ${cleanedScenePrompt}`,
       'Lighting: soft natural daylight, warm appetizing color tones, clean Korean culinary editorial styling, shallow depth of field, shot on professional DSLR camera.',
-      nonEggGuard,
+      subjectFocus,
       'STRICT REQUIREMENT: Pure photograph ONLY. Do NOT include any text, Korean/English letters, numbers, captions, watermarks, labels, UI boxes, arrows, or infographic banners anywhere in the image.'
     ].filter(Boolean).join('\n');
 
