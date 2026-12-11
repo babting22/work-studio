@@ -223,7 +223,7 @@
       trendingKeywords: [],
       steps: [],
       pairings: [],
-      hashtags: [preset.name.replace(/[·\s]+/g, ''), '밥상충전소매거진', '루아에프앤비', '네이버클립', '쇼츠추천'],
+      hashtags: [preset.name.replace(/[·\s]+/g, ''), '밥상충전소매거진', '네이버클립', '쇼츠추천'],
       images: [],
       isBlogLinked: false
     };
@@ -994,7 +994,7 @@
           '응답 형식 예시: ["시선 잡는 첫 문장", "핵심 포인트 문장", "꿀팁·추천 조합 문장", "저장 및 프로필 방문 유도 문장"]'
         ].join('\n')
       : [
-          '당신은 한국 식품 브랜드 "밥상충전소(루아에프앤비)"의 네이버 클립·유튜브 숏츠·인스타 릴스 전문 PD입니다.',
+          '당신은 한국 식품 브랜드 "밥상충전소"의 네이버 클립·유튜브 숏츠·인스타 릴스 전문 PD입니다. 대사와 해시태그에 법인명이나 회사명은 넣지 말고 필요 시 "밥상충전소"만 사용하세요.',
           '목적: 네이버 검색·클립·숏폼 상위노출로 시선을 끌고, 밥상충전소 쇼핑몰 유입 및 구매 전환율을 극대화하는 4컷 세로형 숏츠 대사를 작성하세요.',
           state.product.productBrand ? `브랜드 / 제조사: ${state.product.productBrand}` : '',
           `상품명: ${state.product.productName}`,
@@ -1013,7 +1013,13 @@
         ].filter(Boolean).join('\n');
 
     let data = null;
-    for (const model of ['gemini-4-hydrogen', 'gemini-3.5-flash-lite', 'gemini-2.5-flash']) {
+    const scriptModels = [
+      { name: 'gemini-3.5-flash-lite', thinkingLevel: 'minimal' },
+      { name: 'gemini-3.6-flash', thinkingLevel: 'minimal' },
+      { name: 'gemini-4-hydrogen', thinkingLevel: 'low' }
+    ];
+    for (const m of scriptModels) {
+      const model = m.name;
       try {
         const res = await fetch(
           `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
@@ -1022,7 +1028,10 @@
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               contents: [{ parts: [{ text: prompt }] }],
-              generationConfig: { responseMimeType: 'application/json' }
+              generationConfig: {
+                responseMimeType: 'application/json',
+                thinkingConfig: { thinkingLevel: m.thinkingLevel }
+              }
             })
           }
         );
@@ -3198,8 +3207,8 @@
     const isTopic = state.sourceMode === 'topic';
     const titleName = isTopic ? state.topic.title : state.product.productName;
     const rawTags = isTopic
-      ? (state.topic.hashtags || ['밥상충전소매거진', '루아에프앤비'])
-      : (state.product.blogHashtags || state.product.keywords || ['밥상충전소', '루아에프앤비']);
+      ? (state.topic.hashtags || ['밥상충전소매거진'])
+      : (state.product.blogHashtags || state.product.keywords || ['밥상충전소']);
     const tags = rawTags.map(t => `#${String(t).replace(/^#/, '')}`).join(' ');
 
     const lines = [
@@ -3552,7 +3561,7 @@
             ctx.fillStyle = '#ECF3EA';
             ctx.font = '700 34px "Noto Sans KR", sans-serif';
             ctx.textAlign = 'center';
-            ctx.fillText('밥상충전소 · 루아에프앤비', W / 2, H * 0.42);
+            ctx.fillText('밥상충전소', W / 2, H * 0.42);
           }
 
           // 2. Gradient scrim

@@ -921,7 +921,6 @@
       ...activeTrendList.map(t => t.replace(/\s+/g, '')),
       ...(subKeywords || []).map(t => String(t).replace(/^#|\s+/g, '')),
       '밥상충전소',
-      '루아에프앤비',
       isSnack ? '아이간식추천' : isDrink ? '홈카페추천' : '집밥레시피',
       isSnack ? '건강한간식' : '산지직송'
     ]);
@@ -1403,7 +1402,6 @@
       ...activeTrendList.map(t => t.replace(/\s+/g, '')),
       ...(subKeywords || []).map(t => String(t).replace(/^#|\s+/g, '')),
       '밥상충전소매거진',
-      '루아에프앤비',
       '정보공유'
     ]);
     const hashtags = [...tagSet].filter(Boolean).slice(0, 14);
@@ -1616,7 +1614,7 @@
           '}'
         ].join('\n')
       : [
-          '당신은 한국 친환경 식품 자사몰 "밥상충전소(루아에프앤비)"의 네이버 블로그 상위노출 & 구매전환 전문 에디터입니다.',
+          '당신은 한국 친환경 식품 자사몰 "밥상충전소"의 네이버 블로그 상위노출 & 구매전환 전문 에디터입니다. 본문과 해시태그에 법인명이나 회사명은 넣지 말고 브랜드명 "밥상충전소"만 사용하세요.',
       '목적: 네이버 검색(블로그/스마트블록/숏폼) 상위노출로 유입을 늘리고, 독자가 끝까지 읽고 밥상충전소 쇼핑몰로 넘어가 구매하게 만드는 고품질 장문 블로그 원고 작성.',
       '',
       '[상품 정보]',
@@ -1680,7 +1678,7 @@
       '    {"q": "독자가 실제로 자주 검색하는 질문 2", "a": "명확하고 친절한 답변 2문장"}',
       '  ],',
       '  "outro": "추천 대상 요약 및 밥상충전소 자사몰 구매 전환 CTA (2~3문장)",',
-      '  "hashtags": ["태그1", "태그2", "태그3", "태그4", "태그5", "태그6", "태그7", "태그8", "태그9", "태그10", "밥상충전소", "루아에프앤비"]',
+      '  "hashtags": ["태그1", "태그2", "태그3", "태그4", "태그5", "태그6", "태그7", "태그8", "태그9", "태그10", "밥상충전소"]',
       '}'
     ].join('\n');
 
@@ -1988,7 +1986,7 @@
         result.push(img);
       }
     }
-    if (!result.length) {
+    if (!result.length && /유정란|계란|달걀|난각/.test(state.product?.productName || '')) {
       result.push({ src: resolveSampleDataUrl('./assets/images/product_eggs_main.jpg'), name: '대표 이미지', slot: 'hero' });
     }
     return result.slice(0, 5).map(img => ({ ...img, src: resolveSampleDataUrl(img.src) }));
@@ -2474,7 +2472,11 @@
   function renderLeftPanel() {
     const isTopic = state.sourceMode === 'topic';
     const photos = getPhotos();
-    const prodImg1 = (state.product.images || [])[0] || { src: resolveSampleDataUrl('./assets/images/product_eggs_main.jpg') };
+    const isEggProd = /유정란|계란|달걀|난각/.test(state.product?.productName || '');
+    const neutralThumb = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80" viewBox="0 0 80 80"><rect width="80" height="80" rx="8" fill="#E8F1E5"/><text x="40" y="45" text-anchor="middle" font-size="11" fill="#335337" font-family="sans-serif">사진 없음</text></svg>');
+    const prodImg1 = (state.product.images || [])[0] || {
+      src: isEggProd ? resolveSampleDataUrl('./assets/images/product_eggs_main.jpg') : neutralThumb
+    };
     $('#linked-thumb').src = resolveSampleDataUrl(prodImg1.src);
     $('#linked-product-name').textContent = state.product.productName;
     const imgCount = photos.length;
@@ -3158,7 +3160,7 @@
         <span class="font-label text-label-md text-light-primary">${safeText(p.categoryLabel)}</span>
         <h3 contenteditable="true" data-edit-post="title" class="font-headline text-[26px] leading-snug text-light-on-surface rounded px-xs -mx-xs focus:outline-none focus:bg-light-surface-container-low focus:ring-1 focus:ring-light-primary">${safeText(p.title)}</h3>
         <div class="flex items-center gap-sm text-light-on-surface-variant">
-          <span class="font-label text-label-md">루아에프앤비 · 밥상충전소 공식 블로그</span>
+          <span class="font-label text-label-md">밥상충전소 공식 블로그</span>
           <span class="font-mono text-mono-md tabular-nums">· ${safeText(state.dateStr)}</span>
         </div>
       </header>
@@ -4472,9 +4474,25 @@
       });
     }
 
-    // Re-sync from latest detail-builder data
-    $('#sync-detail-btn').addEventListener('click', () => {
-      state.product = loadSharedProduct();
+    // Re-sync from latest detail-builder data (prefers full IndexedDB high-res images!)
+    $('#sync-detail-btn').addEventListener('click', async () => {
+      let latest = loadSharedProduct();
+      if (window.RuahWorkCache) {
+        try {
+          const cached = await window.RuahWorkCache.loadDraft('shared_product');
+          if (cached?.data?.productName) {
+            const sameProd = String(cached.data.productName).trim() === String(latest.productName || '').trim();
+            if (sameProd && Array.isArray(cached.data.images) && cached.data.images.length >= (latest.images || []).length) {
+              latest = { ...latest, ...cached.data, isLinked: true };
+            } else if (!sameProd) {
+              const localMs = Date.parse(latest.savedAt || '') || Number(latest.savedAtMs) || 0;
+              const cacheMs = Number(cached.data.savedAtMs || cached.updatedAt) || 0;
+              if (cacheMs > localMs) latest = { ...latest, ...cached.data, isLinked: true };
+            }
+          }
+        } catch { /* ignore */ }
+      }
+      state.product = latest;
       state.mainKeyword = deriveMainKeyword(state.product);
       const intel = buildBuiltInTrendIntel(state.product, state.mainKeyword);
       state.trendData = {
@@ -4491,7 +4509,7 @@
       state.post = generateBlogPost(state.product, state.style, state.mainKeyword, state.subKeywords, state.trendData);
       renderAll();
       saveBlogDraft(true);
-      showToast('최신 상세페이지 정보와 인기 키워드를 불러와 장문 원고를 갱신했습니다.');
+      showToast('최신 상세페이지 정보·생성 이미지·인기 키워드를 불러와 장문 원고를 갱신했습니다.');
     });
 
     // Dual Mode Switcher (Product Linked vs Independent Topic)

@@ -1747,7 +1747,13 @@
     ].join('\n');
 
     let lastErr = '';
-    for (const model of ['gemini-4-hydrogen', 'gemini-3.5-flash-lite', 'gemini-2.5-flash']) {
+    const ocrModels = [
+      { name: 'gemini-3.5-flash-lite', thinkingLevel: 'minimal' },
+      { name: 'gemini-3.6-flash', thinkingLevel: 'minimal' },
+      { name: 'gemini-4-hydrogen', thinkingLevel: 'low' }
+    ];
+    for (const m of ocrModels) {
+      const model = m.name;
       try {
         const res = await fetch(
           `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
@@ -1761,7 +1767,10 @@
                   { inlineData: { mimeType: b64.mimeType, data: b64.data } }
                 ]
               }],
-              generationConfig: { responseMimeType: 'application/json' }
+              generationConfig: {
+                responseMimeType: 'application/json',
+                thinkingConfig: { thinkingLevel: m.thinkingLevel }
+              }
             })
           }
         );
@@ -1821,7 +1830,7 @@
       : '';
 
     const promptText = [
-      '당신은 친환경 식품 자사몰 "밥상충전소(루아에프앤비)"의 수석 상세페이지 기획자입니다.',
+      '당신은 친환경 식품 자사몰 "밥상충전소"의 수석 상세페이지 기획자입니다. 모든 카피에 법인명이나 회사명은 사용하지 말고 브랜드명 "밥상충전소"만 사용하세요.',
       `첨부된 상품 사진(앞면 패키지 및 뒷면 원재료 표시사항 포함)을 정밀 분석하고 Google 검색으로 "${searchQueryTitle}"의 실제 스펙·인증·소비자 인기 검색 키워드·활용 레시피를 조사해 8단계 고전환 상세페이지 구조와 각 섹션용 순수 실사 사진 프롬프트를 한국어 JSON으로 작성하세요.`,
       `브랜드 / 제조사: ${brandName || '미입력 (이미지·웹서치로 확인)'}`,
       `상품명: ${cleanName}`,
@@ -1887,10 +1896,14 @@
         parts.push({ inlineData: { mimeType: b64.mimeType, data: b64.data } });
       }
       const body = { contents: [{ parts }] };
-      if (useSearch) body.tools = [{ googleSearch: {} }];
+      const generationConfig = {
+        thinkingConfig: { thinkingLevel: model === 'gemini-4-hydrogen' ? 'low' : 'minimal' }
+      };
       if (forceJsonMime && !useSearch) {
-        body.generationConfig = { responseMimeType: 'application/json' };
+        generationConfig.responseMimeType = 'application/json';
       }
+      body.generationConfig = generationConfig;
+      if (useSearch) body.tools = [{ googleSearch: {} }];
       const res = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
         {
@@ -1911,14 +1924,14 @@
     let parsedSources = [];
     const errors = [];
     const textAttempts = [
-      // 1. Current GA Gemini models with LIVE Google Search Grounding + Vision
-      { label: 'gemini-4-hydrogen+search', run: () => tryGenerateContentText('gemini-4-hydrogen', true, false) },
+      // 1. Ultra-fast current GA Gemini models (minimal thinking) with LIVE Google Search Grounding + Vision
       { label: 'gemini-3.5-flash-lite+search', run: () => tryGenerateContentText('gemini-3.5-flash-lite', true, false) },
-      { label: 'gemini-2.5-flash+search', run: () => tryGenerateContentText('gemini-2.5-flash', true, false) },
+      { label: 'gemini-3.6-flash+search', run: () => tryGenerateContentText('gemini-3.6-flash', true, false) },
+      { label: 'gemini-4-hydrogen+search', run: () => tryGenerateContentText('gemini-4-hydrogen', true, false) },
       // 2. Fallback to strict JSON mode + Vision if search grounding fails on key/tier
-      { label: 'gemini-4-hydrogen(json)', run: () => tryGenerateContentText('gemini-4-hydrogen', false, true) },
       { label: 'gemini-3.5-flash-lite(json)', run: () => tryGenerateContentText('gemini-3.5-flash-lite', false, true) },
-      { label: 'gemini-2.5-flash(json)', run: () => tryGenerateContentText('gemini-2.5-flash', false, true) }
+      { label: 'gemini-3.6-flash(json)', run: () => tryGenerateContentText('gemini-3.6-flash', false, true) },
+      { label: 'gemini-4-hydrogen(json)', run: () => tryGenerateContentText('gemini-4-hydrogen', false, true) }
     ];
 
     for (const att of textAttempts) {
@@ -2994,7 +3007,7 @@
       }
     }
 
-    return `<!-- 밥상충전소 860px 8섹션 상품 상세페이지 (루아에프앤비 업무자동화 생성) -->
+    return `<!-- 밥상충전소 860px 8섹션 상품 상세페이지 -->
 <div style="max-width:${DETAIL_WIDTH}px;margin:0 auto;font-family:'Noto Sans KR',Apple SD Gothic Neo,sans-serif;word-break:keep-all;overflow-wrap:break-word;border:1px solid #C2C8BF;border-radius:12px;overflow:hidden;background:#FFFFFF;">${parts.join('\n')}
 </div>`;
   }
