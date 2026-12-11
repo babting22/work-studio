@@ -28,6 +28,44 @@
     Object.entries(SYNC_KEY_MAP).map(([k, v]) => [v, k])
   );
 
+  const DOC_TO_CACHE_KEY = {
+    detail_draft: 'detail',
+    shared_product: 'shared_product',
+    blog_draft: 'blog_product',
+    topic_blog_draft: 'blog_topic',
+    shared_topic: 'shared_topic',
+    shorts_draft: 'shorts_product',
+    topic_shorts_draft: 'shorts_topic'
+  };
+
+  function getCurrentPageDocKeys() {
+    const path = (window.location.pathname || '').toLowerCase();
+    if (path.includes('detail-builder')) return ['detail_draft', 'shared_product'];
+    if (path.includes('blog-generator')) return ['blog_draft', 'topic_blog_draft', 'shared_product', 'shared_topic'];
+    if (path.includes('shorts-generator')) return ['shorts_draft', 'topic_shorts_draft', 'shared_product', 'shared_topic'];
+    return ['settlement_rows', 'settlement_holidays'];
+  }
+
+  function injectSavedAtMs(rawJson, stampMs) {
+    try {
+      const obj = JSON.parse(rawJson);
+      if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
+        obj.savedAtMs = stampMs;
+        return { str: JSON.stringify(obj), obj };
+      }
+    } catch {
+      // ignore non-object payloads (e.g. arrays like settlement_rows)
+    }
+    return { str: rawJson, obj: null };
+  }
+
+  function syncRemoteObjToWorkCache(docKey, parsedObj) {
+    const cacheKey = DOC_TO_CACHE_KEY[docKey];
+    if (!cacheKey || !parsedObj || !window.RuahWorkCache) return Promise.resolve(false);
+    const productKey = String(parsedObj.productName || parsedObj.linkedProductName || parsedObj.title || parsedObj.topic?.title || '').trim();
+    return window.RuahWorkCache.saveDraft(cacheKey, parsedObj, { productKey }).catch(() => false);
+  }
+
   const DOC_FRIENDLY_NAMES = {
     settlement_rows: '정산 주문 내역',
     settlement_holidays: '공휴일 달력',
@@ -531,9 +569,14 @@
     if (!fbDb) return 0;
     const snap = await stateCollectionRef().get();
     const localStamps = readLocalStamps();
+    const pageKeys = getCurrentPageDocKeys();
     let applied = 0;
+    let appliedForCurrentPage = false;
+    let latestRemoteStampForPage = '';
+    let latestRemoteActorForPage = '';
     let metaChanged = false;
     const keysToPushUp = [];
+    const cacheSyncTasks = [];
     isApplyingRemote = true;
     try {
       snap.forEach(doc => {
@@ -541,8 +584,9 @@
         const storageKey = DOC_TO_STORAGE_KEY[doc.id];
         if (!storageKey || !data || typeof data.payload !== 'string') return;
         const current = localStorage.getItem(storageKey);
-        const remoteMs = Date.parse(data.updatedAt || '') || 0;
+        const remoteMs = Date.parse(data.updatedAt || '') || Date.now();
         const localMs = Date.parse(localStamps[doc.id] || '') || 0;
+        const isAiRemote = /Ruah AI|Telegram/i.test(String(data.updatedBy || ''));
 
         // If local draft is newer or equal (and not forced manual pull), never clobber local work!
         if (!forceRemote && doc.id !== 'meta' && current && localMs > 0 && localMs >= remoteMs - 1500) {
@@ -566,22 +610,41 @@
           }
         }
 
-        const mergedPayload = forceRemote ? data.payload : mergeRemotePreservingLocalMedia(storageKey, current, data.payload);
-        if (current !== mergedPayload) {
+        const mergedRaw = forceRemote ? data.payload : mergeRemotePreservingLocalMedia(storageKey, current, data.payload);
+        const { str: stampedPayload, obj: stampedObj } = injectSavedAtMs(mergedRaw, remoteMs);
+        if (current !== stampedPayload) {
           try {
-            localStorage.setItem(storageKey, mergedPayload);
+            localStorage.setItem(storageKey, stampedPayload);
           } catch {
             try { localStorage.setItem(storageKey, data.payload); } catch { /* ignore */ }
           }
-          writeLocalStamp(doc.id, data.updatedAt || new Date().toISOString());
-          if (doc.id === 'meta') metaChanged = true;
-          else applied++;
+          writeLocalStamp(doc.id, data.updatedAt || new Date(remoteMs).toISOString());
+          if (stampedObj) {
+            cacheSyncTasks.push(syncRemoteObjToWorkCache(doc.id, stampedObj));
+          }
+          if (doc.id === 'meta') {
+            metaChanged = true;
+          } else {
+            applied++;
+            if (pageKeys.includes(doc.id)) {
+              appliedForCurrentPage = true;
+              if (!latestRemoteStampForPage || String(data.updatedAt || '') > latestRemoteStampForPage) {
+                latestRemoteStampForPage = String(data.updatedAt || remoteMs);
+                latestRemoteActorForPage = isAiRemote ? 'ai' : 'team';
+              }
+            }
+          }
         }
         if (data.updatedAt) remoteStampMap.set(doc.id, String(data.updatedAt));
       });
     } finally {
       isApplyingRemote = false;
     }
+
+    if (cacheSyncTasks.length) {
+      await Promise.all(cacheSyncTasks);
+    }
+
     // Sync any newer local edits back up to Firestore without overwriting them
     keysToPushUp.forEach(item => scheduleCloudPush(item.storageKey, item.value));
     if (metaChanged) {
@@ -589,8 +652,22 @@
     }
     lastSyncTime = new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
     updateSyncUI('synced', `클라우드 동기화됨 · ${lastSyncTime}`);
+
     if (applied > 0 && reloadIfChanged) {
       window.location.reload();
+      return applied;
+    }
+
+    // Automatically reload ONCE when newer remote content for THIS page arrived (e.g. from Telegram AI Agent!)
+    if (appliedForCurrentPage && latestRemoteStampForPage) {
+      const reloadKey = `ruah_auto_reloaded_${window.location.pathname}`;
+      const lastReloaded = sessionStorage.getItem(reloadKey) || '';
+      if (lastReloaded !== latestRemoteStampForPage) {
+        sessionStorage.setItem(reloadKey, latestRemoteStampForPage);
+        updateSyncUI('synced', latestRemoteActorForPage === 'ai' ? 'AI 에이전트 최신 초안 반영 중…' : '최신 클라우드 데이터 반영 중…');
+        setTimeout(() => window.location.reload(), 180);
+        return applied;
+      }
     }
     return applied;
   }
@@ -654,16 +731,20 @@
         showRemoteUpdateBanner(['최신 클라우드 데이터']);
       }
 
-      // Real-time listener for team edits
+      // Real-time listener for team & Telegram AI Agent edits
       let firstSnap = true;
+      let aiReloadTimer = null;
       unsubscribeSnapshot = stateCollectionRef().onSnapshot(
-        snapshot => {
+        async snapshot => {
           if (firstSnap) {
             firstSnap = false;
             return;
           }
+          const pageKeys = getCurrentPageDocKeys();
           const changedLabels = [];
+          const cacheSyncTasks = [];
           let metaUpdated = false;
+          let aiUpdatedCurrentPage = false;
           isApplyingRemote = true;
           try {
             snapshot.docChanges().forEach(change => {
@@ -677,22 +758,33 @@
               const current = localStorage.getItem(storageKey);
               const trimmedCurrent = current ? trimPayloadForFirestore(storageKey, current) : null;
               if (current !== data.payload && (!trimmedCurrent || trimmedCurrent !== data.payload)) {
-                const mergedPayload = mergeRemotePreservingLocalMedia(storageKey, current, data.payload);
+                const remoteMs = Date.parse(data.updatedAt || '') || Date.now();
+                const mergedRaw = mergeRemotePreservingLocalMedia(storageKey, current, data.payload);
+                const { str: stampedPayload, obj: stampedObj } = injectSavedAtMs(mergedRaw, remoteMs);
                 try {
-                  localStorage.setItem(storageKey, mergedPayload);
+                  localStorage.setItem(storageKey, stampedPayload);
                 } catch {
                   try { localStorage.setItem(storageKey, data.payload); } catch { /* ignore */ }
                 }
-                writeLocalStamp(doc.id, data.updatedAt || new Date().toISOString());
+                writeLocalStamp(doc.id, data.updatedAt || new Date(remoteMs).toISOString());
+                if (stampedObj) {
+                  cacheSyncTasks.push(syncRemoteObjToWorkCache(doc.id, stampedObj));
+                }
                 if (doc.id === 'meta') {
                   metaUpdated = true;
                 } else {
                   changedLabels.push(DOC_FRIENDLY_NAMES[doc.id] || doc.id);
+                  if (pageKeys.includes(doc.id) && /Ruah AI|Telegram/i.test(String(data.updatedBy || ''))) {
+                    aiUpdatedCurrentPage = true;
+                  }
                 }
               }
             });
           } finally {
             isApplyingRemote = false;
+          }
+          if (cacheSyncTasks.length) {
+            await Promise.all(cacheSyncTasks);
           }
           if (metaUpdated) {
             window.dispatchEvent(new CustomEvent('ruah:meta-updated', { detail: { fromRemote: true } }));
@@ -700,7 +792,13 @@
           if (changedLabels.length) {
             lastSyncTime = new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
             updateSyncUI('synced', `클라우드 동기화됨 · ${lastSyncTime}`);
-            showRemoteUpdateBanner(changedLabels);
+            if (aiUpdatedCurrentPage) {
+              showRemoteUpdateBanner([`🤖 텔레그램 AI 에이전트 (${changedLabels[0]})`]);
+              clearTimeout(aiReloadTimer);
+              aiReloadTimer = setTimeout(() => window.location.reload(), 1200);
+            } else {
+              showRemoteUpdateBanner(changedLabels);
+            }
           }
         },
         err => {

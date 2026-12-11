@@ -4011,9 +4011,19 @@
       window.location.href = './shorts-generator.html';
     });
 
-    window.addEventListener('pagehide', () => { saveDraft(true); });
+    window.addEventListener('pagehide', () => {
+      if (detailAutoSaveTimer) {
+        clearTimeout(detailAutoSaveTimer);
+        detailAutoSaveTimer = null;
+        saveDraft(true);
+      }
+    });
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden') saveDraft(true);
+      if (document.visibilityState === 'hidden' && detailAutoSaveTimer) {
+        clearTimeout(detailAutoSaveTimer);
+        detailAutoSaveTimer = null;
+        saveDraft(true);
+      }
     });
 
     // Image file input & Drag & Drop

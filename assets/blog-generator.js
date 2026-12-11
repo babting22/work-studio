@@ -2154,10 +2154,9 @@
   }
 
   function flushBlogAutoSave() {
-    if (blogAutoSaveTimer) {
-      clearTimeout(blogAutoSaveTimer);
-      blogAutoSaveTimer = null;
-    }
+    if (!blogAutoSaveTimer) return;
+    clearTimeout(blogAutoSaveTimer);
+    blogAutoSaveTimer = null;
     saveBlogDraft(true);
   }
 

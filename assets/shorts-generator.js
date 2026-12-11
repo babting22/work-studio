@@ -3994,11 +3994,6 @@
     $('#copy-script-btn').addEventListener('click', copyScript);
     $('#download-srt-btn').addEventListener('click', downloadSrt);
     $('#render-video-btn').addEventListener('click', renderShortsVideo);
-
-    window.addEventListener('pagehide', () => { saveShortsDraft(); });
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden') saveShortsDraft();
-    });
   }
 
   bindEvents();
