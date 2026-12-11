@@ -119,6 +119,43 @@
     if (state.sourceMode === 'topic') {
       return TOPIC_CATEGORY_META[state.topic?.category] || TOPIC_CATEGORY_META.foodspot;
     }
+    const kind = detectCategoryKind(state.product || {});
+    if (kind === 'snack') {
+      return {
+        name: '상품 연동 · 간식',
+        sec3Eyebrow: 'STEP-BY-STEP 맛있게 즐기는 꿀팁',
+        sec3ListTitle: '준비물 · 추천 토핑',
+        stepPrefix: 'STEP',
+        sec4Eyebrow: '2배 맛있게 즐기는 간식 페어링 노하우',
+        sec4Heading: '4. 음료·토핑을 더해 2배 더 맛있게 즐기는 조합',
+        sec4CardTitle: '음료·토핑과 함께 2배 맛있게 즐기는 조합',
+        sec4ChipLabel: '함께 곁들일 조합:',
+        sec5Heading: '5. 바삭함을 지키는 보관법 & 자주 묻는 질문(FAQ)',
+        sec5CardEyebrow: '보관 노하우 & 자주 묻는 질문 · 밥상충전소',
+        sec5CardTitle: '바삭함을 끝까지 지키는 보관법 & FAQ',
+        card3File: '03-스튜디오카드_간식꿀팁.png',
+        card4File: '04-스튜디오카드_페어링조합.png',
+        card5File: '05-스튜디오카드_보관법FAQ.png'
+      };
+    }
+    if (kind === 'drink') {
+      return {
+        name: '상품 연동 · 음료',
+        sec3Eyebrow: 'STEP-BY-STEP 홈카페 즐기기',
+        sec3ListTitle: '준비물 · 홈카페 재료',
+        stepPrefix: 'STEP',
+        sec4Eyebrow: '기분 따라 즐기는 홈카페 응용 조합',
+        sec4Heading: '4. 탄산수·간식과 함께 2배 더 맛있게 즐기는 조합',
+        sec4CardTitle: '홈카페처럼 2배 더 맛있게 즐기는 조합',
+        sec4ChipLabel: '어울리는 조합:',
+        sec5Heading: '5. 신선도를 지키는 보관법 & 자주 묻는 질문(FAQ)',
+        sec5CardEyebrow: '보관 노하우 & 자주 묻는 질문 · 밥상충전소',
+        sec5CardTitle: '신선도를 끝까지 지키는 보관법 & FAQ',
+        card3File: '03-스튜디오카드_홈카페가이드.png',
+        card4File: '04-스튜디오카드_응용조합.png',
+        card5File: '05-스튜디오카드_보관법FAQ.png'
+      };
+    }
     return {
       name: '상품 연동',
       sec3Eyebrow: 'STEP-BY-STEP 황금 레시피',
@@ -257,6 +294,8 @@
   function detectCategoryKind(product) {
     const nameText = `${product.productName || ''}`.toLowerCase();
     const fullText = `${product.productName || ''} ${product.notes || ''}`.toLowerCase();
+    if (/팝콘|과자|스낵|쿠키|비스킷|크래커|칩|강정|부각|누룽지|견과|아몬드|호두|초콜릿|젤리|사탕|카라멜|마시멜로|그래놀라|시리얼|빵|카스테라|케이크|디저트|간식/.test(nameText)) return 'snack';
+    if (/주스|쥬스|음료|에이드|식혜|수정과|과일청|차|티|커피|원두|라떼|코코아|탄산수|생수|즙|엑기스/.test(nameText)) return 'drink';
     if (/국수|소면|중면|칼국수|우동|라면|파스타|냉면|막국수|쫄면|당면|쌀국수|만두|면/.test(nameText)) return 'noodle';
     if (/밀가루|백밀가루|통밀가루|박력분|중력분|강력분|부침가루|튀김가루|핫케이크가루|쌀가루|찹쌀가루|미숫가루|곡물가루/.test(nameText)) return 'flour';
     if (/떡국|떡볶이|가래떡|인절미|현미떡|오색떡|떡/.test(nameText)) return 'ricecake';
@@ -268,6 +307,8 @@
     if (/국수|소면|칼국수|우동/.test(fullText)) return 'noodle';
     if (/밀가루|백밀가루|통밀가루|부침가루/.test(fullText)) return 'flour';
     if (/떡국|떡볶이|가래떡/.test(fullText)) return 'ricecake';
+    if (/팝콘|과자|스낵|쿠키|강정|부각|견과|간식/.test(fullText)) return 'snack';
+    if (/주스|음료|식혜|수정과|과일청|허브티|즙/.test(fullText)) return 'drink';
     if (/유정란|계란|달걀|난각/.test(fullText)) return 'egg';
     return 'general';
   }
@@ -280,6 +321,112 @@
     const ingredientName = stripPackAndSymbols(cleanName) || cleanName;
 
     const db = {
+      snack: {
+        summary: `네이버 검색 트렌드 기준 '${kw}' 검색자는 '원재료·첨가물 유무', '아이 간식 적합성', '바삭하게 먹는 꿀팁', '눅눅해지지 않는 보관법', '홈시네마·음료 조합'을 가장 많이 찾아봅니다. 솔직한 식감 후기와 간편한 토핑·응용 팁을 담으면 구매 전환율이 크게 올라갑니다.`,
+        hotKeywords: [
+          { keyword: `${kw} 추천`, intent: '구매 비교', selected: true },
+          { keyword: '아이 건강한 간식', intent: '타겟 검색', selected: true },
+          { keyword: `${kw} 맛있게 먹는법`, intent: '활용 팁', selected: true },
+          { keyword: '무첨가 간식 추천', intent: '신뢰 탐색', selected: true },
+          { keyword: `${kw} 보관법`, intent: '보관 팁', selected: true },
+          { keyword: '홈시네마 간식', intent: '상황 검색', selected: true },
+          { keyword: '온가족 주전부리', intent: '타겟 검색', selected: false }
+        ],
+        recipe: {
+          title: `바삭함과 고소함을 2배 살리는 '${kw}' 맛있게 즐기는 5단계 가이드`,
+          meta: '준비 2분 · 아이 간식 · 홈시네마 · 캠핑 주전부리 기준',
+          ingredients: [
+            `${ingredientName} 1봉`,
+            '선택 토핑: 무염 버터 약간, 시나몬 파우더, 파마산 치즈 또는 메이플시럽',
+            '함께 곁들일 음료: 우유, 두유, 아이스 아메리카노 또는 탄산수',
+            '소분용 작은 볼 및 밀폐 클립(또는 지퍼백)'
+          ],
+          steps: [
+            {
+              title: '개봉 전 가볍게 흔들어 고소한 풍미 고르게 섞기',
+              desc: `봉지를 열기 전 2~3번 가볍게 흔들어 주면 바닥에 가라앉은 고소한 풍미가 골고루 퍼집니다. 개봉 직후 본연의 깔끔하고 바삭한 맛을 먼저 그대로 한 입 즐겨보세요.`
+            },
+            {
+              title: '먹을 만큼만 볼에 덜어 마지막까지 바삭함 유지하기',
+              desc: `봉지째 오래 열어두면 공기 중 습기로 식감이 금세 눅눅해질 수 있어요. 한 번에 먹을 분량만 그릇에 덜어내고 남은 봉지는 바로 집게나 지퍼백으로 밀봉하는 것이 핵심입니다.`
+            },
+            {
+              title: '갓 만든 듯 따뜻·바삭하게 즐기는 15초 워밍 팁',
+              desc: `좀 더 따뜻하고 고소한 향을 느끼고 싶다면 내열 그릇에 담아 전자레인지에 10~15초만 살짝 데우거나, 에어프라이어 150~160℃에서 1~2분만 돌려보세요. 갓 튀겨낸 듯한 바삭함과 고소한 향이 확 살아납니다.`
+            },
+            {
+              title: '취향별 홈시네마 토핑으로 2가지 맛 변신하기',
+              desc: `어른 간식이나 영화 볼 때는 파마산 치즈 가루나 후추를 살짝 뿌려 짭조름하게, 달콤한 디저트로는 녹인 버터 몇 방울과 시나몬·꿀을 아주 살짝만 곁들여 보세요. 한 봉지로 전혀 다른 매력을 즐길 수 있어요.`
+            },
+            {
+              title: '어울리는 음료·디저트와 함께 근사한 간식 타임 완성',
+              desc: `아이는 따뜻한 우유나 유기농 주스, 어른은 아메리카노·탄산수와 함께 곁들이면 입안이 깔끔하게 정리되어 끝까지 질리지 않고 맛있게 드실 수 있습니다.`
+            }
+          ],
+          proTip: `개봉 후 약간 눅눅해졌다면 버리지 마세요! 에어프라이어 160℃에서 1분 30초~2분만 돌려 한 김 식히면 처음 열었을 때처럼 바삭한 식감이 그대로 되살아납니다.`
+        },
+        pairings: [
+          {
+            name: `① 우유·아이스 아메리카노와 즐기는 홈카페 & 홈시네마 세트`,
+            extraIngredients: ['우유 또는 두유', '아이스 아메리카노', '탄산수'],
+            howTo: `주말 저녁 가족과 영화 한 편 보거나 오후 나른한 시간에 ${ingredientName}을 작은 볼에 담고 시원한 음료를 곁들여 보세요. 자극적이지 않고 담백해 아이부터 어른까지 부담 없이 즐기기 좋습니다.`
+          },
+          {
+            name: `② 바닐라 아이스크림·그릭요거트 위 바삭한 크런치 토핑`,
+            extraIngredients: ['바닐라 아이스크림 또는 그릭요거트', '제철 과일', '꿀 약간'],
+            howTo: `부드러운 아이스크림이나 그릭요거트 위에 ${ingredientName}을 한 줌 얹어 드셔보세요. 시원하고 부드러운 식감과 바삭·고소한 식감이 어우러져 카페 부럽지 않은 근사한 디저트 볼이 완성됩니다.`
+          },
+          {
+            name: `③ 구운 견과류·건과일·치즈 큐브 파티 & 캠핑 핑거푸드 믹스`,
+            extraIngredients: ['구운 아몬드·호두', '크랜베리·건포도', '큐브 치즈'],
+            howTo: `나들이나 캠핑 갈 때 지퍼백에 ${ingredientName}과 구운 견과류, 건과일을 함께 섞어 담아 보세요. 고소함과 은은한 단맛, 영양까지 한 번에 챙기는 든든한 트레일 믹스 간식이 됩니다.`
+          }
+        ],
+        storageTip: `직사광선과 습기를 피해 서늘한 실온에 보관하시고, 개봉 후 남은 양은 공기를 최대한 뺀 뒤 밀폐용기나 지퍼백에 넣어 두시면 바삭한 식감을 오래 유지할 수 있습니다.`,
+        faqs: [
+          {
+            q: `${kw}, 어린 아이 간식으로 먹여도 괜찮을까요?`,
+            a: '자극적인 인공 향료나 불필요한 첨가물 부담을 줄이고 원물 본연의 고소함을 살려 아이 간식으로 인기가 높습니다. 다만 어린 유아의 경우 보호자 지도 아래 천천히 씹어 먹도록 도와주세요.'
+          },
+          {
+            q: '먹다 남아서 조금 눅눅해졌을 때 바삭하게 되살릴 수 있나요?',
+            a: '네! 에어프라이어 160℃에서 약 1분 30초~2분 정도 돌린 뒤 1분만 식혀 주시면 수분이 날아가 처음 개봉했을 때의 바삭한 식감이 살아납니다.'
+          }
+        ]
+      },
+      drink: {
+        summary: `네이버 검색 기준 '${kw}' 검색자는 '원재료 함량과 당도', '시원하게/따뜻하게 맛있게 마시는 비율', '홈카페 응용 레시피', '개봉 후 냉장 보관 기간'을 가장 궁금해합니다.`,
+        hotKeywords: [
+          { keyword: `${kw} 추천`, intent: '구매 비교', selected: true },
+          { keyword: `${kw} 맛있게 먹는법`, intent: '활용 팁', selected: true },
+          { keyword: '홈카페 레시피', intent: '응용 검색', selected: true },
+          { keyword: '건강한 음료 추천', intent: '타겟 검색', selected: true },
+          { keyword: `${kw} 보관법`, intent: '보관 팁', selected: true }
+        ],
+        recipe: {
+          title: `카페 부럽지 않은 '${kw}' 홈카페 5단계 즐기기`,
+          meta: '준비 2분 · 아이스/핫 겸용 · 온 가족 데일리 음료',
+          ingredients: [`${ingredientName} 적당량`, '얼음 한 컵', '탄산수 또는 우유(응용 시)', '레몬 슬라이스·민트 잎(선택)'],
+          steps: [
+            { title: '마시기 전 가볍게 흔들어 원물 침전물 고르게 섞기', desc: '자연 원재료가 들어간 음료는 바닥에 가라앉을 수 있으므로 개봉 전 3~4회 가볍게 흔들어 주세요.' },
+            { title: '차가운 유리컵에 얼음을 넉넉히 채우기', desc: '얼음을 컵의 70% 정도 채우면 마지막 한 모금까지 시원하고 깔끔한 풍미가 유지됩니다.' },
+            { title: '원액 그대로 첫 잔 즐기며 본연의 풍미 확인하기', desc: '먼저 별도 첨가 없이 그대로 따라 원재료 본연의 깔끔한 맛과 향을 느껴보세요.' },
+            { title: '탄산수 또는 우유로 1:1 홈카페 에이드·라떼 만들기', desc: '청량함을 원하면 탄산수를, 부드러운 디저트 음료를 원하면 우유·오트밀크를 더해 색다르게 즐길 수 있습니다.' },
+            { title: '과일 가니쉬나 허브로 기분 좋은 마무리', desc: '레몬 조각이나 제철 과일을 살짝 띄우면 손님 초대용 홈카페 메뉴로도 손색없습니다.' }
+          ],
+          proTip: '개봉 후에는 반드시 냉장 보관하시고 2~3일 내에 드실 때 가장 향긋하고 신선합니다.'
+        },
+        pairings: [
+          { name: '① 탄산수 + 얼음 청량 스파클링 에이드', extraIngredients: ['플레인 탄산수', '얼음', '레몬 슬라이스'], howTo: '식사 후 입가심이나 오후 리프레시용으로 탄산수를 1:1로 섞어 드시면 상큼하고 개운합니다.' },
+          { name: '② 브런치 빵·담백한 스낵과 함께하는 티타임 세트', extraIngredients: ['사워도우·식빵', '견과류·팝콘 스낵'], howTo: '담백한 베이커리나 고소한 간식과 함께 곁들이면 균형 잡힌 간식 한 상이 완성됩니다.' },
+          { name: '③ 따뜻하게 데워 즐기는 저녁 힐링 티', extraIngredients: ['따뜻한 물', '꿀 소량(선택)'], howTo: '쌀쌀한 날에는 머그컵에 따뜻하게 데워 드시면 은은한 향이 퍼지며 편안하게 하루를 마무리할 수 있습니다.' }
+        ],
+        storageTip: '개봉 전에는 서늘한 곳에, 개봉 후에는 꼭 뚜껑을 닫아 냉장 보관하며 가급적 빠른 시일 내에 드시는 것을 추천합니다.',
+        faqs: [
+          { q: `${kw}, 아이나 임산부가 마셔도 괜찮을까요?`, a: '원재료와 성분표를 꼼꼼히 선별한 제품으로 가족 모두가 부담 없이 즐기기 좋습니다. 카페인·당류 민감 여부에 따라 라벨 표시사항을 함께 확인해 주세요.' },
+          { q: '얼려서 슬러시나 아이스큐브로 활용해도 되나요?', a: '네! 얼음 트레이에 얼려 두었다가 탄산수나 물에 띄워 드시면 끝까지 밍밍해지지 않고 시원하게 즐기실 수 있습니다.' }
+        ]
+      },
       ricecake: {
         summary: `네이버 검색 트렌드 기준 '${kw}' 검색자는 단순 상품 스펙보다 '떡이 안 퍼지게 끓이는 법', '황금 레시피', '아이 간식 활용법', '냉동 보관법'을 함께 탐색하는 경향이 강합니다. 조리 순서와 추가 식재료 조합을 본문에 충실히 담으면 체류시간과 자사몰 전환율이 크게 높아집니다.`,
         hotKeywords: [
@@ -704,29 +851,64 @@
     const freshBody = product.freshnessBody || `${cleanName} 특유의 신선한 풍미와 식감이 살아 있어 온 가족 식탁에 올리기 좋습니다.`;
     const cert = product.certSummary || '엄격한 품질 선별과 위생 관리 기준을 통과해 안심하고 드실 수 있습니다.';
 
+    const kind = detectCategoryKind(product);
+    const isSnack = kind === 'snack';
+    const isDrink = kind === 'drink';
+    const isReadyToEat = isSnack || isDrink;
+
     const intel = buildBuiltInTrendIntel(product, kw);
     const allTrends = trendData?.hotKeywords || intel.hotKeywords || [];
     const selectedTrends = allTrends.filter(k => k.selected).map(k => k.keyword);
     const activeTrendList = selectedTrends.length ? selectedTrends : intel.hotKeywords.slice(0, 6).map(k => k.keyword);
     const tk1 = activeTrendList[0] || `${kw} 추천`;
-    const tk2 = activeTrendList[1] || `${kw} 황금레시피`;
+    const tk2 = activeTrendList[1] || (isReadyToEat ? `${kw} 맛있게 먹는법` : `${kw} 황금레시피`);
     const storageKw = activeTrendList.find(k => /보관|해동/.test(k)) || `${kw} 보관법`;
-    const recipeKw = activeTrendList.find(k => /레시피|끓이는법|먹는법|삶는|굽는|간식/.test(k) && k !== tk1) || activeTrendList[2] || `${kw} 황금레시피`;
+    const recipeKw = activeTrendList.find(k => /레시피|끓이는법|먹는법|삶는|굽는|간식|홈카페/.test(k) && k !== tk1) || activeTrendList[2] || (isReadyToEat ? `${kw} 맛있게 먹는법` : `${kw} 황금레시피`);
 
-    const titleCandidates = [
-      {
-        tag: '레시피·검색 유입형',
-        title: `${kw} ${tk1}부터 실패 없는 5단계 레시피·식재료 조합 노하우 총정리`
-      },
-      {
-        tag: '실사용 후기·공감형',
-        title: `${kw} 추천 솔직 후기! ${cleanName} 고르는 법과 풍성하게 먹는 꿀팁`
-      },
-      {
-        tag: '산지직송·가성비형',
-        title: `${kw} 실패 없이 고르는 기준 3가지 (${cp[0].title}·단계별 조리법 포함)`
-      }
-    ];
+    const titleCandidates = isSnack
+      ? [
+          {
+            tag: '간식 꿀팁·검색 유입형',
+            title: `${kw} 추천부터 더 바삭하게 먹는 5단계 꿀팁·페어링 조합 총정리`
+          },
+          {
+            tag: '실사용 후기·공감형',
+            title: `${kw} 솔직 후기! ${cleanName} 아이 간식으로 고르는 기준과 맛있게 먹는 법`
+          },
+          {
+            tag: '안심 원재료·가성비형',
+            title: `${kw} 실패 없이 고르는 기준 3가지 (${cp[0].title}·바삭 보관법 포함)`
+          }
+        ]
+      : isDrink
+        ? [
+            {
+              tag: '홈카페·검색 유입형',
+              title: `${kw} 추천부터 집에서 즐기는 홈카페 5단계 가이드·응용 조합 총정리`
+            },
+            {
+              tag: '실사용 후기·공감형',
+              title: `${kw} 솔직 후기! ${cleanName} 깔끔하게 즐기는 법과 보관 꿀팁`
+            },
+            {
+              tag: '안심 원재료·가성비형',
+              title: `${kw} 실패 없이 고르는 기준 3가지 (${cp[0].title}·홈카페 레시피 포함)`
+            }
+          ]
+        : [
+            {
+              tag: '레시피·검색 유입형',
+              title: `${kw} ${tk1}부터 실패 없는 5단계 레시피·식재료 조합 노하우 총정리`
+            },
+            {
+              tag: '실사용 후기·공감형',
+              title: `${kw} 추천 솔직 후기! ${cleanName} 고르는 법과 풍성하게 먹는 꿀팁`
+            },
+            {
+              tag: '산지직송·가성비형',
+              title: `${kw} 실패 없이 고르는 기준 3가지 (${cp[0].title}·단계별 조리법 포함)`
+            }
+          ];
 
     const chosenTitle = style === 'recipe'
       ? titleCandidates[0].title
@@ -740,8 +922,8 @@
       ...(subKeywords || []).map(t => String(t).replace(/^#|\s+/g, '')),
       '밥상충전소',
       '루아에프앤비',
-      '집밥레시피',
-      '산지직송'
+      isSnack ? '아이간식추천' : isDrink ? '홈카페추천' : '집밥레시피',
+      isSnack ? '건강한간식' : '산지직송'
     ]);
     const hashtags = [...tagSet].filter(Boolean).slice(0, 14);
 
@@ -751,7 +933,34 @@
     let sec2 = null;
     let outro = '';
 
-    if (style === 'recipe') {
+    if (isReadyToEat) {
+      const actionVerb = isSnack ? '개봉해 먹어 보니' : '따라 마셔 보니';
+      const itemLabel = isSnack ? '건강한 간식' : '데일리 음료';
+      const guideSummary = isSnack
+        ? '더 바삭하고 고소하게 즐기는 5단계 꿀팁, 음료·토핑을 더해 2배 맛있게 먹는 조합 노하우'
+        : '집에서도 카페처럼 즐기는 5단계 홈카페 가이드, 탄산수·간식과 함께 즐기는 조합 노하우';
+      categoryLabel = isSnack
+        ? '밥상충전소 건강한 간식 · 내돈내산급 꼼꼼 리뷰'
+        : '밥상충전소 홈카페 · 내돈내산급 꼼꼼 리뷰';
+
+      if (style === 'story') {
+        intro = `좋은 ${itemLabel}은 화려한 포장보다 '어떤 원재료로 정직하게 만들었는가'에서 진짜 차이가 드러납니다. 최근 ${tk1}, ${tk2} 키워드로 안심 먹거리를 찾는 분들이 늘어난 이유도 가족과 아이가 먹는 것만큼은 타협하고 싶지 않기 때문이죠.\n\n오늘은 밥상충전소가 까다로운 선별 기준을 거쳐 소개하는 ${name}의 원재료 스토리와 함께, ${guideSummary}까지 한 번에 정리해 드릴게요.`;
+      } else {
+        intro = `매일 아이와 가족이 즐기는 ${itemLabel} 고를 때마다 원재료 함량이랑 첨가물, 신선도까지 하나하나 따져보게 되죠? 저도 요즘 ${josa(tk1, '이랑', '랑')} ${tk2} 검색하면서 믿고 먹을 만한 ${josa(kw, '을', '를')} 한참 찾다가 밥상충전소 ${josa(name, '을', '를')} 만나게 되었어요.\n\n${price ? `${price} 구성이라 부담도 적고 ` : ''}실제로 받아서 ${actionVerb} 아이부터 어른까지 반응이 정말 좋았는데요. 오늘은 ${kw} 솔직 개봉기부터 ${guideSummary}, ${storageKw}까지 꼼꼼하게 공유해 드릴게요!`;
+      }
+
+      sec1 = {
+        heading: kw.includes(cp[0].title)
+          ? `1. 왜 꼭 '${kw}'이어야 할까요?`
+          : `1. 왜 꼭 '${cp[0].title}' ${josa(kw, '을', '를')} 선택해야 할까요?`,
+        body: `아이와 가족이 자주 찾는 ${itemLabel}일수록 처음 선택 기준이 정말 중요하더라고요. ${cert} 저는 특히 '${cp[0].title}(${cp[0].desc})'과 '${cp[1].title}(${cp[1].desc})' 두 가지 기준을 가장 먼저 체크하는 편이에요.\n\n시중 제품 중에는 원재료가 아쉽거나 맛이 지나치게 자극적인 경우도 많았는데, 밥상충전소 ${josa(kw, '은', '는')} 원재료와 선별 기준이 투명하게 공개되어 있어서 장바구니에 담을 때부터 믿음이 갔습니다.`
+      };
+      sec2 = {
+        heading: `2. ${freshTitle}, 직접 열어보고 즐겨본 솔직 디테일`,
+        body: `온라인으로 식품을 주문할 때 가장 걱정되는 게 배송 상태잖아요. 이번에는 '${cp[2].title}(${cp[2].desc})'으로 꼼꼼하게 감싸져 와서 파손이나 눅눅함 걱정 없이 기분 좋게 받아볼 수 있었어요.\n\n${freshBody} ${isSnack ? '봉지를 열자마자 고소한 향이 퍼지면서 바삭하고 깔끔한 식감이 살아 있어서, 입맛 까다로운 가족들도 금세 한 봉지를 뚝딱 비우더라고요.' : '잔에 따르자마자 깔끔한 향과 원물 본연의 풍미가 살아 있어서, 입맛 까다로운 가족들도 기분 좋게 한 잔 비우더라고요.'} 확실히 좋은 원재료로 만든 ${josa(kw, '은', '는')} 첫 입부터 다르다는 걸 실감했어요.`
+      };
+      outro = `매일 즐기는 가족 ${itemLabel}을 조금 더 믿을 수 있는 품질로 바꾸고 싶으셨다면 밥상충전소 ${kw} 꼭 한 번 경험해 보세요. ${price ? `지금 자사몰에서 ${price} 혜택으로 만나보실 수 있고, ` : ''}재구매율 높은 구성과 당일 출고 정보는 아래 밥상충전소 공식 링크에서 바로 확인하실 수 있어요!`;
+    } else if (style === 'recipe') {
       categoryLabel = '밥상충전소 황금레시피 · 장보기 가이드';
       intro = `요즘 네이버에서 ${josa(tk1, '이나', '나')} ${tk2} 찾아보시는 분들 정말 많으시죠? 막상 장을 봐도 어떤 ${josa(kw, '을', '를')} 골라야 식감이 살아나고 맛있게 완성되는지 고민될 때가 많습니다.\n\n오늘은 밥상충전소에서 ${price ? `${price} 조건으로 ` : ''}선보이는 ${josa(name, '을', '를')} 직접 살펴보면서, 실패 없는 선별 기준부터 따라 하기 쉬운 5단계 조리 순서, 그리고 냉장고 속 다른 식재료를 더해 2배 더 풍성하게 즐기는 조합 노하우까지 한 번에 정리해 드릴게요.`;
       sec1 = {
@@ -797,13 +1006,29 @@
       title: chosenTitle,
       titleCandidates,
       intro,
-      captions: [
-        `${cp[2].title}으로 안전하고 깔끔하게 도착한 ${cleanName}`,
-        `${freshTitle} — 원물 본연의 신선한 상태가 한눈에 보여요`,
-        `따라 하기 쉬운 5단계 레시피로 완성한 ${cleanName} 집밥 한 그릇`,
-        `냉장고 속 다른 식재료를 더해 2배 더 풍성하게 즐기는 조합 노하우`,
-        `소분 보관만 잘해도 마지막까지 신선함이 유지되는 ${kw}`
-      ],
+      captions: isSnack
+        ? [
+            `${cp[2].title}으로 파손 없이 깔끔하게 도착한 ${cleanName}`,
+            `${freshTitle} — 고소하고 바삭한 식감이 한눈에 보여요`,
+            `바삭함을 2배 살리는 5단계 꿀팁으로 즐기는 ${cleanName} 간식 타임`,
+            `우유·요거트·견과류 등 찰떡 페어링으로 더 맛있게 즐기는 간식 조합`,
+            `밀폐 보관과 에어프라이어 팁으로 끝까지 바삭한 ${kw}`
+          ]
+        : isDrink
+          ? [
+              `${cp[2].title}으로 안전하고 깔끔하게 도착한 ${cleanName}`,
+              `${freshTitle} — 원재료 본연의 깔끔한 빛깔과 풍미`,
+              `집에서도 카페처럼 즐기는 ${cleanName} 홈카페 5단계 가이드`,
+              `탄산수·우유·간식과 함께 2배 더 맛있게 즐기는 응용 조합`,
+              `개봉 후 냉장 보관으로 마지막 한 모금까지 신선한 ${kw}`
+            ]
+          : [
+              `${cp[2].title}으로 안전하고 깔끔하게 도착한 ${cleanName}`,
+              `${freshTitle} — 원물 본연의 신선한 상태가 한눈에 보여요`,
+              `따라 하기 쉬운 5단계 레시피로 완성한 ${cleanName} 집밥 한 그릇`,
+              `냉장고 속 다른 식재료를 더해 2배 더 풍성하게 즐기는 조합 노하우`,
+              `소분 보관만 잘해도 마지막까지 신선함이 유지되는 ${kw}`
+            ],
       sections: [sec1, sec2],
       recipe: JSON.parse(JSON.stringify(intel.recipe)),
       pairings: JSON.parse(JSON.stringify(intel.pairings)),
@@ -816,20 +1041,28 @@
 
   /* ── Gemini REST Helper (CORS-Safe + Google Search Grounding) ── */
   async function callGeminiJsonWithSearch(apiKey, prompt, useGoogleSearch = true) {
-    const models = ['gemini-4-hydrogen', 'gemini-3.5-flash-lite', 'gemini-2.5-flash'];
+    const models = [
+      { name: 'gemini-3.5-flash-lite', thinkingLevel: 'minimal' },
+      { name: 'gemini-3.6-flash', thinkingLevel: 'minimal' },
+      { name: 'gemini-4-hydrogen', thinkingLevel: 'low' }
+    ];
     let lastErr = '';
 
-    for (const model of models) {
+    for (const m of models) {
+      const model = m.name;
       const configs = useGoogleSearch ? [true, false] : [false];
       for (const withSearch of configs) {
         try {
+          const generationConfig = {
+            thinkingConfig: { thinkingLevel: m.thinkingLevel }
+          };
+          if (!withSearch) generationConfig.responseMimeType = 'application/json';
           const payload = {
-            contents: [{ parts: [{ text: prompt }] }]
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig
           };
           if (withSearch) {
             payload.tools = [{ googleSearch: {} }];
-          } else {
-            payload.generationConfig = { responseMimeType: 'application/json' };
           }
 
           const res = await fetch(
@@ -1402,8 +1635,8 @@
       '2. 전체 분량은 공백 제외 1,800~2,800자 수준으로 충분히 풍성하고 실속 있게 작성하세요. 짧게 쓰지 마세요.',
       '3. 제목 앞 18자 이내에 대표 SEO 키워드를 자연스럽게 배치하고, 제목 후보 3안도 함께 제안하세요.',
       '4. 본문 전체에 대표 SEO 키워드를 5~8회, 선택된 인기/트렌드 키워드를 최소 5개 이상 문맥에 자연스럽게 녹여 쓰세요.',
-      '5. 단계별 레시피(recipe.steps)는 실제 따라 할 수 있도록 계량·불 세기·시간·순서(5단계)를 구체적으로 나열하세요.',
-      '6. 다른 식재료를 추가해 더 풍성하게 먹는 노하우(pairings)는 서로 다른 매력의 조합 4가지를 구체적인 추가 식재료와 조리 팁으로 작성하세요.',
+      '5. 상품의 실제 식품 유형에 완벽히 맞는 5단계 즐기는 법/레시피(recipe.steps)를 작성하세요. 조리용 식재료라면 계량·불 세기·시간을 구체적으로 쓰고, 팝콘·과자·스낵·음료처럼 바로 먹는 완제품이라면 절대 대파·마늘·간장에 볶거나 끓이는 엉뚱한 조리법을 쓰지 말고 바삭함 유지·에어프라이어/전자레인지 워밍·토핑·홈카페 응용·보관 팁으로 현실적이고 맛있게 작성하세요.',
+      '6. 더 풍성하게 먹는 노하우(pairings)는 상품 성격에 맞는 서로 다른 매력의 조합 3~4가지(요리 식재료는 추가 식재료 조합, 간식/스낵은 우유·아이스크림·요거트·견과류·영화 간식 페어링, 음료는 에이드·라떼·디저트 페어링)로 구체적으로 작성하세요.',
       '7. 네이버 블로그 가독성을 위해 문장 끝(. ? !)마다 반드시 줄바꿈(\\n)을 넣고, 문단이 바뀔 때는 빈 줄(\\n\\n)을 넣으세요. 문장 중간에는 임의로 줄바꿈하지 마세요.',
       '8. 마무리(outro)는 광고 티가 덜 나면서도 밥상충전소 자사몰 링크를 클릭하고 싶게 만드는 자연스러운 구매 전환 문구로 작성하세요.',
       '',
