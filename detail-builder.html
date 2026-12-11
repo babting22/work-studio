@@ -184,7 +184,11 @@
                 <div class="flex flex-col gap-sm">
                   <div class="flex items-center justify-between gap-sm">
                     <span id="image-count-label" class="font-label text-label-md text-light-on-surface-variant">등록된 상품 이미지 (2장)</span>
-                    <div class="flex items-center gap-xs">
+                    <div class="flex flex-wrap items-center gap-xs">
+                      <button type="button" id="auto-fetch-compose-btn" class="inline-flex items-center gap-xs px-sm py-xs rounded bg-light-success-container text-light-on-success-container border border-light-outline-variant hover:opacity-90 font-label text-label-md transition-colors duration-state-change disabled:opacity-60">
+                        <span class="material-symbols-outlined text-body-lg" aria-hidden="true">auto_fix_high</span>
+                        <span id="auto-fetch-compose-label">자동 이미지·배경합성</span>
+                      </button>
                       <button type="button" id="analyze-images-btn" class="inline-flex items-center gap-xs px-sm py-xs rounded bg-light-surface-container text-light-secondary border border-light-outline-variant hover:bg-light-secondary-container font-label text-label-md transition-colors duration-state-change">
                         <span class="material-symbols-outlined text-body-lg" aria-hidden="true">image_search</span>
                         <span>이미지 분석</span>
