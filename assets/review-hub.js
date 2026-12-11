@@ -1,0 +1,423 @@
+/* ============================================================================
+ * 루아에프앤비(밥상충전소) 대표님 최종 검수 · 4채널(YouTube·Instagram·TikTok·Facebook) 자동 발행실
+ * Firebase state/meta (ruah_workspace_meta_v1)와 실시간 동기화되어
+ * 로컬 PC 백그라운드 Playwright 워커(auto-worker)와 양방향 연동됩니다.
+ * ============================================================================ */
+(() => {
+  const META_KEY = 'ruah_workspace_meta_v1';
+  const $ = sel => document.querySelector(sel);
+
+  let toastTimer = null;
+  function showToast(msg) {
+    const t = $('#toast');
+    const txt = $('#toastText');
+    if (!t || !txt) return;
+    txt.textContent = msg;
+    t.classList.remove('hidden-toast');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.add('hidden-toast'), 3200);
+  }
+
+  function escapeHtml(str) {
+    return String(str ?? '').replace(/[&<>"']/g, ch => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    })[ch]);
+  }
+
+  function nowKstLabel() {
+    const d = new Date();
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mi = String(d.getMinutes()).padStart(2, '0');
+    return `${mm}/${dd} ${hh}:${mi}`;
+  }
+
+  function readMeta() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(META_KEY) || '{}') || {};
+      return {
+        ...raw,
+        tasks: Array.isArray(raw.tasks) ? raw.tasks : [],
+        autoJobs: Array.isArray(raw.autoJobs) ? raw.autoJobs : [],
+        reviewQueue: Array.isArray(raw.reviewQueue) ? raw.reviewQueue : [],
+        workerStatus: raw.workerStatus || null
+      };
+    } catch {
+      return { tasks: [], autoJobs: [], reviewQueue: [], workerStatus: null };
+    }
+  }
+
+  function saveMeta(meta) {
+    localStorage.setItem(META_KEY, JSON.stringify(meta));
+    renderAll();
+  }
+
+  const CHANNEL_META = [
+    { id: 'youtube', label: 'YouTube Shorts', icon: '▶', color: '#DC2626' },
+    { id: 'instagram', label: 'Instagram Reels', icon: '◎', color: '#C026D3' },
+    { id: 'tiktok', label: 'TikTok', icon: '♪', color: '#111827' },
+    { id: 'facebook', label: 'Facebook Reels', icon: 'f', color: '#2563EB' }
+  ];
+
+  function renderWorkerStatus(meta) {
+    const badge = $('#worker-live-badge');
+    const pills = $('#channel-status-pills');
+    const ws = meta.workerStatus || {};
+    const hbMs = Date.parse(ws.heartbeatAt || '') || 0;
+    const isOnline = hbMs > 0 && (Date.now() - hbMs) < 90 * 1000;
+
+    if (badge) {
+      if (isOnline) {
+        badge.textContent = `🟢 PC 자동제작 워커 가동 중 (${ws.heartbeatLabel || '실시간'})`;
+        badge.className = 'inline-flex items-center gap-1.5 px-sm py-0.5 rounded-full bg-light-success-container text-light-on-success-container font-label text-label-sm';
+      } else {
+        badge.textContent = '⚪ PC 워커 오프라인 (PC에서 auto-worker 실행 시 자동 처리)';
+        badge.className = 'inline-flex items-center gap-1.5 px-sm py-0.5 rounded-full bg-light-warning-container text-light-on-warning-container font-label text-label-sm';
+      }
+    }
+
+    if (pills) {
+      const ch = ws.channels || {};
+      pills.innerHTML = CHANNEL_META.map(c => {
+        const connected = Boolean(ch[c.id]);
+        const cls = connected
+          ? 'bg-light-success-container text-light-on-success-container'
+          : 'bg-light-surface-container text-light-on-surface-variant';
+        return `<span class="inline-flex items-center gap-1 px-sm py-0.5 rounded-full font-label text-label-sm ${cls}">
+          <span>${c.icon}</span>
+          <span>${c.label}: ${connected ? '연결됨' : '키 미등록'}</span>
+        </span>`;
+      }).join('');
+    }
+  }
+
+  function renderAutoJobs(meta) {
+    const box = $('#auto-jobs-list');
+    if (!box) return;
+    const jobs = (meta.autoJobs || []).slice(0, 8);
+    if (!jobs.length) {
+      box.innerHTML = `<p class="font-label text-label-sm text-light-on-surface-variant">진행 중이거나 최근 요청된 무인 3종 제작 작업이 없습니다. 위에서 상품명을 입력하거나 텔레그램에서 <code>/완전자동 상품명</code>을 보내보세요!</p>`;
+      return;
+    }
+
+    const statusBadge = st => {
+      if (st === 'done') return '<span class="px-sm py-0.5 rounded-full bg-light-success-container text-light-on-success-container font-label text-label-sm">✓ 검수 대기 등록됨</span>';
+      if (st === 'running') return '<span class="px-sm py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm">⏳ 무인 제작 중…</span>';
+      if (st === 'error') return '<span class="px-sm py-0.5 rounded-full bg-light-error-container text-light-on-error-container font-label text-label-sm">⚠️ 오류</span>';
+      return '<span class="px-sm py-0.5 rounded-full bg-light-warning-container text-light-on-warning-container font-label text-label-sm">🕒 PC 워커 대기</span>';
+    };
+
+    box.innerHTML = jobs.map(j => `
+      <div class="px-md py-sm rounded bg-light-surface-container-low border border-light-outline-variant flex flex-wrap items-center justify-between gap-sm">
+        <div class="flex flex-wrap items-center gap-sm min-w-0">
+          ${statusBadge(j.status)}
+          <strong class="font-title text-title-sm text-light-on-surface truncate">${escapeHtml(j.productName)}</strong>
+          ${j.progressText ? `<span class="font-label text-label-sm text-light-on-surface-variant">· ${escapeHtml(j.progressText)}</span>` : ''}
+        </div>
+        <div class="flex items-center gap-sm shrink-0">
+          <span class="font-mono text-label-sm text-light-on-surface-variant">${escapeHtml(j.updatedLabel || j.createdLabel || '')}</span>
+          ${j.status === 'queued' || j.status === 'error' ? `<button type="button" data-del-job="${escapeHtml(j.id)}" class="font-label text-label-sm text-light-on-surface-variant hover:text-light-error">취소</button>` : ''}
+        </div>
+      </div>
+    `).join('');
+
+    box.querySelectorAll('[data-del-job]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const m = readMeta();
+        m.autoJobs = (m.autoJobs || []).filter(x => x.id !== btn.dataset.delJob);
+        saveMeta(m);
+        showToast('대기 중인 무인 제작 작업을 취소했습니다.');
+      });
+    });
+  }
+
+  function renderChannelResultChip(chId, pubState) {
+    const info = CHANNEL_META.find(c => c.id === chId) || { label: chId, icon: '•' };
+    const st = pubState?.[chId];
+    if (!st) return '';
+    if (st.status === 'done') {
+      const linkHtml = st.url
+        ? `<a href="${escapeHtml(st.url)}" target="_blank" rel="noopener" class="underline font-bold">게시물 보기 ↗</a>`
+        : '업로드 완료';
+      return `<span class="inline-flex items-center gap-1 px-sm py-0.5 rounded-full bg-light-success-container text-light-on-success-container font-label text-label-sm">✅ ${info.label}: ${linkHtml}</span>`;
+    }
+    if (st.status === 'uploading') {
+      return `<span class="inline-flex items-center gap-1 px-sm py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm">⏳ ${info.label}: 업로드 중…</span>`;
+    }
+    if (st.status === 'error') {
+      return `<span class="inline-flex items-center gap-1 px-sm py-0.5 rounded-full bg-light-error-container text-light-on-error-container font-label text-label-sm">⚠️ ${info.label}: ${escapeHtml((st.error || '실패').slice(0, 60))}</span>`;
+    }
+    if (st.status === 'queued') {
+      return `<span class="inline-flex items-center gap-1 px-sm py-0.5 rounded-full bg-light-warning-container text-light-on-warning-container font-label text-label-sm">🕒 ${info.label}: 발행 대기</span>`;
+    }
+    return '';
+  }
+
+  function renderReviewQueue(meta) {
+    const list = $('#review-queue-list');
+    const countBadge = $('#review-count-badge');
+    if (!list) return;
+
+    const items = meta.reviewQueue || [];
+    const pendingCount = items.filter(it => it.status === 'pending_review').length;
+    if (countBadge) countBadge.textContent = `검수 대기 ${pendingCount}건 · 전체 ${items.length}건`;
+
+    if (!items.length) {
+      list.innerHTML = `
+        <div class="p-2xl rounded-md bg-light-surface-container-lowest border border-dashed border-light-outline-variant text-center flex flex-col items-center gap-sm">
+          <span class="material-symbols-outlined text-[40px] text-light-on-surface-variant" aria-hidden="true">fact_check</span>
+          <p class="font-title text-title-md text-light-on-surface">아직 검수 대기 중인 완성 콘텐츠가 없습니다</p>
+          <p class="font-body text-body-sm text-light-on-surface-variant max-w-md">
+            위에서 <strong>[무인 제작]</strong>을 실행하거나 텔레그램에서 <code>/완전자동 상품명</code>을 지시하면, PC 워커가 상세 PNG·블로그 ZIP·숏츠 영상을 모두 만든 뒤 이곳에 검수 카드로 올려드립니다.
+          </p>
+        </div>
+      `;
+      return;
+    }
+
+    const connectedChannels = meta.workerStatus?.channels || {};
+
+    list.innerHTML = items.map(it => {
+      const isPublished = it.status === 'published';
+      const isPublishing = it.status === 'publishing' || it.status === 'approved';
+      const selected = Array.isArray(it.selectedChannels) ? it.selectedChannels : ['youtube', 'instagram', 'tiktok', 'facebook'];
+      const pubResultsHtml = CHANNEL_META.map(c => renderChannelResultChip(c.id, it.publishResults)).filter(Boolean).join('');
+
+      const statusPill = isPublished
+        ? '<span class="px-sm py-0.5 rounded-full bg-light-success-container text-light-on-success-container font-label text-label-sm font-bold">✅ 발행 완료</span>'
+        : isPublishing
+          ? '<span class="px-sm py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm font-bold">🚀 4채널 자동 업로드 진행 중…</span>'
+          : '<span class="px-sm py-0.5 rounded-full bg-light-warning-container text-light-on-warning-container font-label text-label-sm font-bold">👀 대표님 검수 대기</span>';
+
+      return `
+        <article data-review-card="${escapeHtml(it.id)}" class="p-lg rounded-md bg-light-surface-container-lowest border border-light-outline-variant flex flex-col gap-md">
+          <div class="flex flex-wrap items-start justify-between gap-sm">
+            <div class="flex flex-col gap-xs min-w-0">
+              <div class="flex flex-wrap items-center gap-xs">
+                ${statusPill}
+                <span class="font-mono text-label-sm text-light-on-surface-variant">${escapeHtml(it.createdLabel || '')}</span>
+                ${it.productBrand ? `<span class="px-sm py-0.5 rounded bg-light-surface-container font-label text-label-sm text-light-on-surface-variant">${escapeHtml(it.productBrand)}</span>` : ''}
+              </div>
+              <h3 class="font-title text-title-lg text-light-on-surface">${escapeHtml(it.productName)}</h3>
+              ${it.summary ? `<p class="font-body text-body-sm text-light-on-surface-variant">${escapeHtml(it.summary)}</p>` : ''}
+            </div>
+            <div class="flex flex-wrap items-center gap-xs shrink-0">
+              ${it.driveFolderUrl ? `<a href="${escapeHtml(it.driveFolderUrl)}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 px-sm py-xs rounded bg-light-surface-container-low border border-light-outline-variant hover:bg-light-surface-container font-label text-label-sm text-light-primary">☁️ 드라이브 폴더 ↗</a>` : ''}
+              <a href="./detail-builder.html" class="inline-flex items-center gap-1 px-sm py-xs rounded bg-light-surface-container-low border border-light-outline-variant hover:bg-light-surface-container font-label text-label-sm text-light-on-surface">🛍️ 상세</a>
+              <a href="./blog-generator.html" class="inline-flex items-center gap-1 px-sm py-xs rounded bg-light-surface-container-low border border-light-outline-variant hover:bg-light-surface-container font-label text-label-sm text-light-on-surface">📝 블로그</a>
+              <a href="./shorts-generator.html" class="inline-flex items-center gap-1 px-sm py-xs rounded bg-light-surface-container-low border border-light-outline-variant hover:bg-light-surface-container font-label text-label-sm text-light-on-surface">🎬 숏츠</a>
+            </div>
+          </div>
+
+          <!-- Output Files Summary -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-sm p-sm rounded bg-light-surface-container-low border border-light-outline-variant/70">
+            <div class="flex flex-col gap-0.5">
+              <span class="font-label text-label-sm text-light-on-surface-variant">1) 상세페이지 PNG</span>
+              <span class="font-label text-label-md text-light-on-surface truncate">${it.files?.detailPngName ? `✅ ${escapeHtml(it.files.detailPngName)}` : '미생성'}</span>
+              ${it.files?.detailPngDriveUrl ? `<a href="${escapeHtml(it.files.detailPngDriveUrl)}" target="_blank" rel="noopener" class="font-label text-label-sm text-light-primary underline">드라이브에서 미리보기 ↗</a>` : ''}
+            </div>
+            <div class="flex flex-col gap-0.5">
+              <span class="font-label text-label-sm text-light-on-surface-variant">2) 네이버 블로그 ZIP</span>
+              <span class="font-label text-label-md text-light-on-surface truncate">${it.files?.blogZipName ? `✅ ${escapeHtml(it.files.blogZipName)}` : '미생성'}</span>
+              <a href="./blog-generator.html" class="font-label text-label-sm text-light-primary underline">블로그 열기 · 네이버 자동입력 ↗</a>
+            </div>
+            <div class="flex flex-col gap-0.5">
+              <span class="font-label text-label-sm text-light-on-surface-variant">3) 9:16 숏츠 영상</span>
+              <span class="font-label text-label-md text-light-on-surface truncate">${it.files?.shortsVideoName ? `✅ ${escapeHtml(it.files.shortsVideoName)}` : '미생성'}</span>
+              ${it.files?.shortsDriveUrl ? `<a href="${escapeHtml(it.files.shortsDriveUrl)}" target="_blank" rel="noopener" class="font-label text-label-sm text-light-primary underline">영상 미리보기(드라이브) ↗</a>` : ''}
+            </div>
+          </div>
+
+          <!-- Editable Publish Metadata for 4 Short-form Platforms -->
+          <div class="grid grid-cols-1 md:grid-cols-12 gap-sm">
+            <div class="md:col-span-5 flex flex-col gap-1">
+              <label class="font-label text-label-sm text-light-on-surface-variant">숏츠·릴스·틱톡 게시 제목</label>
+              <input type="text" data-rev-field="publishTitle" data-rev-id="${escapeHtml(it.id)}" value="${escapeHtml(it.publishTitle || `${it.productName} #Shorts`)}" class="w-full px-sm py-xs rounded bg-light-surface-container-low border border-light-outline-variant font-body text-body-sm text-light-on-surface">
+            </div>
+            <div class="md:col-span-4 flex flex-col gap-1">
+              <label class="font-label text-label-sm text-light-on-surface-variant">해시태그 (공백 구분)</label>
+              <input type="text" data-rev-field="publishTags" data-rev-id="${escapeHtml(it.id)}" value="${escapeHtml(it.publishTags || '#밥상충전소 #Shorts #건강먹거리')}" class="w-full px-sm py-xs rounded bg-light-surface-container-low border border-light-outline-variant font-body text-body-sm text-light-on-surface">
+            </div>
+            <div class="md:col-span-3 flex flex-col gap-1">
+              <label class="font-label text-label-sm text-light-on-surface-variant">공개 범위</label>
+              <select data-rev-field="privacy" data-rev-id="${escapeHtml(it.id)}" class="w-full px-sm py-xs rounded bg-light-surface-container-low border border-light-outline-variant font-body text-body-sm text-light-on-surface">
+                <option value="unlisted" ${(it.privacy || 'unlisted') === 'unlisted' ? 'selected' : ''}>일부공개 / 비공개 (안전 테스트)</option>
+                <option value="public" ${it.privacy === 'public' ? 'selected' : ''}>전체 공개 (즉시 발행)</option>
+              </select>
+            </div>
+            <div class="md:col-span-12 flex flex-col gap-1">
+              <label class="font-label text-label-sm text-light-on-surface-variant">게시 설명 · 자사몰 구매 링크 포함</label>
+              <textarea rows="2" data-rev-field="publishDesc" data-rev-id="${escapeHtml(it.id)}" class="w-full px-sm py-xs rounded bg-light-surface-container-low border border-light-outline-variant font-body text-body-sm text-light-on-surface">${escapeHtml(it.publishDesc || `${it.productName}\n구매 바로가기: https://ruahfnb848.flexg.shop/`)}</textarea>
+            </div>
+          </div>
+
+          <!-- 4-Channel Selection & Approve Button -->
+          <div class="flex flex-wrap items-center justify-between gap-md pt-sm border-t border-light-outline-variant">
+            <div class="flex flex-wrap items-center gap-sm">
+              <span class="font-label text-label-sm text-light-on-surface-variant font-bold">자동 발행 채널:</span>
+              ${CHANNEL_META.map(c => {
+                const checked = selected.includes(c.id);
+                const readyHint = connectedChannels[c.id] ? '' : ' (키 필요)';
+                return `
+                  <label class="inline-flex items-center gap-1.5 px-sm py-1 rounded border border-light-outline-variant bg-light-surface-container-low cursor-pointer font-label text-label-sm text-light-on-surface">
+                    <input type="checkbox" data-rev-ch="${c.id}" data-rev-id="${escapeHtml(it.id)}" ${checked ? 'checked' : ''} class="rounded text-light-primary focus:ring-light-primary">
+                    <span>${c.icon} ${c.label}${readyHint}</span>
+                  </label>
+                `;
+              }).join('')}
+            </div>
+
+            <div class="flex items-center gap-xs shrink-0">
+              <button type="button" data-rev-remove="${escapeHtml(it.id)}" class="px-md py-sm rounded border border-light-outline-variant text-light-on-surface-variant hover:bg-light-error-container hover:text-light-on-error-container font-label text-label-md">삭제</button>
+              <button type="button" data-rev-approve="${escapeHtml(it.id)}" ${isPublishing ? 'disabled' : ''} class="inline-flex items-center gap-xs px-lg py-sm rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container font-label text-label-lg disabled:opacity-50">
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">publish</span>
+                <span>${isPublished ? '선택 채널 재발행' : isPublishing ? '자동 업로드 중…' : '최종 승인 · 선택 채널 자동 발행'}</span>
+              </button>
+            </div>
+          </div>
+
+          ${pubResultsHtml ? `<div class="flex flex-wrap items-center gap-xs pt-xs">${pubResultsHtml}</div>` : ''}
+        </article>
+      `;
+    }).join('');
+
+    // Wire editable fields
+    list.querySelectorAll('[data-rev-field]').forEach(el => {
+      el.addEventListener('change', () => {
+        const m = readMeta();
+        const target = m.reviewQueue.find(x => x.id === el.dataset.revId);
+        if (!target) return;
+        target[el.dataset.revField] = el.value;
+        saveMeta(m);
+      });
+    });
+
+    // Wire channel checkboxes
+    list.querySelectorAll('[data-rev-ch]').forEach(chk => {
+      chk.addEventListener('change', () => {
+        const m = readMeta();
+        const target = m.reviewQueue.find(x => x.id === chk.dataset.revId);
+        if (!target) return;
+        const set = new Set(Array.isArray(target.selectedChannels) ? target.selectedChannels : ['youtube', 'instagram', 'tiktok', 'facebook']);
+        if (chk.checked) set.add(chk.dataset.revCh);
+        else set.delete(chk.dataset.revCh);
+        target.selectedChannels = Array.from(set);
+        saveMeta(m);
+      });
+    });
+
+    // Wire approve & publish button
+    list.querySelectorAll('[data-rev-approve]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const card = list.querySelector(`[data-review-card="${btn.dataset.revApprove}"]`);
+        const m = readMeta();
+        const target = m.reviewQueue.find(x => x.id === btn.dataset.revApprove);
+        if (!target) return;
+
+        // Read latest edited values from DOM before queuing publish
+        if (card) {
+          card.querySelectorAll('[data-rev-field]').forEach(el => {
+            target[el.dataset.revField] = el.value;
+          });
+          const checkedChs = Array.from(card.querySelectorAll('[data-rev-ch]:checked')).map(c => c.dataset.revCh);
+          target.selectedChannels = checkedChs;
+        }
+
+        if (!target.selectedChannels || !target.selectedChannels.length) {
+          showToast('발행할 채널을 최소 1개 이상 선택해 주세요.');
+          return;
+        }
+
+        target.status = 'approved';
+        target.approvedAt = new Date().toISOString();
+        target.approvedLabel = nowKstLabel();
+        target.publishResults = target.publishResults || {};
+        target.selectedChannels.forEach(ch => {
+          target.publishResults[ch] = { status: 'queued' };
+        });
+
+        saveMeta(m);
+        showToast(`"${target.productName}" 승인 완료! PC 자동 워커가 선택한 ${target.selectedChannels.length}개 채널 업로드를 즉시 시작합니다.`);
+      });
+    });
+
+    // Wire remove button
+    list.querySelectorAll('[data-rev-remove]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const m = readMeta();
+        m.reviewQueue = m.reviewQueue.filter(x => x.id !== btn.dataset.revRemove);
+        saveMeta(m);
+        showToast('검수 항목을 목록에서 삭제했습니다.');
+      });
+    });
+  }
+
+  function renderAll() {
+    const meta = readMeta();
+    renderWorkerStatus(meta);
+    renderAutoJobs(meta);
+    renderReviewQueue(meta);
+  }
+
+  function bindEvents() {
+    const mobileBtn = $('#mobile-menu-btn');
+    const sidebar = $('#app-sidebar');
+    if (mobileBtn && sidebar) {
+      mobileBtn.addEventListener('click', () => {
+        const isHidden = sidebar.classList.contains('hidden');
+        sidebar.classList.toggle('hidden', !isHidden);
+        sidebar.classList.toggle('flex', isHidden);
+        mobileBtn.setAttribute('aria-expanded', String(isHidden));
+      });
+    }
+
+    const form = $('#auto-job-form');
+    if (form) {
+      form.addEventListener('submit', e => {
+        e.preventDefault();
+        const productName = ($('#auto-product-name')?.value || '').trim();
+        if (!productName) {
+          showToast('상품명을 입력해 주세요.');
+          return;
+        }
+        const m = readMeta();
+        const job = {
+          id: `job_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+          productName,
+          productBrand: ($('#auto-product-brand')?.value || '').trim(),
+          productPrice: ($('#auto-product-price')?.value || '').trim(),
+          notes: ($('#auto-product-notes')?.value || '').trim(),
+          voice: ($('#auto-voice-select')?.value || 'female_announcer').trim(),
+          status: 'queued',
+          progressText: 'PC 백그라운드 워커 픽업 대기 중',
+          createdAt: new Date().toISOString(),
+          createdLabel: nowKstLabel(),
+          updatedLabel: nowKstLabel()
+        };
+        m.autoJobs.unshift(job);
+        m.autoJobs = m.autoJobs.slice(0, 30);
+        saveMeta(m);
+        $('#auto-product-name').value = '';
+        $('#auto-product-brand').value = '';
+        $('#auto-product-price').value = '';
+        $('#auto-product-notes').value = '';
+        showToast(`"${productName}" 무인 3종 완전자동 제작을 예약했습니다!`);
+      });
+    }
+
+    $('#refresh-review-btn')?.addEventListener('click', async () => {
+      if (window.RuahWorkspaceSync?.pullAllFromCloud) {
+        await window.RuahWorkspaceSync.pullAllFromCloud(false, false);
+      }
+      renderAll();
+      showToast('최신 워커·검수 상태를 새로고침했습니다.');
+    });
+
+    window.addEventListener('ruah:meta-updated', renderAll);
+    setInterval(() => renderWorkerStatus(readMeta()), 15000);
+  }
+
+  bindEvents();
+  renderAll();
+})();

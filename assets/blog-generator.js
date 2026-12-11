@@ -1756,7 +1756,7 @@
           style: saved.style || style,
           mainKeyword: saved.mainKeyword || mainKeyword,
           subKeywords: Array.isArray(saved.subKeywords) ? saved.subKeywords : subKeywords,
-          storeUrl: saved.storeUrl || 'https://babsang.co.kr',
+          storeUrl: (!saved.storeUrl || saved.storeUrl === 'https://babsang.co.kr') ? 'https://ruahfnb848.flexg.shop/' : saved.storeUrl,
           trendData: saved.trendData || defaultTrendData,
           post: saved.post,
           dateStr: saved.dateStr || formatTodayDot()
@@ -1771,7 +1771,7 @@
       style,
       mainKeyword,
       subKeywords,
-      storeUrl: 'https://babsang.co.kr',
+      storeUrl: 'https://ruahfnb848.flexg.shop/',
       trendData: defaultTrendData,
       post: generateBlogPost(product, style, mainKeyword, subKeywords, defaultTrendData),
       dateStr: formatTodayDot()
@@ -1788,7 +1788,7 @@
           style: saved.style || 'review',
           mainKeyword: saved.mainKeyword || deriveTopicMainKeyword(saved.topic),
           subKeywords: Array.isArray(saved.subKeywords) ? saved.subKeywords : [],
-          storeUrl: saved.storeUrl || 'https://babsang.co.kr',
+          storeUrl: (!saved.storeUrl || saved.storeUrl === 'https://babsang.co.kr') ? 'https://ruahfnb848.flexg.shop/' : saved.storeUrl,
           trendData: saved.trendData || { ...buildTopicBuiltInIntel(saved.topic, saved.mainKeyword), sources: [], grounded: false, updatedAt: '' },
           post: saved.post,
           dateStr: saved.dateStr || formatTodayDot()
@@ -1807,7 +1807,7 @@
       style: 'review',
       mainKeyword,
       subKeywords,
-      storeUrl: 'https://babsang.co.kr',
+      storeUrl: 'https://ruahfnb848.flexg.shop/',
       trendData,
       post: generateTopicBlogPost(topic, 'review', mainKeyword, subKeywords, trendData),
       dateStr: formatTodayDot()
