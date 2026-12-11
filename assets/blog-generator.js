@@ -221,13 +221,21 @@
     return defaultProduct();
   }
 
-  function deriveMainKeyword(product) {
-    const raw = product.productName || '';
-    const clean = raw
+  function stripPackAndSymbols(raw) {
+    return String(raw || '')
       .replace(/\[[^\]]*\]/g, ' ')
-      .replace(/\d+\s*(구|kg|g|ml|L|팩|봉|개입|입)/gi, ' ')
+      .replace(/\([^)]*\)/g, ' ')
+      .replace(/\d+(?:\.\d+)?\s*(?:구|kg|g|ml|l|팩|봉|개입|개|입|병|캔|박스|포|통|매|묶음|세트|set)(?:\s*[*×xX+/,]\s*\d+(?:\.\d+)?\s*(?:구|kg|g|ml|l|팩|봉|개입|개|입|병|캔|박스|포|통|매|묶음|세트|set)?)*?/gi, ' ')
+      .replace(/\d+(?:\.\d+)?\s*(?:구|kg|g|ml|l|팩|봉|개입|개|입|병|캔|박스|포|통|매|묶음|세트|set)/gi, ' ')
+      .replace(/[*×+/,·•|~!@#$%^&=_\\]+/g, ' ')
+      .replace(/\b[xX]\b/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
+  }
+
+  function deriveMainKeyword(product) {
+    const raw = product.productName || '';
+    const clean = stripPackAndSymbols(raw);
     const bracket = raw.match(/\[([^\]]+)\]/);
     if (bracket && /난각번호|무항생제|유기농|국내산|친환경/.test(bracket[1]) && clean) {
       const words = clean.split(' ').filter(Boolean);
@@ -267,9 +275,9 @@
   /* ── Built-in Naver Trend Keywords, Step-by-Step Recipe & Pairings ── */
   function buildBuiltInTrendIntel(product, mainKeyword) {
     const kind = detectCategoryKind(product);
-    const kw = (mainKeyword || '').trim() || deriveMainKeyword(product);
+    const kw = (mainKeyword || '').replace(/[*×]+/g, '').replace(/\s+/g, ' ').trim() || deriveMainKeyword(product);
     const cleanName = (product.productName || kw).replace(/\[[^\]]*\]/g, '').trim();
-    const ingredientName = cleanName.replace(/\s*\d+(?:\.\d+)?\s*(g|kg|ml|L|구|팩|봉|개입|입)\b/gi, '').trim() || cleanName;
+    const ingredientName = stripPackAndSymbols(cleanName) || cleanName;
 
     const db = {
       ricecake: {
