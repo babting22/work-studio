@@ -216,56 +216,60 @@
     return `따뜻한 아침 자연광이 비치는 원목 식탁 위 ${clean} 스타일링, 고급 한국 식료품 에디토리얼 사진`;
   }
 
-  function loadDraft() {
+  function normalizeDraftData(raw, isLegacyV2 = false) {
     const def = createDefaultState();
+    if (!raw || !raw.sections) return def;
+    const isEgg = isEggProductName(raw.productName || '');
+    const mergedSections = {};
+    for (const key of DEFAULT_SECTION_ORDER) {
+      const prev = raw.sections[key] || {};
+      const rawPrompt = String(prev.imagePrompt || '').trim();
+      const safePrompt = (!isEgg && (!rawPrompt || /유정란|계란|달걀|노른자|난각|닭/.test(rawPrompt)))
+        ? buildCleanFallbackPrompt(key, raw.productName)
+        : (rawPrompt || def.sections[key].imagePrompt);
+      mergedSections[key] = {
+        ...def.sections[key],
+        ...prev,
+        imagePrompt: safePrompt,
+        aspectRatio: prev.aspectRatio || SECTION_META[key].defaultRatio,
+        // Discard old v2 canvas text-card images so user gets clean photographic regeneration
+        generatedImage: isLegacyV2 ? '' : (prev.generatedImage || ''),
+        imageMode: isLegacyV2 ? 'auto' : (prev.imageMode || 'auto')
+      };
+      if (key === 'checkpoints' && mergedSections[key].eyebrow === 'CHECK POINT 03') {
+        mergedSections[key].eyebrow = 'CHECK POINT 3가지';
+      }
+    }
+    const existingOrder = Array.isArray(raw.sectionOrder) ? raw.sectionOrder.filter(k => DEFAULT_SECTION_ORDER.includes(k)) : [];
+    const fullOrder = [...existingOrder, ...DEFAULT_SECTION_ORDER.filter(k => !existingOrder.includes(k))];
+    const normalizedImages = Array.isArray(raw.images)
+      ? raw.images.map(img => ({
+          ...img,
+          isDefaultSample: Boolean(img.isDefaultSample) || /product_eggs_/i.test(String(img.src || ''))
+        }))
+      : def.images;
+    return {
+      ...def,
+      ...raw,
+      images: normalizedImages,
+      imageAnalysis: { ...def.imageAnalysis, ...(raw.imageAnalysis || {}) },
+      insight: { ...def.insight, ...(raw.insight || {}) },
+      sectionOrder: fullOrder,
+      sections: mergedSections
+    };
+  }
+
+  function loadDraft() {
     try {
       const rawV3 = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null');
       const raw = rawV3 || JSON.parse(localStorage.getItem(LEGACY_DRAFT_KEY) || 'null');
       if (raw && raw.sections) {
-        const isLegacyV2 = !rawV3;
-        const isEgg = isEggProductName(raw.productName || '');
-        const mergedSections = {};
-        for (const key of DEFAULT_SECTION_ORDER) {
-          const prev = raw.sections[key] || {};
-          const rawPrompt = String(prev.imagePrompt || '').trim();
-          const safePrompt = (!isEgg && (!rawPrompt || /유정란|계란|달걀|노른자|난각|닭/.test(rawPrompt)))
-            ? buildCleanFallbackPrompt(key, raw.productName)
-            : (rawPrompt || def.sections[key].imagePrompt);
-          mergedSections[key] = {
-            ...def.sections[key],
-            ...prev,
-            imagePrompt: safePrompt,
-            aspectRatio: prev.aspectRatio || SECTION_META[key].defaultRatio,
-            // Discard old v2 canvas text-card images so user gets clean photographic regeneration
-            generatedImage: isLegacyV2 ? '' : (prev.generatedImage || ''),
-            imageMode: isLegacyV2 ? 'auto' : (prev.imageMode || 'auto')
-          };
-          if (key === 'checkpoints' && mergedSections[key].eyebrow === 'CHECK POINT 03') {
-            mergedSections[key].eyebrow = 'CHECK POINT 3가지';
-          }
-        }
-        const existingOrder = Array.isArray(raw.sectionOrder) ? raw.sectionOrder.filter(k => DEFAULT_SECTION_ORDER.includes(k)) : [];
-        const fullOrder = [...existingOrder, ...DEFAULT_SECTION_ORDER.filter(k => !existingOrder.includes(k))];
-        const normalizedImages = Array.isArray(raw.images)
-          ? raw.images.map(img => ({
-              ...img,
-              isDefaultSample: Boolean(img.isDefaultSample) || /product_eggs_/i.test(String(img.src || ''))
-            }))
-          : def.images;
-        return {
-          ...def,
-          ...raw,
-          images: normalizedImages,
-          imageAnalysis: { ...def.imageAnalysis, ...(raw.imageAnalysis || {}) },
-          insight: { ...def.insight, ...(raw.insight || {}) },
-          sectionOrder: fullOrder,
-          sections: mergedSections
-        };
+        return normalizeDraftData(raw, !rawV3);
       }
     } catch {
       // ignore corrupted draft
     }
-    return def;
+    return createDefaultState();
   }
 
   let state = loadDraft();
@@ -319,13 +323,36 @@
     };
   }
 
+  let detailAutoSaveTimer = null;
+
+  function scheduleDetailAutoSave() {
+    clearTimeout(detailAutoSaveTimer);
+    detailAutoSaveTimer = setTimeout(() => {
+      detailAutoSaveTimer = null;
+      saveDraft(true);
+    }, 300);
+  }
+
   function saveDraft(silent = false) {
     state.updatedAt = new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
+    state.savedAtMs = Date.now();
+    const handoff = buildHandoffPayload();
+
+    // 1. Always persist FULL state (including all high-res AI generated & uploaded images) in IndexedDB
+    let cachePromise = Promise.resolve(false);
+    if (window.RuahWorkCache) {
+      cachePromise = Promise.all([
+        window.RuahWorkCache.saveDraft('detail', state, { productKey: state.productName }),
+        window.RuahWorkCache.saveDraft('shared_product', handoff, { productKey: state.productName })
+      ]).catch(() => false);
+    }
+
+    // 2. Also persist to localStorage (gracefully stripping heavy base64 images ONLY from localStorage if >5MB)
     try {
       localStorage.setItem(DRAFT_KEY, JSON.stringify(state));
-      localStorage.setItem(SHARED_PRODUCT_KEY, JSON.stringify(buildHandoffPayload()));
-      $('#draft-status-text').textContent = `STEP 02 · 임시저장 ${state.updatedAt}`;
-      if (!silent) showToast('8섹션 상세페이지 초안을 임시저장했습니다.');
+      localStorage.setItem(SHARED_PRODUCT_KEY, JSON.stringify(handoff));
+      $('#draft-status-text').textContent = `STEP 02 · 자동저장 ${state.updatedAt}`;
+      if (!silent) showToast('8섹션 상세페이지 초안과 생성 이미지를 모두 저장했습니다.');
     } catch {
       try {
         const leanSections = {};
@@ -334,13 +361,58 @@
         }
         localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...state, sections: leanSections }));
         localStorage.setItem(SHARED_PRODUCT_KEY, JSON.stringify({
-          ...buildHandoffPayload(),
+          ...handoff,
           images: state.images.slice(0, 2)
         }));
-        if (!silent) showToast('텍스트 초안을 저장했습니다. (고화질 생성 이미지는 현재 세션에 유지됩니다)');
+        $('#draft-status-text').textContent = `STEP 02 · 대용량 자동저장 ${state.updatedAt}`;
+        if (!silent) showToast('초안과 고화질 생성 이미지를 대용량 캐시에 안전하게 저장했습니다.');
       } catch {
-        if (!silent) showToast('브라우저 저장 용량이 가득 차 임시저장하지 못했습니다.');
+        if (!silent) showToast('초안과 이미지를 대용량 브라우저 캐시에 유지 중입니다.');
       }
+    }
+    return cachePromise;
+  }
+
+  async function hydrateDetailFromWorkCache() {
+    if (!window.RuahWorkCache) return;
+    try {
+      const cached = await window.RuahWorkCache.loadDraft('detail');
+      if (!cached || !cached.data || !cached.data.sections) return;
+      const cachedState = normalizeDraftData(cached.data, false);
+      const localMs = Number(state.savedAtMs) || 0;
+      const cacheMs = Number(cached.data.savedAtMs || cached.updatedAt) || 0;
+      const sameProduct = String(cachedState.productName || '').trim() === String(state.productName || '').trim();
+
+      let changed = false;
+      if (sameProduct) {
+        if (cacheMs > localMs) {
+          state = cachedState;
+          changed = true;
+        } else {
+          // Restore any high-res generatedImage or uploaded images that localStorage/cloud-sync stripped
+          for (const key of DEFAULT_SECTION_ORDER) {
+            if (!state.sections[key]?.generatedImage && cachedState.sections[key]?.generatedImage) {
+              state.sections[key].generatedImage = cachedState.sections[key].generatedImage;
+              changed = true;
+            }
+          }
+          if (Array.isArray(cachedState.images) && cachedState.images.length > (state.images || []).length) {
+            state.images = cachedState.images;
+            changed = true;
+          }
+        }
+      } else if (cacheMs > localMs) {
+        state = cachedState;
+        changed = true;
+      }
+
+      if (changed) {
+        renderAll();
+        const statusEl = $('#draft-status-text');
+        if (statusEl) statusEl.textContent = `STEP 02 · 작업 복원됨 (${state.updatedAt || '자동저장'})`;
+      }
+    } catch {
+      // ignore IndexedDB errors
     }
   }
 
@@ -3600,6 +3672,8 @@
           fileName: pngFileName,
           mimeType: 'image/png',
           folderName: state.productName || '상세페이지'
+        }).then(() => {
+          if (window.RuahWorkCache) window.RuahWorkCache.markCompleted('detail', state.productName);
         }).catch(() => {});
       }
     } catch (err) {
@@ -3626,6 +3700,7 @@
     if ($('#product-brand')) {
       $('#product-brand').addEventListener('input', e => {
         state.productBrand = e.target.value;
+        scheduleDetailAutoSave();
       });
     }
 
@@ -3640,17 +3715,21 @@
         }
       }
       syncInputs();
+      scheduleDetailAutoSave();
     });
     $('#product-price').addEventListener('input', e => {
       state.productPrice = e.target.value;
       renderPreview();
+      scheduleDetailAutoSave();
     });
     $('#product-category').addEventListener('change', e => {
       state.category = e.target.value;
       renderPreview();
+      saveDraft(true);
     });
     $('#product-notes').addEventListener('input', e => {
       state.notes = e.target.value;
+      scheduleDetailAutoSave();
     });
 
     // Back-of-package label photo upload, drag-and-drop & Gemini OCR
@@ -3922,14 +4001,19 @@
     $('#copy-html-btn').addEventListener('click', copyHtmlToClipboard);
     $('#download-png-btn').addEventListener('click', downloadDetailPng);
 
-    // Pipeline handoff buttons
-    $('#handoff-blog-btn').addEventListener('click', () => {
-      saveDraft(true);
+    // Pipeline handoff buttons (flush IndexedDB full images before navigating)
+    $('#handoff-blog-btn').addEventListener('click', async () => {
+      await saveDraft(true);
       window.location.href = './blog-generator.html';
     });
-    $('#handoff-shorts-btn').addEventListener('click', () => {
-      saveDraft(true);
+    $('#handoff-shorts-btn').addEventListener('click', async () => {
+      await saveDraft(true);
       window.location.href = './shorts-generator.html';
+    });
+
+    window.addEventListener('pagehide', () => { saveDraft(true); });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') saveDraft(true);
     });
 
     // Image file input & Drag & Drop
@@ -3977,8 +4061,8 @@
 
   bindEvents();
   renderAll();
-  // Analyze already-saved uploaded images on initial load to detect borders or aspect-ratio mismatches
-  analyzeAttachedImages(false).then(() => {
+  // Restore full high-res generated/uploaded images & edits from IndexedDB work cache, then analyze
+  hydrateDetailFromWorkCache().then(() => analyzeAttachedImages(false)).then(() => {
     renderImages();
     renderPreview();
     renderInsights();

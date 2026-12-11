@@ -8,6 +8,8 @@
   const FB_LOCAL_CONFIG_KEY = 'ruah_firebase_local_config_v1';
   const WORKSPACE_ID_KEY = 'ruah_workspace_id_v1';
   const EDITOR_NAME_KEY = 'ruah_editor_name_v1';
+  const LOCAL_STAMPS_KEY = 'ruah_local_stamps_v1';
+  const nativeSetItem = Storage.prototype.setItem;
 
   const SYNC_KEY_MAP = {
     ruah_settlement_rows_v1: 'settlement_rows',
@@ -386,6 +388,68 @@
     }
   }
 
+  function readLocalStamps() {
+    try {
+      return JSON.parse(localStorage.getItem(LOCAL_STAMPS_KEY) || '{}') || {};
+    } catch {
+      return {};
+    }
+  }
+
+  function writeLocalStamp(docKey, isoStamp) {
+    try {
+      const map = readLocalStamps();
+      map[docKey] = isoStamp || new Date().toISOString();
+      nativeSetItem.call(window.localStorage, LOCAL_STAMPS_KEY, JSON.stringify(map));
+    } catch {
+      // ignore
+    }
+  }
+
+  function mergeRemotePreservingLocalMedia(storageKey, localRaw, remoteRaw) {
+    if (!localRaw || !remoteRaw) return remoteRaw;
+    try {
+      const localObj = JSON.parse(localRaw);
+      const remoteObj = JSON.parse(remoteRaw);
+      if (!localObj || !remoteObj || typeof localObj !== 'object' || typeof remoteObj !== 'object') {
+        return remoteRaw;
+      }
+      const localProd = String(localObj.productName || localObj.linkedProductName || '').trim();
+      const remoteProd = String(remoteObj.productName || remoteObj.linkedProductName || '').trim();
+      const sameProduct = !localProd || !remoteProd || localProd === remoteProd;
+      if (!sameProduct) return remoteRaw;
+
+      let preserved = false;
+      if (localObj.sections && remoteObj.sections && typeof remoteObj.sections === 'object') {
+        for (const secKey of Object.keys(remoteObj.sections)) {
+          const rSec = remoteObj.sections[secKey];
+          const lSec = localObj.sections[secKey];
+          if (rSec && lSec && !rSec.generatedImage && lSec.generatedImage) {
+            rSec.generatedImage = lSec.generatedImage;
+            preserved = true;
+          }
+        }
+      }
+      if (Array.isArray(localObj.images) && localObj.images.length > 0) {
+        const rImgs = Array.isArray(remoteObj.images) ? remoteObj.images : [];
+        if (rImgs.length < localObj.images.length) {
+          remoteObj.images = localObj.images;
+          preserved = true;
+        }
+      }
+      if (localObj.topic && remoteObj.topic && Array.isArray(localObj.topic.images) && localObj.topic.images.length > 0) {
+        const rTImgs = Array.isArray(remoteObj.topic.images) ? remoteObj.topic.images : [];
+        if (rTImgs.length < localObj.topic.images.length) {
+          remoteObj.topic.images = localObj.topic.images;
+          preserved = true;
+        }
+      }
+      return preserved ? JSON.stringify(remoteObj) : remoteRaw;
+    } catch {
+      return remoteRaw;
+    }
+  }
+
   /* ── Firestore Real-Time Sync Engine ─────────────────────── */
   function stateCollectionRef() {
     if (!fbDb) return null;
@@ -404,6 +468,7 @@
     try {
       const stamp = new Date().toISOString();
       remoteStampMap.set(docKey, stamp);
+      writeLocalStamp(docKey, stamp);
       await stateCollectionRef().doc(docKey).set({
         key: docKey,
         payload: safePayload,
@@ -424,13 +489,30 @@
   }
 
   function scheduleCloudPush(storageKey, rawValue) {
-    if (!fbDb || isApplyingRemote || !SYNC_KEY_MAP[storageKey]) return;
+    if (!SYNC_KEY_MAP[storageKey]) return;
+    writeLocalStamp(SYNC_KEY_MAP[storageKey], new Date().toISOString());
+    if (!fbDb || isApplyingRemote) return;
     if (pushTimers.has(storageKey)) clearTimeout(pushTimers.get(storageKey));
     pushTimers.set(storageKey, setTimeout(() => {
       pushTimers.delete(storageKey);
       pushStorageKeyToCloud(storageKey, rawValue);
-    }, 1100));
+    }, 900));
   }
+
+  function flushPendingCloudPushes() {
+    if (!fbDb || !pushTimers.size) return;
+    for (const [storageKey, timerId] of Array.from(pushTimers.entries())) {
+      clearTimeout(timerId);
+      pushTimers.delete(storageKey);
+      const val = localStorage.getItem(storageKey);
+      if (val) pushStorageKeyToCloud(storageKey, val);
+    }
+  }
+
+  window.addEventListener('pagehide', flushPendingCloudPushes);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flushPendingCloudPushes();
+  });
 
   async function pushAllLocalToCloud() {
     if (!fbDb) return 0;
@@ -445,11 +527,13 @@
     return pushed;
   }
 
-  async function pullAllFromCloud(reloadIfChanged = false) {
+  async function pullAllFromCloud(reloadIfChanged = false, forceRemote = false) {
     if (!fbDb) return 0;
     const snap = await stateCollectionRef().get();
+    const localStamps = readLocalStamps();
     let applied = 0;
     let metaChanged = false;
+    const keysToPushUp = [];
     isApplyingRemote = true;
     try {
       snap.forEach(doc => {
@@ -457,8 +541,39 @@
         const storageKey = DOC_TO_STORAGE_KEY[doc.id];
         if (!storageKey || !data || typeof data.payload !== 'string') return;
         const current = localStorage.getItem(storageKey);
-        if (current !== data.payload) {
-          localStorage.setItem(storageKey, data.payload);
+        const remoteMs = Date.parse(data.updatedAt || '') || 0;
+        const localMs = Date.parse(localStamps[doc.id] || '') || 0;
+
+        // If local draft is newer or equal (and not forced manual pull), never clobber local work!
+        if (!forceRemote && doc.id !== 'meta' && current && localMs > 0 && localMs >= remoteMs - 1500) {
+          if (localMs > remoteMs + 2000) {
+            keysToPushUp.push({ storageKey, value: current });
+          }
+          if (data.updatedAt) remoteStampMap.set(doc.id, String(data.updatedAt));
+          return;
+        }
+
+        // If remote payload is identical to our own 1MB-trimmed local payload, keep rich local copy untouched
+        if (!forceRemote && current) {
+          if (current === data.payload) {
+            if (data.updatedAt) remoteStampMap.set(doc.id, String(data.updatedAt));
+            return;
+          }
+          const trimmedCurrent = trimPayloadForFirestore(storageKey, current);
+          if (trimmedCurrent && trimmedCurrent === data.payload) {
+            if (data.updatedAt) remoteStampMap.set(doc.id, String(data.updatedAt));
+            return;
+          }
+        }
+
+        const mergedPayload = forceRemote ? data.payload : mergeRemotePreservingLocalMedia(storageKey, current, data.payload);
+        if (current !== mergedPayload) {
+          try {
+            localStorage.setItem(storageKey, mergedPayload);
+          } catch {
+            try { localStorage.setItem(storageKey, data.payload); } catch { /* ignore */ }
+          }
+          writeLocalStamp(doc.id, data.updatedAt || new Date().toISOString());
           if (doc.id === 'meta') metaChanged = true;
           else applied++;
         }
@@ -467,6 +582,8 @@
     } finally {
       isApplyingRemote = false;
     }
+    // Sync any newer local edits back up to Firestore without overwriting them
+    keysToPushUp.forEach(item => scheduleCloudPush(item.storageKey, item.value));
     if (metaChanged) {
       window.dispatchEvent(new CustomEvent('ruah:meta-updated', { detail: { fromRemote: true } }));
     }
@@ -558,8 +675,15 @@
               if (String(data.updatedBy || '').includes(clientSessionId.slice(-4))) return;
 
               const current = localStorage.getItem(storageKey);
-              if (current !== data.payload) {
-                localStorage.setItem(storageKey, data.payload);
+              const trimmedCurrent = current ? trimPayloadForFirestore(storageKey, current) : null;
+              if (current !== data.payload && (!trimmedCurrent || trimmedCurrent !== data.payload)) {
+                const mergedPayload = mergeRemotePreservingLocalMedia(storageKey, current, data.payload);
+                try {
+                  localStorage.setItem(storageKey, mergedPayload);
+                } catch {
+                  try { localStorage.setItem(storageKey, data.payload); } catch { /* ignore */ }
+                }
+                writeLocalStamp(doc.id, data.updatedAt || new Date().toISOString());
                 if (doc.id === 'meta') {
                   metaUpdated = true;
                 } else {
@@ -596,7 +720,6 @@
   }
 
   /* ── Transparent localStorage Write Hook ─────────────────── */
-  const nativeSetItem = Storage.prototype.setItem;
   Storage.prototype.setItem = function patchedSetItem(key, value) {
     nativeSetItem.call(this, key, value);
     if (this === window.localStorage && !isApplyingRemote && SYNC_KEY_MAP[key]) {
@@ -808,7 +931,7 @@
         return;
       }
       updateSyncUI('connecting', '팀 클라우드 데이터를 불러오는 중…');
-      const count = await pullAllFromCloud(false);
+      const count = await pullAllFromCloud(false, true);
       if (count > 0) {
         updateSyncUI('synced', `팀 최신 데이터 ${count}건을 반영했습니다. 새로고침합니다…`);
         setTimeout(() => window.location.reload(), 650);

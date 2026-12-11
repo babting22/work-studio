@@ -762,34 +762,204 @@
   }
 
   function saveShortsDraft() {
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const cacheTasks = [];
+
+    if (state.sourceMode === 'topic') {
+      const topicDraft = {
+        topic: state.topic,
+        duration: state.duration,
+        voice: state.voice,
+        bgmMood: state.bgmMood,
+        bgmVolume: state.bgmVolume,
+        scenes: state.scenes,
+        savedAt: nowIso,
+        savedAtMs: nowMs
+      };
+      if (window.RuahWorkCache) {
+        cacheTasks.push(window.RuahWorkCache.saveDraft('shorts_topic', topicDraft, { productKey: state.topic?.title }));
+      }
+      try {
+        localStorage.setItem(TOPIC_SHORTS_DRAFT_KEY, JSON.stringify(topicDraft));
+      } catch {
+        try {
+          localStorage.setItem(TOPIC_SHORTS_DRAFT_KEY, JSON.stringify({
+            ...topicDraft,
+            topic: { ...state.topic, images: (state.topic?.images || []).slice(0, 2) }
+          }));
+        } catch { /* IndexedDB holds full copy */ }
+      }
+    } else {
+      const shortsDraft = {
+        linkedProductName: state.product.productName,
+        duration: state.duration,
+        voice: state.voice,
+        bgmMood: state.bgmMood,
+        bgmVolume: state.bgmVolume,
+        scenes: state.scenes,
+        savedAt: nowIso,
+        savedAtMs: nowMs
+      };
+      const sharedProductPayload = {
+        ...state.product,
+        shortsDuration: state.duration,
+        shortsScenes: state.scenes,
+        savedAt: nowIso,
+        savedAtMs: nowMs
+      };
+      if (window.RuahWorkCache) {
+        cacheTasks.push(window.RuahWorkCache.saveDraft('shorts_product', { ...shortsDraft, productImages: state.product.images }, { productKey: state.product.productName }));
+        cacheTasks.push(window.RuahWorkCache.saveDraft('shared_product', sharedProductPayload, { productKey: state.product.productName }));
+      }
+      try {
+        localStorage.setItem(SHORTS_DRAFT_KEY, JSON.stringify(shortsDraft));
+      } catch { /* IndexedDB holds full copy */ }
+      try {
+        localStorage.setItem(SHARED_PRODUCT_KEY, JSON.stringify(sharedProductPayload));
+      } catch {
+        try {
+          localStorage.setItem(SHARED_PRODUCT_KEY, JSON.stringify({
+            ...sharedProductPayload,
+            images: (state.product.images || []).slice(0, 2)
+          }));
+        } catch { /* IndexedDB holds full copy */ }
+      }
+    }
+    return Promise.all(cacheTasks).catch(() => false);
+  }
+
+  async function hydrateShortsFromWorkCache() {
+    if (!window.RuahWorkCache) return;
     try {
+      let changed = false;
+
       if (state.sourceMode === 'topic') {
-        localStorage.setItem(TOPIC_SHORTS_DRAFT_KEY, JSON.stringify({
-          topic: state.topic,
-          duration: state.duration,
-          voice: state.voice,
-          bgmMood: state.bgmMood,
-          bgmVolume: state.bgmVolume,
-          scenes: state.scenes,
-          savedAt: new Date().toISOString()
-        }));
+        const [cachedTopicShared, cachedTopicShorts] = await Promise.all([
+          window.RuahWorkCache.loadDraft('shared_topic'),
+          window.RuahWorkCache.loadDraft('shorts_topic')
+        ]);
+        if (cachedTopicShared?.data?.images?.length > (state.topic?.images || []).length) {
+          state.topic.images = dedupeImageList(cachedTopicShared.data.images);
+          changed = true;
+        }
+        const localSaved = (() => { try { return JSON.parse(localStorage.getItem(TOPIC_SHORTS_DRAFT_KEY) || 'null'); } catch { return null; } })();
+        const localMs = Number(localSaved?.savedAtMs) || Date.parse(localSaved?.savedAt || '') || 0;
+        const cacheMs = Number(cachedTopicShorts?.data?.savedAtMs || cachedTopicShorts?.updatedAt) || 0;
+        if (cachedTopicShorts?.data?.scenes && cacheMs >= localMs) {
+          const mergedTopic = { ...defaultTopic(cachedTopicShorts.data.topic?.category), ...(cachedTopicShorts.data.topic || {}) };
+          if ((state.topic?.images || []).length > (mergedTopic.images || []).length) {
+            mergedTopic.images = state.topic.images;
+          }
+          mergedTopic.images = dedupeImageList(mergedTopic.images);
+          state.topic = mergedTopic;
+          state.duration = normalizeDuration(cachedTopicShorts.data.duration);
+          state.voice = normalizeVoiceId(cachedTopicShorts.data.voice);
+          state.bgmMood = normalizeBgmMood(cachedTopicShorts.data.bgmMood);
+          state.bgmVolume = Number.isFinite(Number(cachedTopicShorts.data.bgmVolume)) ? Number(cachedTopicShorts.data.bgmVolume) : state.bgmVolume;
+          state.scenes = enforceUniqueSceneImages(
+            cachedTopicShorts.data.scenes.map(s => ({ ...s, caption: sanitizeShortsCaption(s.caption) })),
+            state.topic.images
+          );
+          changed = true;
+        }
       } else {
-        localStorage.setItem(SHORTS_DRAFT_KEY, JSON.stringify({
-          linkedProductName: state.product.productName,
-          duration: state.duration,
-          voice: state.voice,
-          bgmMood: state.bgmMood,
-          bgmVolume: state.bgmVolume,
-          scenes: state.scenes
-        }));
-        localStorage.setItem(SHARED_PRODUCT_KEY, JSON.stringify({
-          ...state.product,
-          shortsDuration: state.duration,
-          shortsScenes: state.scenes
-        }));
+        const [cachedShared, cachedShorts] = await Promise.all([
+          window.RuahWorkCache.loadDraft('shared_product'),
+          window.RuahWorkCache.loadDraft('shorts_product')
+        ]);
+
+        // 1. Restore full image pool (detail AI photos + uploaded photos + 9:16 AI generated shorts scenes)
+        if (cachedShared?.data?.productName) {
+          const sameProd = String(cachedShared.data.productName).trim() === String(state.product.productName || '').trim();
+          const localSharedMs = Date.parse(state.product.savedAt || '') || Number(state.product.savedAtMs) || 0;
+          const cacheSharedMs = Number(cachedShared.data.savedAtMs || cachedShared.updatedAt) || 0;
+          if (sameProd && Array.isArray(cachedShared.data.images)) {
+            const mergedImgs = dedupeImageList([...(cachedShared.data.images || []), ...(state.product.images || [])]);
+            if (mergedImgs.length > (state.product.images || []).length) {
+              state.product = { ...state.product, images: mergedImgs };
+              changed = true;
+            }
+          } else if (!sameProd && cacheSharedMs > localSharedMs) {
+            state.product = { ...state.product, ...cachedShared.data, images: dedupeImageList(cachedShared.data.images || []) };
+            changed = true;
+          }
+        }
+
+        // 2. Restore saved scenes, voice, BGM settings & generated 9:16 images
+        const localSaved = (() => { try { return JSON.parse(localStorage.getItem(SHORTS_DRAFT_KEY) || 'null'); } catch { return null; } })();
+        const localMs = Number(localSaved?.savedAtMs) || Date.parse(localSaved?.savedAt || '') || 0;
+        const cacheMs = Number(cachedShorts?.data?.savedAtMs || cachedShorts?.updatedAt) || 0;
+        if (cachedShorts?.data?.scenes && String(cachedShorts.data.linkedProductName || '').trim() === String(state.product.productName || '').trim()) {
+          if (Array.isArray(cachedShorts.data.productImages) && cachedShorts.data.productImages.length) {
+            const mergedImgs = dedupeImageList([...(state.product.images || []), ...cachedShorts.data.productImages]);
+            if (mergedImgs.length > (state.product.images || []).length) {
+              state.product.images = mergedImgs;
+              changed = true;
+            }
+          }
+          if (cacheMs >= localMs) {
+            state.duration = normalizeDuration(cachedShorts.data.duration);
+            state.voice = normalizeVoiceId(cachedShorts.data.voice);
+            state.bgmMood = normalizeBgmMood(cachedShorts.data.bgmMood);
+            state.bgmVolume = Number.isFinite(Number(cachedShorts.data.bgmVolume)) ? Number(cachedShorts.data.bgmVolume) : state.bgmVolume;
+            state.scenes = enforceUniqueSceneImages(
+              cachedShorts.data.scenes.map(s => ({ ...s, caption: sanitizeShortsCaption(s.caption) })),
+              state.product.images
+            );
+            changed = true;
+          } else if (changed) {
+            state.scenes = enforceUniqueSceneImages(state.scenes, state.product.images);
+          }
+        } else if (changed) {
+          state.scenes = enforceUniqueSceneImages(state.scenes, state.product.images);
+        }
+      }
+
+      // 3. Restore cached AI TTS voices & AI-composed BGM audio Blobs from IndexedDB!
+      const [ttsRecords, bgmRecords] = await Promise.all([
+        window.RuahWorkCache.loadMediaByPrefix('tts::'),
+        window.RuahWorkCache.loadMediaByPrefix('bgm::')
+      ]);
+
+      let restoredAudioCount = 0;
+      for (const rec of ttsRecords) {
+        if (!rec || !rec.blob || !(rec.blob instanceof Blob)) continue;
+        const cacheKey = rec.meta?.cacheKey || String(rec.key || '').replace(/^tts::/, '');
+        if (!cacheKey || sceneAudioCache.has(cacheKey)) continue;
+        const url = URL.createObjectURL(rec.blob);
+        sceneAudioCache.set(cacheKey, {
+          blob: rec.blob,
+          url,
+          duration: Number(rec.meta?.duration) || 0,
+          voiceKey: rec.meta?.voiceKey || state.voice,
+          designed: Boolean(rec.meta?.designed)
+        });
+        restoredAudioCount++;
+      }
+
+      let restoredBgmCount = 0;
+      for (const rec of bgmRecords) {
+        if (!rec || !rec.blob || !(rec.blob instanceof Blob)) continue;
+        const bgmKey = rec.meta?.cacheKey || String(rec.key || '').replace(/^bgm::/, '');
+        if (!bgmKey || aiBgmCache.has(bgmKey)) continue;
+        const url = URL.createObjectURL(rec.blob);
+        aiBgmCache.set(bgmKey, {
+          blob: rec.blob,
+          url,
+          duration: Number(rec.meta?.duration) || 30,
+          isAi: true,
+          moodId: rec.meta?.moodId || 'auto',
+          label: rec.meta?.label || 'AI 맞춤 작곡 BGM'
+        });
+        restoredBgmCount++;
+      }
+
+      if (changed || restoredAudioCount > 0 || restoredBgmCount > 0) {
+        renderAll();
       }
     } catch {
-      // ignore quota error
+      // ignore IndexedDB errors
     }
   }
 
@@ -1489,6 +1659,16 @@
           const { url, duration } = await measureAudioBlobDuration(blob);
           const entry = { blob, url, duration: duration || 0, voiceKey: profile.id, designed: Boolean(designedVoiceId && att.label.includes('designed')) };
           sceneAudioCache.set(key, entry);
+          if (window.RuahWorkCache) {
+            const activeProdKey = state.sourceMode === 'topic' ? (state.topic?.title || '') : (state.product?.productName || '');
+            window.RuahWorkCache.saveMedia(`tts::${key}`, blob, {
+              cacheKey: key,
+              duration: entry.duration,
+              voiceKey: entry.voiceKey,
+              designed: entry.designed,
+              productKey: activeProdKey
+            });
+          }
           return entry;
         }
       } catch (err) {
@@ -2481,7 +2661,19 @@
         moodId: targetMoodId,
         label: `AI 맞춤 작곡 (${mood.label})`
       };
-      aiBgmCache.set(`${targetMoodId}::${subject}`, entry);
+      const bgmCacheKey = `${targetMoodId}::${subject}`;
+      aiBgmCache.set(bgmCacheKey, entry);
+      if (window.RuahWorkCache) {
+        const activeProdKey = state.sourceMode === 'topic' ? (state.topic?.title || '') : (state.product?.productName || '');
+        window.RuahWorkCache.saveMedia(`bgm::${bgmCacheKey}`, blob, {
+          cacheKey: bgmCacheKey,
+          duration: entry.duration,
+          isAi: true,
+          moodId: targetMoodId,
+          label: entry.label,
+          productKey: activeProdKey
+        });
+      }
       updateBgmStatusUI();
       await startBgmPreview();
       showToast(`"${subject}" 맞춤 저작권 무료 AI BGM 작곡을 완료했습니다!`);
@@ -3478,6 +3670,8 @@
           fileName: videoFileName,
           mimeType: mimeType || 'video/webm',
           folderName: itemTitle
+        }).then(() => {
+          if (window.RuahWorkCache) window.RuahWorkCache.markCompleted(isTopic ? 'shorts_topic' : 'shorts_product', itemTitle);
         }).catch(() => {});
       }
     } catch (err) {
@@ -3800,8 +3994,14 @@
     $('#copy-script-btn').addEventListener('click', copyScript);
     $('#download-srt-btn').addEventListener('click', downloadSrt);
     $('#render-video-btn').addEventListener('click', renderShortsVideo);
+
+    window.addEventListener('pagehide', () => { saveShortsDraft(); });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') saveShortsDraft();
+    });
   }
 
   bindEvents();
   renderAll();
+  hydrateShortsFromWorkCache();
 })();

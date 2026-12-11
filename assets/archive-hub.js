@@ -614,7 +614,7 @@
   }
 
   /* ── Restore Archived Work Back Into Active Studio ────────── */
-  function restoreArchiveRecord(record) {
+  async function restoreArchiveRecord(record) {
     if (!record || !record.payload) {
       showArchiveToast('이 기록에는 복원할 텍스트 초안 데이터가 없습니다.');
       return;
@@ -627,23 +627,52 @@
       return;
     }
 
+    const nowMs = Date.now();
+    const cacheTasks = [];
     let targetUrl = KIND_META[record.kind]?.page || 'detail-builder.html';
-    if (parsed.detail_draft) localStorage.setItem('ruah_detail_draft_v3', JSON.stringify(parsed.detail_draft));
-    if (parsed.shared_product) localStorage.setItem('ruah_shared_product_v1', JSON.stringify(parsed.shared_product));
-    if (parsed.blog_draft) localStorage.setItem('ruah_blog_draft_v2', JSON.stringify(parsed.blog_draft));
+    if (parsed.detail_draft) {
+      const obj = { ...parsed.detail_draft, savedAtMs: nowMs };
+      try { localStorage.setItem('ruah_detail_draft_v3', JSON.stringify(obj)); } catch {}
+      if (window.RuahWorkCache) cacheTasks.push(window.RuahWorkCache.saveDraft('detail', obj, { productKey: obj.productName }));
+    }
+    if (parsed.shared_product) {
+      const obj = { ...parsed.shared_product, savedAtMs: nowMs };
+      try { localStorage.setItem('ruah_shared_product_v1', JSON.stringify(obj)); } catch {}
+      if (window.RuahWorkCache) cacheTasks.push(window.RuahWorkCache.saveDraft('shared_product', obj, { productKey: obj.productName }));
+    }
+    if (parsed.blog_draft) {
+      const obj = { ...parsed.blog_draft, savedAtMs: nowMs };
+      try { localStorage.setItem('ruah_blog_draft_v2', JSON.stringify(obj)); } catch {}
+      if (window.RuahWorkCache) cacheTasks.push(window.RuahWorkCache.saveDraft('blog_product', obj, { productKey: obj.linkedProductName }));
+    }
     if (parsed.topic_blog_draft) {
-      localStorage.setItem('ruah_topic_blog_draft_v1', JSON.stringify(parsed.topic_blog_draft));
+      const obj = { ...parsed.topic_blog_draft, savedAtMs: nowMs };
+      try { localStorage.setItem('ruah_topic_blog_draft_v1', JSON.stringify(obj)); } catch {}
+      if (window.RuahWorkCache) cacheTasks.push(window.RuahWorkCache.saveDraft('blog_topic', obj, { productKey: obj.topic?.title }));
       if (record.kind === 'blog' || record.kind === 'topic_bundle') targetUrl = 'blog-generator.html?mode=topic';
     }
-    if (parsed.shared_topic) localStorage.setItem('ruah_shared_topic_v1', JSON.stringify(parsed.shared_topic));
-    if (parsed.shorts_draft) localStorage.setItem('ruah_shorts_draft_v1', JSON.stringify(parsed.shorts_draft));
+    if (parsed.shared_topic) {
+      const obj = { ...parsed.shared_topic, savedAtMs: nowMs };
+      try { localStorage.setItem('ruah_shared_topic_v1', JSON.stringify(obj)); } catch {}
+      if (window.RuahWorkCache) cacheTasks.push(window.RuahWorkCache.saveDraft('shared_topic', obj, { productKey: obj.title }));
+    }
+    if (parsed.shorts_draft) {
+      const obj = { ...parsed.shorts_draft, savedAtMs: nowMs };
+      try { localStorage.setItem('ruah_shorts_draft_v1', JSON.stringify(obj)); } catch {}
+      if (window.RuahWorkCache) cacheTasks.push(window.RuahWorkCache.saveDraft('shorts_product', obj, { productKey: obj.linkedProductName }));
+    }
     if (parsed.topic_shorts_draft) {
-      localStorage.setItem('ruah_topic_shorts_draft_v1', JSON.stringify(parsed.topic_shorts_draft));
+      const obj = { ...parsed.topic_shorts_draft, savedAtMs: nowMs };
+      try { localStorage.setItem('ruah_topic_shorts_draft_v1', JSON.stringify(obj)); } catch {}
+      if (window.RuahWorkCache) cacheTasks.push(window.RuahWorkCache.saveDraft('shorts_topic', obj, { productKey: obj.topic?.title }));
       if (record.kind === 'shorts') targetUrl = 'shorts-generator.html?mode=topic';
     }
 
+    if (cacheTasks.length) {
+      await Promise.all(cacheTasks).catch(() => {});
+    }
     showArchiveToast(`'${record.title}' 초안을 스튜디오로 복원했습니다! 해당 페이지로 이동합니다…`);
-    setTimeout(() => { window.location.href = targetUrl; }, 500);
+    setTimeout(() => { window.location.href = targetUrl; }, 450);
   }
 
   function exportArchiveCsv(records) {

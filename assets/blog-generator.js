@@ -2143,77 +2143,220 @@
     return lines.join('\n');
   }
 
+  let blogAutoSaveTimer = null;
+
+  function scheduleBlogAutoSave() {
+    clearTimeout(blogAutoSaveTimer);
+    blogAutoSaveTimer = setTimeout(() => {
+      blogAutoSaveTimer = null;
+      saveBlogDraft(true);
+    }, 300);
+  }
+
+  function flushBlogAutoSave() {
+    if (blogAutoSaveTimer) {
+      clearTimeout(blogAutoSaveTimer);
+      blogAutoSaveTimer = null;
+    }
+    saveBlogDraft(true);
+  }
+
   function saveBlogDraft(silent = false) {
     const nowTime = new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
     const selectedTrends = (state.trendData?.hotKeywords || []).filter(k => k.selected).map(k => k.keyword);
+    const cacheTasks = [];
 
-    try {
-      if (state.sourceMode === 'topic') {
-        localStorage.setItem(TOPIC_BLOG_DRAFT_KEY, JSON.stringify({
-          topic: state.topic,
-          style: state.style,
-          mainKeyword: state.mainKeyword,
-          subKeywords: state.subKeywords,
-          storeUrl: state.storeUrl,
-          trendData: state.trendData,
-          post: state.post,
-          dateStr: state.dateStr,
-          savedAt: new Date().toISOString()
-        }));
+    if (state.sourceMode === 'topic') {
+      const topicDraft = {
+        topic: state.topic,
+        style: state.style,
+        mainKeyword: state.mainKeyword,
+        subKeywords: state.subKeywords,
+        storeUrl: state.storeUrl,
+        trendData: state.trendData,
+        post: state.post,
+        dateStr: state.dateStr,
+        savedAt: nowIso,
+        savedAtMs: nowMs
+      };
+      const sharedTopicPayload = {
+        category: state.topic.category,
+        title: state.topic.title,
+        region: state.topic.region,
+        notes: state.topic.notes,
+        includeBrandCta: state.topic.includeBrandCta,
+        mainKeyword: state.mainKeyword,
+        trendingKeywords: selectedTrends,
+        blogTitle: state.post.title,
+        guideTitle: state.post.recipe?.title || '',
+        steps: (state.post.recipe?.steps || []).map(s => s.title),
+        pairings: (state.post.pairings || []).map(p => p.name),
+        hashtags: state.post.hashtags,
+        images: state.topic.images || [],
+        storeUrl: state.storeUrl,
+        savedAt: nowIso,
+        savedAtMs: nowMs
+      };
 
-        // Share independent topic payload for Module 4 (Independent Topic Shorts!)
-        localStorage.setItem(SHARED_TOPIC_KEY, JSON.stringify({
-          category: state.topic.category,
-          title: state.topic.title,
-          region: state.topic.region,
-          notes: state.topic.notes,
-          includeBrandCta: state.topic.includeBrandCta,
-          mainKeyword: state.mainKeyword,
-          trendingKeywords: selectedTrends,
-          blogTitle: state.post.title,
-          guideTitle: state.post.recipe?.title || '',
-          steps: (state.post.recipe?.steps || []).map(s => s.title),
-          pairings: (state.post.pairings || []).map(p => p.name),
-          hashtags: state.post.hashtags,
-          images: state.topic.images || [],
-          storeUrl: state.storeUrl,
-          savedAt: new Date().toISOString()
-        }));
-      } else {
-        localStorage.setItem(BLOG_DRAFT_KEY, JSON.stringify({
-          linkedProductName: state.product.productName,
-          style: state.style,
-          mainKeyword: state.mainKeyword,
-          subKeywords: state.subKeywords,
-          storeUrl: state.storeUrl,
-          trendData: state.trendData,
-          post: state.post,
-          dateStr: state.dateStr,
-          savedAt: new Date().toISOString()
-        }));
-
-        // Enrich shared product payload for Module 4 (Shorts / Naver Clip Generator) & persist blog photos
-        const shared = loadSharedProduct();
-        localStorage.setItem(SHARED_PRODUCT_KEY, JSON.stringify({
-          ...shared,
-          images: state.product.images,
-          blogTitle: state.post.title,
-          blogMainKeyword: state.mainKeyword,
-          blogTrendingKeywords: selectedTrends,
-          blogIntro: state.post.intro,
-          blogRecipeTitle: state.post.recipe?.title || '',
-          blogRecipeSteps: (state.post.recipe?.steps || []).map(s => s.title),
-          blogPairings: (state.post.pairings || []).map(p => p.name),
-          blogHashtags: state.post.hashtags,
-          storeUrl: state.storeUrl
-        }));
+      if (window.RuahWorkCache) {
+        cacheTasks.push(window.RuahWorkCache.saveDraft('blog_topic', topicDraft, { productKey: state.topic.title }));
+        cacheTasks.push(window.RuahWorkCache.saveDraft('shared_topic', sharedTopicPayload, { productKey: state.topic.title }));
       }
 
-      const modeTag = state.sourceMode === 'topic' ? `독립 주제(${TOPIC_CATEGORY_META[state.topic.category]?.name || '자유'})` : '상세페이지 연동';
-      $('#blog-status-text').textContent = `STEP 03 · ${modeTag} 저장 ${nowTime}`;
-      if (!silent) showToast(`${modeTag} 장문 블로그 초안을 저장했습니다.`);
+      try {
+        localStorage.setItem(TOPIC_BLOG_DRAFT_KEY, JSON.stringify(topicDraft));
+      } catch {
+        try {
+          localStorage.setItem(TOPIC_BLOG_DRAFT_KEY, JSON.stringify({
+            ...topicDraft,
+            topic: { ...state.topic, images: [] }
+          }));
+        } catch { /* IndexedDB holds full copy */ }
+      }
+      try {
+        localStorage.setItem(SHARED_TOPIC_KEY, JSON.stringify(sharedTopicPayload));
+      } catch {
+        try {
+          localStorage.setItem(SHARED_TOPIC_KEY, JSON.stringify({
+            ...sharedTopicPayload,
+            images: (state.topic.images || []).slice(0, 2)
+          }));
+        } catch { /* IndexedDB holds full copy */ }
+      }
+    } else {
+      const blogDraft = {
+        linkedProductName: state.product.productName,
+        style: state.style,
+        mainKeyword: state.mainKeyword,
+        subKeywords: state.subKeywords,
+        storeUrl: state.storeUrl,
+        trendData: state.trendData,
+        post: state.post,
+        dateStr: state.dateStr,
+        savedAt: nowIso,
+        savedAtMs: nowMs
+      };
+      const shared = loadSharedProduct();
+      const sharedProductPayload = {
+        ...shared,
+        ...state.product,
+        images: state.product.images,
+        blogTitle: state.post.title,
+        blogMainKeyword: state.mainKeyword,
+        blogTrendingKeywords: selectedTrends,
+        blogIntro: state.post.intro,
+        blogRecipeTitle: state.post.recipe?.title || '',
+        blogRecipeSteps: (state.post.recipe?.steps || []).map(s => s.title),
+        blogPairings: (state.post.pairings || []).map(p => p.name),
+        blogHashtags: state.post.hashtags,
+        storeUrl: state.storeUrl,
+        savedAt: nowIso,
+        savedAtMs: nowMs
+      };
+
+      if (window.RuahWorkCache) {
+        cacheTasks.push(window.RuahWorkCache.saveDraft('blog_product', { ...blogDraft, productImages: state.product.images }, { productKey: state.product.productName }));
+        cacheTasks.push(window.RuahWorkCache.saveDraft('shared_product', sharedProductPayload, { productKey: state.product.productName }));
+      }
+
+      try {
+        localStorage.setItem(BLOG_DRAFT_KEY, JSON.stringify(blogDraft));
+      } catch { /* IndexedDB holds full copy */ }
+      try {
+        localStorage.setItem(SHARED_PRODUCT_KEY, JSON.stringify(sharedProductPayload));
+      } catch {
+        try {
+          localStorage.setItem(SHARED_PRODUCT_KEY, JSON.stringify({
+            ...sharedProductPayload,
+            images: (state.product.images || []).slice(0, 2)
+          }));
+        } catch { /* IndexedDB holds full copy */ }
+      }
+    }
+
+    const modeTag = state.sourceMode === 'topic' ? `독립 주제(${TOPIC_CATEGORY_META[state.topic.category]?.name || '자유'})` : '상세페이지 연동';
+    const statusEl = $('#blog-status-text');
+    if (statusEl) statusEl.textContent = `STEP 03 · ${modeTag} 자동저장 ${nowTime}`;
+    if (!silent) showToast(`${modeTag} 장문 블로그 초안과 사진을 모두 저장했습니다.`);
+    return Promise.all(cacheTasks).catch(() => false);
+  }
+
+  async function hydrateBlogFromWorkCache() {
+    if (!window.RuahWorkCache) return;
+    try {
+      let changed = false;
+      if (state.sourceMode === 'topic') {
+        const cachedTopic = await window.RuahWorkCache.loadDraft('blog_topic');
+        const localSaved = (() => { try { return JSON.parse(localStorage.getItem(TOPIC_BLOG_DRAFT_KEY) || 'null'); } catch { return null; } })();
+        const localMs = Number(localSaved?.savedAtMs) || Date.parse(localSaved?.savedAt || '') || 0;
+        const cacheMs = Number(cachedTopic?.data?.savedAtMs || cachedTopic?.updatedAt) || 0;
+        if (cachedTopic?.data?.post?.recipe) {
+          if (cacheMs > localMs) {
+            state.topic = { ...defaultTopicState(cachedTopic.data.topic?.category), ...(cachedTopic.data.topic || {}) };
+            state.style = cachedTopic.data.style || state.style;
+            state.mainKeyword = cachedTopic.data.mainKeyword || state.mainKeyword;
+            state.subKeywords = Array.isArray(cachedTopic.data.subKeywords) ? cachedTopic.data.subKeywords : state.subKeywords;
+            state.storeUrl = cachedTopic.data.storeUrl || state.storeUrl;
+            state.trendData = cachedTopic.data.trendData || state.trendData;
+            state.post = cachedTopic.data.post;
+            state.dateStr = cachedTopic.data.dateStr || state.dateStr;
+            changed = true;
+          } else if (Array.isArray(cachedTopic.data.topic?.images) && cachedTopic.data.topic.images.length > (state.topic.images || []).length) {
+            state.topic.images = cachedTopic.data.topic.images;
+            changed = true;
+          }
+        }
+      } else {
+        const [cachedShared, cachedBlog] = await Promise.all([
+          window.RuahWorkCache.loadDraft('shared_product'),
+          window.RuahWorkCache.loadDraft('blog_product')
+        ]);
+
+        // 1. Restore full high-res product images from IndexedDB shared_product (e.g. AI generated images from Detail Builder)
+        if (cachedShared?.data?.productName) {
+          const sameProd = String(cachedShared.data.productName).trim() === String(state.product.productName || '').trim();
+          const localSharedMs = Date.parse(state.product.savedAt || '') || Number(state.product.savedAtMs) || 0;
+          const cacheSharedMs = Number(cachedShared.data.savedAtMs || cachedShared.updatedAt) || 0;
+          if (sameProd && Array.isArray(cachedShared.data.images) && cachedShared.data.images.length > (state.product.images || []).length) {
+            state.product = { ...state.product, images: cachedShared.data.images };
+            changed = true;
+          } else if (!sameProd && cacheSharedMs > localSharedMs) {
+            state.product = { ...state.product, ...cachedShared.data, isLinked: true };
+            changed = true;
+          }
+        }
+
+        // 2. Restore latest edited blog draft & photos for the active product
+        const localSaved = (() => { try { return JSON.parse(localStorage.getItem(BLOG_DRAFT_KEY) || 'null'); } catch { return null; } })();
+        const localMs = Number(localSaved?.savedAtMs) || Date.parse(localSaved?.savedAt || '') || 0;
+        const cacheMs = Number(cachedBlog?.data?.savedAtMs || cachedBlog?.updatedAt) || 0;
+        if (cachedBlog?.data?.post?.recipe && String(cachedBlog.data.linkedProductName || '').trim() === String(state.product.productName || '').trim()) {
+          if (cacheMs >= localMs) {
+            state.style = cachedBlog.data.style || state.style;
+            state.mainKeyword = cachedBlog.data.mainKeyword || state.mainKeyword;
+            state.subKeywords = Array.isArray(cachedBlog.data.subKeywords) ? cachedBlog.data.subKeywords : state.subKeywords;
+            state.storeUrl = cachedBlog.data.storeUrl || state.storeUrl;
+            state.trendData = cachedBlog.data.trendData || state.trendData;
+            state.post = cachedBlog.data.post;
+            state.dateStr = cachedBlog.data.dateStr || state.dateStr;
+            if (Array.isArray(cachedBlog.data.productImages) && cachedBlog.data.productImages.length >= (state.product.images || []).length) {
+              state.product.images = cachedBlog.data.productImages;
+            }
+            changed = true;
+          } else if (Array.isArray(cachedBlog.data.productImages) && cachedBlog.data.productImages.length > (state.product.images || []).length) {
+            state.product.images = cachedBlog.data.productImages;
+            changed = true;
+          }
+        }
+      }
+
+      if (changed) {
+        renderAll();
+      }
     } catch {
-      showToast('브라우저 저장 공간에 초안을 저장하지 못했습니다.');
+      // ignore IndexedDB errors
     }
   }
 
@@ -3044,12 +3187,13 @@
         ${(p.hashtags || []).map(t => `#${safeText(String(t).replace(/^#/, ''))}`).join(' ')}
       </p>`;
 
-    // Bind inline contenteditable syncing
+    // Bind inline contenteditable syncing (with immediate debounced auto-save!)
     canvas.querySelectorAll('[data-edit-post]').forEach(el => {
       el.addEventListener('input', () => {
         state.post[el.dataset.editPost] = el.innerText.trim();
         if (el.dataset.editPost === 'title') renderTitleCandidates();
         renderSeoAndStats();
+        scheduleBlogAutoSave();
       });
     });
 
@@ -3059,6 +3203,7 @@
         if (!Array.isArray(state.post.captions)) state.post.captions = [];
         state.post.captions[idx] = el.textContent.trim();
         renderSeoAndStats();
+        scheduleBlogAutoSave();
       });
     });
 
@@ -3067,6 +3212,7 @@
         const idx = Number(el.dataset.editSec);
         state.post.sections[idx][el.dataset.editField] = el.innerText.trim();
         renderSeoAndStats();
+        scheduleBlogAutoSave();
       });
     });
 
@@ -3076,6 +3222,7 @@
         const field = el.dataset.editRecipe;
         state.post.recipe[field] = el.innerText.replace(/^3\.\s*/, '').trim();
         renderSeoAndStats();
+        scheduleBlogAutoSave();
       });
     });
 
@@ -3085,6 +3232,7 @@
         if (state.post.recipe?.ingredients) {
           state.post.recipe.ingredients[idx] = el.textContent.trim();
           renderSeoAndStats();
+          scheduleBlogAutoSave();
         }
       });
     });
@@ -3096,6 +3244,7 @@
         if (state.post.recipe?.steps?.[idx]) {
           state.post.recipe.steps[idx][field] = el.innerText.trim();
           renderSeoAndStats();
+          scheduleBlogAutoSave();
         }
       });
     });
@@ -3107,6 +3256,7 @@
         if (state.post.pairings?.[idx]) {
           state.post.pairings[idx][field] = el.innerText.trim();
           renderSeoAndStats();
+          scheduleBlogAutoSave();
         }
       });
     });
@@ -3118,6 +3268,7 @@
         if (state.post.faqs?.[idx]) {
           state.post.faqs[idx][field] = el.innerText.replace(/^Q\.\s*/, '').trim();
           renderSeoAndStats();
+          scheduleBlogAutoSave();
         }
       });
     });
@@ -4019,6 +4170,8 @@
           fileName: zipFileName,
           mimeType: 'application/zip',
           folderName: itemTitle
+        }).then(() => {
+          if (window.RuahWorkCache) window.RuahWorkCache.markCompleted(isTopic ? 'blog_topic' : 'blog_product', itemTitle);
         }).catch(() => {});
       }
     } finally {
@@ -4207,6 +4360,8 @@
               fileName: `네이버블로그_완료백업_${safeFile}.zip`,
               mimeType: 'application/zip',
               folderName: itemTitle
+            }).then(() => {
+              if (window.RuahWorkCache) window.RuahWorkCache.markCompleted(isTopic ? 'blog_topic' : 'blog_product', itemTitle);
             }).catch(() => {});
           } catch {
             // non-fatal background backup
@@ -4375,16 +4530,19 @@
         state.mainKeyword = deriveTopicMainKeyword(state.topic);
         $('#main-keyword').value = state.mainKeyword;
         renderSeoAndStats();
+        scheduleBlogAutoSave();
       });
     }
     if ($('#topic-region-input')) {
       $('#topic-region-input').addEventListener('input', e => {
         state.topic.region = e.target.value;
+        scheduleBlogAutoSave();
       });
     }
     if ($('#topic-notes-input')) {
       $('#topic-notes-input').addEventListener('input', e => {
         state.topic.notes = e.target.value;
+        scheduleBlogAutoSave();
       });
     }
     if ($('#topic-brand-cta-toggle')) {
@@ -4413,11 +4571,13 @@
       const naverSearchLink = $('#naver-blog-search-link');
       if (naverSearchLink) naverSearchLink.href = `https://search.naver.com/search.naver?where=blog&query=${q}`;
       renderSeoAndStats();
+      scheduleBlogAutoSave();
     });
 
     $('#store-url').addEventListener('input', e => {
       state.storeUrl = e.target.value.trim();
       renderBlogPreview();
+      scheduleBlogAutoSave();
       renderSeoAndStats();
     });
 
@@ -4622,11 +4782,16 @@
     $('#publish-draft-btn').addEventListener('click', () => saveBlogDraft(false));
 
     // Handoff to Module 4 (Shorts / Naver Clip) preserving active mode!
-    $('#handoff-shorts-btn').addEventListener('click', () => {
-      saveBlogDraft(true);
+    $('#handoff-shorts-btn').addEventListener('click', async () => {
+      await saveBlogDraft(true);
       window.location.href = state.sourceMode === 'topic'
         ? './shorts-generator.html?mode=topic'
         : './shorts-generator.html';
+    });
+
+    window.addEventListener('pagehide', flushBlogAutoSave);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') flushBlogAutoSave();
     });
 
     window.addEventListener('ruah:apikey-changed', renderLeftPanel);
@@ -4634,6 +4799,7 @@
 
   bindEvents();
   renderAll();
+  hydrateBlogFromWorkCache();
   updateExtStatusUI();
   window.postMessage({ source: 'RUAH_STUDIO', type: 'RUAH_PING_EXT' }, '*');
   setTimeout(() => {
