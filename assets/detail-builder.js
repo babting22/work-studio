@@ -3684,6 +3684,183 @@
     }
   }
 
+  /* ── Autonomous Sharpest Product Image Fetch + Auto Cutout & Background Composite ── */
+  function getRuahWorkerConfig() {
+    const cfg = window.RUAH_CLOUD_CONFIG || {};
+    const workerUrl = String(localStorage.getItem('ruah_telegram_worker_url_v1') || cfg.TELEGRAM_WORKER_URL || '')
+      .trim()
+      .replace(/\/+$/, '');
+    const secret = String(cfg.ACCESS_PIN || 'ruah2026').trim();
+    return { workerUrl, secret };
+  }
+
+  function resizeDataUrlIfNeeded(dataUrl, maxW = 1200) {
+    return new Promise(resolve => {
+      const img = new Image();
+      img.onerror = () => resolve(dataUrl);
+      img.onload = () => {
+        const w = img.naturalWidth || img.width;
+        const h = img.naturalHeight || img.height;
+        if (!w || !h || w <= maxW) {
+          resolve(dataUrl);
+          return;
+        }
+        const scale = maxW / w;
+        const c = document.createElement('canvas');
+        c.width = Math.round(w * scale);
+        c.height = Math.round(h * scale);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        resolve(c.toDataURL('image/jpeg', 0.88));
+      };
+      img.src = dataUrl;
+    });
+  }
+
+  function showSerperSetupGuideModal() {
+    let overlay = document.getElementById('serper-setup-modal');
+    if (!overlay) {
+      overlay = document.createElement('div');
+      overlay.id = 'serper-setup-modal';
+      overlay.className = 'fixed inset-0 z-50 bg-light-inverse-surface/50 backdrop-blur-[2px] flex items-center justify-center p-md';
+      overlay.innerHTML = `
+        <div class="w-full max-w-lg bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-xl shadow-xl flex flex-col gap-md">
+          <div class="flex items-start justify-between gap-sm">
+            <div>
+              <h2 class="font-title text-title-md text-light-on-surface">구글 이미지 자동수집 키 1회 설정 (무료 2,500회)</h2>
+              <p class="font-label text-label-sm text-light-on-surface-variant mt-0.5">신용카드 등록 없이 구글 로그인만으로 30초 만에 발급됩니다.</p>
+            </div>
+            <button type="button" id="serper-guide-close" class="w-8 h-8 inline-flex items-center justify-center rounded hover:bg-light-surface-container-low">
+              <span class="material-symbols-outlined text-title-md">close</span>
+            </button>
+          </div>
+          <ol class="list-decimal pl-5 flex flex-col gap-xs font-body text-body-sm text-light-on-surface leading-relaxed">
+            <li><a href="https://serper.dev" target="_blank" rel="noopener" class="text-light-primary underline font-bold">serper.dev</a> 접속 → 구글 계정으로 로그인 (카드 등록 불필요 · 무료 2,500회 제공)</li>
+            <li>좌측 <b>API Key</b> 메뉴에서 키 복사</li>
+            <li>Cloudflare Workers(<code>ruah-telegram-bot</code>) → <b>Settings → Variables and Secrets → Add</b>에 변수명 <code>SERPER_API_KEY</code> 로 붙여넣고 저장</li>
+          </ol>
+          <p class="p-sm rounded bg-light-surface-container-low font-label text-label-sm text-light-on-surface-variant">
+            💡 키 설정 전에도 웹에서 상품 사진 우클릭 → <b>이미지 복사</b> 후 이 화면에서 <b>Ctrl + V</b>를 누르면 바로 첨부됩니다!
+          </p>
+          <div class="flex justify-end">
+            <button type="button" id="serper-guide-ok" class="px-lg py-sm rounded bg-light-primary text-light-on-primary font-label text-label-md">확인</button>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(overlay);
+      const close = () => overlay.classList.add('hidden');
+      overlay.querySelector('#serper-guide-close').addEventListener('click', close);
+      overlay.querySelector('#serper-guide-ok').addEventListener('click', close);
+      overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
+    }
+    overlay.classList.remove('hidden');
+  }
+
+  let isAutoFetchingImage = false;
+
+  async function autoFetchAndComposeProductImage(silent = false) {
+    if (isAutoFetchingImage) return false;
+    const query = [state.productBrand, state.productName]
+      .filter(Boolean)
+      .join(' ')
+      .replace(/\[[^\]]*\]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!query) {
+      if (!silent) showToast('먼저 상품명을 입력해 주세요.');
+      return false;
+    }
+
+    const { workerUrl, secret } = getRuahWorkerConfig();
+    if (!workerUrl) {
+      if (!silent) showToast('Cloudflare Worker 주소가 설정되지 않았습니다.');
+      return false;
+    }
+
+    isAutoFetchingImage = true;
+    const btn = $('#auto-fetch-compose-btn');
+    const lbl = $('#auto-fetch-compose-label');
+    if (btn) btn.disabled = true;
+    if (lbl) lbl.textContent = '선명한 이미지 선별 중…';
+
+    try {
+      const res = await fetch(`${workerUrl}/api/auto-product-image`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Studio-Secret': secret },
+        body: JSON.stringify({ query, secret })
+      });
+      const data = await res.json();
+      if (!data.ok || !data.best?.dataUrl) {
+        const missingKey = /SERPER_API_KEY/i.test(data.error || '');
+        if (!silent) {
+          if (missingKey) showSerperSetupGuideModal();
+          else showToast(`자동 이미지 수집 실패: ${data.error || '결과 없음'}`);
+        }
+        return false;
+      }
+
+      if (!isEggProductName(state.productName)) {
+        state.images = (state.images || []).filter(i => !i.isDefaultSample);
+      }
+
+      const compactUrl = await resizeDataUrlIfNeeded(data.best.dataUrl, 1200);
+      const cleanTitle = (state.productName || query).replace(/\[[^\]]*\]/g, '').trim().slice(0, 18);
+      const imgObj = {
+        id: `auto-${Date.now().toString(36)}`,
+        name: `자동선별_${cleanTitle}`,
+        src: compactUrl,
+        originalSrc: compactUrl,
+        slot: 'hero',
+        source: 'serper_auto',
+        needsAutoCompose: false,
+        isDefaultSample: false
+      };
+      // Place sharpest auto-selected product image at slot 0 (hero)
+      state.images = [imgObj, ...(state.images || []).filter(x => x.source !== 'serper_auto')];
+      renderImages();
+
+      if (lbl) lbl.textContent = 'AI 누끼·배경합성 중…';
+      if (!silent) showToast(`가장 선명한 상품 이미지(${data.best.width || '?'}×${data.best.height || '?'})를 선별했습니다. 자동 누끼·배경합성을 진행합니다…`);
+
+      await composeUploadedProductImage(imgObj, true);
+      await analyzeAttachedImages(false);
+      renderAll();
+      saveDraft(true);
+
+      if (!silent) {
+        showToast(`"${cleanTitle}" 최상 화질 이미지 자동 선별 + 누끼·배경합성을 완료했습니다!`);
+      }
+      return true;
+    } catch (err) {
+      if (!silent) showToast(`자동 수집 오류: ${err.message}`);
+      return false;
+    } finally {
+      isAutoFetchingImage = false;
+      if (btn) btn.disabled = false;
+      if (lbl) lbl.textContent = '자동 이미지·배경합성';
+    }
+  }
+
+  async function runPendingAutoCompose() {
+    const pending = (state.images || []).filter(img => img && img.needsAutoCompose && !img.isComposited && img.src);
+    if (!pending.length) return;
+    const lbl = $('#auto-fetch-compose-label');
+    if (lbl) lbl.textContent = '자동 누끼·배경합성 중…';
+    try {
+      for (const imgObj of pending) {
+        imgObj.needsAutoCompose = false;
+        await composeUploadedProductImage(imgObj, true);
+      }
+      await analyzeAttachedImages(false);
+      renderAll();
+      saveDraft(true);
+      showToast('오케스트레이터가 선별한 상품 이미지에 자동 누끼·배경합성을 완료했습니다!');
+    } catch {
+      // keep raw image if composite fails
+    } finally {
+      if (lbl) lbl.textContent = '자동 이미지·배경합성';
+    }
+  }
+
   /* ── Events ──────────────────────────────────────────────── */
   function bindEvents() {
     const mobileBtn = $('#mobile-menu-btn');
@@ -3933,6 +4110,13 @@
       label.textContent = apiKey ? '기존 초기화 · Gemini 웹서치 · 8섹션 구성 중…' : '기존 초기화 · 이미지 분석 · 8섹션 구성 중…';
 
       try {
+        // If no real product photo is uploaded yet, let the Orchestrator auto-fetch the sharpest product photo + cutout/background composite!
+        const hasRealPhoto = (state.images || []).some(img => !img.isDefaultSample && img.src);
+        if (!hasRealPhoto) {
+          label.textContent = '선명한 상품 이미지 자동 수집·배경합성 중…';
+          await autoFetchAndComposeProductImage(true);
+        }
+
         await analyzeAttachedImages(true);
 
         // If back-of-package label photo is attached and not yet OCR'd, extract factual ingredients/manufacturer first!
@@ -4026,6 +4210,31 @@
       }
     });
 
+    // Autonomous sharpest product image fetch + cutout/background compositing
+    if ($('#auto-fetch-compose-btn')) {
+      $('#auto-fetch-compose-btn').addEventListener('click', () => autoFetchAndComposeProductImage(false));
+    }
+
+    // Ctrl+V clipboard image paste support anywhere outside text inputs
+    window.addEventListener('paste', async e => {
+      const tag = (document.activeElement?.tagName || '').toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || document.activeElement?.isContentEditable) return;
+      const items = Array.from(e.clipboardData?.items || []);
+      const imgFiles = items
+        .filter(it => it.type && it.type.startsWith('image/'))
+        .map(it => it.getAsFile())
+        .filter(Boolean);
+      if (!imgFiles.length) return;
+      e.preventDefault();
+      await handleImageFiles(imgFiles);
+      const latest = state.images?.[state.images.length - 1];
+      if (latest && !latest.isComposited) {
+        showToast('붙여넣은 상품 사진에 자동 누끼·배경합성을 진행합니다…');
+        await composeUploadedProductImage(latest, false);
+        saveDraft(true);
+      }
+    });
+
     // Image file input & Drag & Drop
     $('#image-file-input').addEventListener('change', async e => {
       try {
@@ -4071,10 +4280,13 @@
 
   bindEvents();
   renderAll();
-  // Restore full high-res generated/uploaded images & edits from IndexedDB work cache, then analyze
-  hydrateDetailFromWorkCache().then(() => analyzeAttachedImages(false)).then(() => {
-    renderImages();
-    renderPreview();
-    renderInsights();
-  });
+  // Restore full high-res generated/uploaded images & edits from IndexedDB work cache, auto-compose Telegram-fetched product image, then analyze
+  hydrateDetailFromWorkCache()
+    .then(() => runPendingAutoCompose())
+    .then(() => analyzeAttachedImages(false))
+    .then(() => {
+      renderImages();
+      renderPreview();
+      renderInsights();
+    });
 })();
