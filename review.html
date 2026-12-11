@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>최종 검수 · 4채널 자동 발행 관제실 — 루아에프앤비 업무자동화</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script src="./assets/tailwind-config.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&family=Red+Hat+Display:wght@600;700&family=Source+Code+Pro:wght@500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <link rel="stylesheet" href="./assets/styles.css">
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-screen flex flex-col lg:flex-row bg-light-surface">
+
+    <!-- Mobile Top Bar -->
+    <header class="lg:hidden flex items-center justify-between px-lg py-md bg-light-surface-container-lowest border-b border-light-outline-variant sticky top-0 z-30">
+      <div class="flex items-center gap-sm">
+        <div class="w-8 h-8 rounded bg-light-primary text-light-on-primary flex items-center justify-center">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">eco</span>
+        </div>
+        <div class="flex flex-col">
+          <span class="font-title text-title-md text-light-on-surface">루아에프앤비</span>
+          <span class="font-label text-label-md text-light-on-surface-variant">최종 검수 · 자동 발행실</span>
+        </div>
+      </div>
+      <button id="mobile-menu-btn" type="button" aria-label="메뉴 열기" aria-expanded="false" class="inline-flex items-center justify-center w-10 h-10 rounded bg-light-surface-container-low text-light-on-surface border border-light-outline-variant">
+        <span class="material-symbols-outlined text-title-lg" aria-hidden="true">menu</span>
+      </button>
+    </header>
+
+    <!-- Persistent Left Sidebar -->
+    <aside id="app-sidebar" class="hidden lg:flex lg:w-64 shrink-0 bg-light-surface-container-lowest border-r border-light-outline-variant flex-col justify-between p-lg lg:min-h-screen lg:sticky lg:top-0 lg:h-screen">
+      <div class="flex flex-col gap-xl">
+        <div class="flex items-center gap-md px-sm py-xs">
+          <div class="w-10 h-10 rounded-md bg-light-primary text-light-on-primary flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-headline-md" aria-hidden="true">eco</span>
+          </div>
+          <div class="flex flex-col min-w-0">
+            <span class="font-title text-title-md text-light-on-surface">루아에프앤비</span>
+            <span class="font-label text-label-md text-light-on-surface-variant">밥상충전소 자동화</span>
+          </div>
+        </div>
+
+        <nav aria-label="업무 자동화 메뉴" class="flex flex-col gap-xs">
+          <span class="px-md py-xs font-label text-label-md text-light-on-surface-variant">업무 자동화 모듈</span>
+
+          <a href="./index.html" class="flex items-center gap-md px-md py-md rounded text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-lg shrink-0" aria-hidden="true">account_balance_wallet</span>
+            <span class="font-label text-label-lg truncate">정산 예정 대시보드</span>
+          </a>
+
+          <a href="./detail-builder.html" class="flex items-center gap-md px-md py-md rounded text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-lg shrink-0" aria-hidden="true">auto_awesome_mosaic</span>
+            <span class="font-label text-label-lg truncate">상세페이지 자동 구성</span>
+          </a>
+
+          <a href="./blog-generator.html" class="flex items-center gap-md px-md py-md rounded text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-lg shrink-0" aria-hidden="true">article</span>
+            <span class="font-label text-label-lg truncate">네이버 블로그 생성</span>
+          </a>
+
+          <a href="./shorts-generator.html" class="flex items-center gap-md px-md py-md rounded text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-lg shrink-0" aria-hidden="true">movie</span>
+            <span class="font-label text-label-lg truncate">숏츠 영상 자동 제작</span>
+          </a>
+
+          <a href="./review.html" aria-current="page" class="flex items-center gap-md px-md py-md rounded bg-light-primary text-light-on-primary transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-lg shrink-0" style="font-variation-settings: 'FILL' 1;" aria-hidden="true">verified</span>
+            <span class="font-label text-label-lg truncate">최종 검수 · 4채널 발행</span>
+          </a>
+        </nav>
+      </div>
+
+      <div class="flex flex-col gap-md pt-lg border-t border-light-outline-variant">
+        <a href="https://ruahfnb848.flexg.shop/" target="_blank" rel="noopener" class="flex items-center justify-between gap-sm px-md py-sm rounded bg-light-surface-container-low hover:bg-light-surface-container transition-colors">
+          <div class="flex items-center gap-sm min-w-0">
+            <span class="material-symbols-outlined text-light-primary text-title-md" aria-hidden="true">storefront</span>
+            <span class="font-label text-label-md text-light-on-surface truncate">밥상충전소 자사몰</span>
+          </div>
+          <span class="font-label text-label-md text-light-success">로컬 저장</span>
+        </a>
+
+        <div class="flex items-center gap-md px-sm">
+          <div class="w-9 h-9 rounded-full bg-light-surface-container-high text-light-primary flex items-center justify-center shrink-0">
+            <span class="font-label text-label-lg">루</span>
+          </div>
+          <div class="flex flex-col min-w-0">
+            <span class="font-label text-label-lg text-light-on-surface">(주)루아에프앤비</span>
+            <span class="font-label text-label-md text-light-on-surface-variant">통합 운영 워크스페이스</span>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <main class="flex-1 min-w-0 px-lg py-xl lg:px-2xl lg:py-2xl">
+      <div class="max-w-6xl mx-auto flex flex-col gap-xl">
+
+        <!-- Header -->
+        <header class="flex flex-col md:flex-row md:items-end justify-between gap-md pb-md border-b border-light-outline-variant">
+          <div class="flex flex-col gap-xs">
+            <div class="flex flex-wrap items-center gap-sm">
+              <span class="inline-flex items-center gap-1 px-sm py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm">STEP 05 · 99% 무인 자동화 관제</span>
+              <span id="worker-live-badge" class="inline-flex items-center gap-1.5 px-sm py-0.5 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm">⚪ PC 자동제작 워커 상태 확인 중…</span>
+            </div>
+            <h1 class="font-headline text-headline-lg text-light-on-surface">대표님 최종 검수 · 4채널 자동 발행실</h1>
+            <p class="font-body text-body-md text-light-on-surface-variant">
+              AI 워커가 상세 PNG · 블로그 패키지 · 숏츠 영상을 자동 완성해 올리면, 대표님은 검수 후 <strong>[승인]</strong> 1클릭으로 <strong>유튜브 · 인스타 · 틱톡 · 페이스북</strong>에 동시 발행합니다.
+            </p>
+          </div>
+          <div class="flex items-center gap-xs shrink-0">
+            <button type="button" id="refresh-review-btn" class="inline-flex items-center gap-xs px-md py-sm rounded bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low font-label text-label-md">
+              <span class="material-symbols-outlined text-body-lg" aria-hidden="true">refresh</span>
+              <span>최신 상태 새로고침</span>
+            </button>
+          </div>
+        </header>
+
+        <!-- 4-Channel Connection Strip -->
+        <section class="p-md rounded-md bg-light-surface-container-lowest border border-light-outline-variant flex flex-wrap items-center justify-between gap-sm">
+          <div class="flex items-center gap-sm">
+            <span class="material-symbols-outlined text-light-primary text-title-md" aria-hidden="true">hub</span>
+            <span class="font-title text-title-sm text-light-on-surface">4대 숏폼 공식 API 연동 현황</span>
+          </div>
+          <div id="channel-status-pills" class="flex flex-wrap items-center gap-xs">
+            <span class="px-sm py-0.5 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm">YouTube: 확인 중</span>
+            <span class="px-sm py-0.5 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm">Instagram: 확인 중</span>
+            <span class="px-sm py-0.5 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm">TikTok: 확인 중</span>
+            <span class="px-sm py-0.5 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm">Facebook: 확인 중</span>
+          </div>
+        </section>
+
+        <!-- 1. One-Click Full Auto Production Trigger -->
+        <section class="p-lg rounded-md bg-light-surface-container-lowest border border-light-outline-variant flex flex-col gap-md">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-xs">
+            <div>
+              <h2 class="font-title text-title-md text-light-on-surface">1. 무인 3종 완전자동 제작 지시 (상세 PNG · 블로그 ZIP · 숏츠 영상)</h2>
+              <p class="font-label text-label-sm text-light-on-surface-variant">상품명만 입력하면 PC 백그라운드 워커가 이미지 수집·누끼배경합성·AI 실사·음성·영상 렌더링까지 자동으로 완료합니다.</p>
+            </div>
+          </div>
+
+          <form id="auto-job-form" class="grid grid-cols-1 md:grid-cols-12 gap-sm">
+            <div class="md:col-span-5 flex flex-col gap-1">
+              <label for="auto-product-name" class="font-label text-label-sm text-light-on-surface-variant">상품명 (필수)</label>
+              <input id="auto-product-name" type="text" required placeholder="예: [우리농촌] 하늘꽃 팝콘 70g*3입" class="w-full px-md py-sm rounded bg-light-surface-container-low border border-light-outline-variant font-body text-body-md text-light-on-surface focus:outline-none focus:border-light-primary">
+            </div>
+            <div class="md:col-span-3 flex flex-col gap-1">
+              <label for="auto-product-brand" class="font-label text-label-sm text-light-on-surface-variant">제조사 · 브랜드 (선택)</label>
+              <input id="auto-product-brand" type="text" placeholder="예: 우리농촌살리기" class="w-full px-md py-sm rounded bg-light-surface-container-low border border-light-outline-variant font-body text-body-md text-light-on-surface focus:outline-none focus:border-light-primary">
+            </div>
+            <div class="md:col-span-2 flex flex-col gap-1">
+              <label for="auto-product-price" class="font-label text-label-sm text-light-on-surface-variant">가격 (선택)</label>
+              <input id="auto-product-price" type="text" placeholder="예: 8,900원" class="w-full px-md py-sm rounded bg-light-surface-container-low border border-light-outline-variant font-body text-body-md text-light-on-surface focus:outline-none focus:border-light-primary">
+            </div>
+            <div class="md:col-span-2 flex flex-col justify-end">
+              <button type="submit" id="submit-auto-job-btn" class="w-full inline-flex items-center justify-center gap-xs px-md py-sm rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container font-label text-label-lg transition-colors">
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">rocket_launch</span>
+                <span>무인 제작</span>
+              </button>
+            </div>
+            <div class="md:col-span-8 flex flex-col gap-1">
+              <label for="auto-product-notes" class="font-label text-label-sm text-light-on-surface-variant">강조 포인트 · 요청사항 (선택)</label>
+              <input id="auto-product-notes" type="text" placeholder="예: 국내산 무농약 옥수수 88.5%, 아이 간식 추천" class="w-full px-md py-sm rounded bg-light-surface-container-low border border-light-outline-variant font-body text-body-md text-light-on-surface focus:outline-none focus:border-light-primary">
+            </div>
+            <div class="md:col-span-4 flex flex-col gap-1">
+              <label for="auto-voice-select" class="font-label text-label-sm text-light-on-surface-variant">숏츠 AI 성우 목소리</label>
+              <select id="auto-voice-select" class="w-full px-md py-sm rounded bg-light-surface-container-low border border-light-outline-variant font-body text-body-md text-light-on-surface focus:outline-none focus:border-light-primary">
+                <option value="female_announcer">여자 아나운서 (추천)</option>
+                <option value="male_announcer">남자 아나운서</option>
+                <option value="girl">여자아이</option>
+                <option value="boy">남자아이</option>
+              </select>
+            </div>
+          </form>
+
+          <!-- Live Queue Feed -->
+          <div id="auto-jobs-list" class="flex flex-col gap-xs pt-sm border-t border-light-outline-variant/60"></div>
+        </section>
+
+        <!-- 2. CEO Final Review & 4-Channel Publish Queue -->
+        <section class="flex flex-col gap-md">
+          <div class="flex flex-wrap items-center justify-between gap-sm">
+            <div>
+              <h2 class="font-title text-title-lg text-light-on-surface">2. 최종 검수 및 4채널 자동 발행 대기함</h2>
+              <p class="font-label text-label-sm text-light-on-surface-variant">완성된 결과물을 확인한 뒤 발행할 채널을 체크하고 <strong>[최종 승인 · 자동 발행]</strong>을 누르세요.</p>
+            </div>
+            <span id="review-count-badge" class="px-md py-xs rounded-full bg-light-primary-container text-light-on-primary-container font-label text-label-md">대기 0건</span>
+          </div>
+
+          <div id="review-queue-list" class="flex flex-col gap-md"></div>
+        </section>
+
+      </div>
+    </main>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="hidden-toast fixed bottom-6 right-6 z-50 px-lg py-md rounded-md bg-light-inverse-surface text-light-inverse-on-surface shadow-lg flex items-center gap-sm font-label text-label-md transition-all">
+    <span class="material-symbols-outlined text-title-md text-light-success-container" aria-hidden="true">check_circle</span>
+    <span id="toastText">완료되었습니다.</span>
+  </div>
+
+  <script src="./assets/firebase-config.js"></script>
+  <script src="./assets/work-cache.js"></script>
+  <script src="./assets/workspace-sync.js"></script>
+  <script src="./assets/telegram-hub.js"></script>
+  <script src="./assets/archive-hub.js"></script>
+  <script src="./assets/api-settings.js"></script>
+  <script src="./assets/review-hub.js"></script>
+</body>
+</html>
