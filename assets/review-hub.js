@@ -242,8 +242,8 @@
             <div class="md:col-span-3 flex flex-col gap-1">
               <label class="font-label text-label-sm text-light-on-surface-variant">공개 범위</label>
               <select data-rev-field="privacy" data-rev-id="${escapeHtml(it.id)}" class="w-full px-sm py-xs rounded bg-light-surface-container-low border border-light-outline-variant font-body text-body-sm text-light-on-surface">
-                <option value="unlisted" ${(it.privacy || 'unlisted') === 'unlisted' ? 'selected' : ''}>일부공개 / 비공개 (안전 테스트)</option>
-                <option value="public" ${it.privacy === 'public' ? 'selected' : ''}>전체 공개 (즉시 발행)</option>
+                <option value="public" ${(it.privacy || 'public') === 'public' ? 'selected' : ''}>전체 공개 (즉시 발행 · 기본)</option>
+                <option value="unlisted" ${it.privacy === 'unlisted' ? 'selected' : ''}>일부공개 / 비공개 (안전 테스트)</option>
               </select>
             </div>
             <div class="md:col-span-12 flex flex-col gap-1">
