@@ -712,29 +712,39 @@
   }
 
   /* ── Real Photorealistic Gemini Image Generation (Multi-Path) ── */
-  async function callGeminiPhotoGen(apiKey, sectionPrompt, aspectRatio, customRefSrc = null, customFullPrompt = null) {
+  async function callGeminiPhotoGen(apiKey, sectionPrompt, aspectRatio, customRefSrc = null, customFullPrompt = null, secKey = '') {
     const cleanName = (state.productName || '프리미엄 한국 식품').replace(/\[[^\]]*\]/g, '').trim();
     const isEgg = isEggProductName(cleanName);
     const cleanedScenePrompt = (!isEgg && (!sectionPrompt || /유정란|계란|달걀|노른자|난각|양계|닭/.test(sectionPrompt)))
       ? buildCleanFallbackPrompt('freshness', cleanName)
       : sectionPrompt;
-    // IMPORTANT: Never mention unrelated foods (like "eggs" or "yolks") even in negative phrasing — diffusion/image models suffer from pink-elephant bias!
+
+    // Prefer original unmodified real product photo as visual reference so packaging is NEVER distorted
+    let refB64 = customRefSrc ? extractBase64Parts(customRefSrc) : null;
+    if (!refB64 && !customFullPrompt) {
+      const relevantUploaded = getRelevantUploadedImages();
+      const refPhoto = relevantUploaded.find(i => !i.isDefaultSample) || relevantUploaded[0] || null;
+      refB64 = refPhoto ? extractBase64Parts(refPhoto.originalSrc || refPhoto.src) : null;
+    }
+
+    const isPackagingSlot = secKey === 'delivery' || secKey === 'hero' || secKey === 'gift';
+    const antiFakePackageRule = isPackagingSlot
+      ? (refB64
+          ? 'STRICT REAL-PRODUCT PACKAGING FIDELITY: Preserve the EXACT real product pouch/box/bottle from the attached reference photo 100% identically (exact silhouette, colors, graphic layout, and authentic appearance). NEVER redesign, invent, or hallucinate a different package design. Any outer kraft shipping box or ice pack MUST be completely plain and UNBRANDED with ZERO printed logos or text.'
+          : 'NO FAKE PACKAGING RULE: Show ONLY plain unbranded eco-friendly brown kraft shipping box, honeycomb paper cushion, and clean cold gel pack. NEVER invent, draw, or hallucinate any branded product pouch, bag, or label with text.')
+      : 'PURE FOOD & INGREDIENTS ONLY — NO FAKE PACKAGING RULE: Show ONLY freshly cooked dishes plated on clean Korean ceramic tableware and fresh raw ingredients. NEVER draw or invent any commercial product pouch, plastic bag, jar, label, or branded cardboard box.';
+
     const subjectFocus = `STRICT SUBJECT FOCUS: Depict ONLY "${cleanName}" itself, its authentic raw texture/ingredients, and finished dishes made directly with "${cleanName}". Keep the entire visual focus 100% faithful to "${cleanName}".`;
     const fullPrompt = customFullPrompt || [
       `Photorealistic high-resolution commercial food photography for a Korean premium grocery product detail page (${cleanName}).`,
       `Scene description: ${cleanedScenePrompt}`,
       'Lighting: soft natural daylight, warm appetizing color tones, clean Korean culinary editorial styling, shallow depth of field, shot on professional DSLR camera.',
       subjectFocus,
-      'STRICT REQUIREMENT: Pure photograph ONLY. Do NOT include any text, Korean/English letters, numbers, captions, watermarks, labels, UI boxes, arrows, or infographic banners anywhere in the image.'
+      antiFakePackageRule,
+      isPackagingSlot && refB64
+        ? 'STRICT REQUIREMENT: Pure photograph ONLY. Do NOT add any extra captions, watermarks, UI boxes, arrows, infographic banners, or printed text on the outer shipping box.'
+        : 'STRICT REQUIREMENT: Pure photograph ONLY. Do NOT include any text, Korean/English letters, numbers, captions, watermarks, labels, UI boxes, arrows, or infographic banners anywhere in the image.'
     ].filter(Boolean).join('\n');
-
-    // Use explicit reference photo when compositing a product cutout; otherwise use relevant user-uploaded photo
-    let refB64 = customRefSrc ? extractBase64Parts(customRefSrc) : null;
-    if (!refB64 && !customFullPrompt) {
-      const relevantUploaded = getRelevantUploadedImages();
-      const refPhoto = relevantUploaded.find(i => !i.isDefaultSample) || relevantUploaded[0] || null;
-      refB64 = refPhoto ? extractBase64Parts(refPhoto.src) : null;
-    }
 
     async function tryGenerateContentImage(model, includeImageConfig) {
       const parts = [{ text: fullPrompt }];
@@ -2046,7 +2056,7 @@
     const prompt = (sec.imagePrompt || '').trim() || `${state.productName} ${SECTION_META[secKey].photoRole} 실사 사진`;
 
     try {
-      const dataUrl = await callGeminiPhotoGen(apiKey, prompt, aspectRatio);
+      const dataUrl = await callGeminiPhotoGen(apiKey, prompt, aspectRatio, null, null, secKey);
       sec.generatedImage = dataUrl;
       sec.imageMode = 'generated';
       renderPreview();
@@ -4123,11 +4133,40 @@
       label.textContent = apiKey ? '기존 초기화 · Gemini 웹서치 · 8섹션 구성 중…' : '기존 초기화 · 이미지 분석 · 8섹션 구성 중…';
 
       try {
-        // If no real product photo is uploaded yet, let the Orchestrator auto-fetch the sharpest product photo + cutout/background composite!
+        // Step-0 Mandatory Real Product Photo Gate (prevents wasting Gemini tokens when no matching product image exists!)
         const hasRealPhoto = (state.images || []).some(img => !img.isDefaultSample && img.src);
         if (!hasRealPhoto) {
-          label.textContent = '선명한 상품 이미지 자동 수집·배경합성 중…';
-          await autoFetchAndComposeProductImage(true);
+          label.textContent = '실제 상품 이미지 웹서치·배경합성 중…';
+          const fetchedOk = await autoFetchAndComposeProductImage(true);
+          const hasPhotoNow = (state.images || []).some(img => !img.isDefaultSample && img.src);
+          if (!fetchedOk || !hasPhotoNow) {
+            const warnMsg = `"${state.productName}"의 일치하는 실제 상품 이미지를 웹에서 찾지 못해 토큰 낭비를 막기 위해 상세페이지 생성을 중단했습니다. 상품 사진을 직접 올려주시거나 정확한 상품명(브랜드 포함)으로 다시 시도해 주세요.`;
+            showGenError(`📸 [상품 이미지 미발견 · 작업 중단] ${warnMsg}`);
+            showToast('⚠️ 일치하는 실제 상품 이미지를 찾지 못해 중단했습니다 (텔레그램 알림 발송)');
+            // Notify CEO via Telegram immediately
+            try {
+              const { workerUrl, secret } = getRuahWorkerConfig();
+              if (workerUrl) {
+                fetch(`${workerUrl}/api/notify`, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json', 'X-Studio-Secret': secret },
+                  body: JSON.stringify({
+                    secret,
+                    type: 'detail',
+                    actor: '🛍️ 상세페이지 에이전트 (이미지 사전 검증)',
+                    title: `📸 [상품 이미지 미발견 · 작업 자동 중단] ${state.productName}`,
+                    detail: [
+                      '웹 검색에서 상품명과 일치하는 실제 상품 이미지를 찾지 못했습니다.',
+                      '• 조치: 가짜 이미지 생성 및 AI 토큰 낭비를 막기 위해 상세·블로그·숏츠 제작을 시작 전 자동 중단했습니다.',
+                      '• 해결 방법: 이 텔레그램 채팅방에 실제 상품 사진을 직접 전송하시거나, 정확한 상품명(제조사·브랜드 포함)으로 다시 지시해 주세요!'
+                    ].join('\n'),
+                    pageUrl: window.location.href
+                  })
+                }).catch(() => {});
+              }
+            } catch { /* non-fatal */ }
+            return;
+          }
         }
 
         await analyzeAttachedImages(true);

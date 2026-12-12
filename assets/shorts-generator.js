@@ -1097,6 +1097,7 @@
       'Photorealistic vertical 9:16 mobile short-form video still frame in Korea.',
       `Scene: ${scenePrompt}`,
       'Lighting: vibrant natural daylight, appetizing & inviting cinematic editorial composition, DSLR shallow depth of field.',
+      'NO FAKE PACKAGING RULE: Show ONLY freshly cooked food, raw fresh ingredients, or clean culinary scenes on tableware. NEVER draw or invent any commercial pouch, plastic bag, branded box, or product packaging with text or logos.',
       'STRICT REQUIREMENT: Pure photograph ONLY. Do NOT include any text, Korean/English letters, numbers, logos, signs, or watermarks.'
     ].join('\n');
 
