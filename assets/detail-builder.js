@@ -728,10 +728,15 @@
     }
 
     const isPackagingSlot = secKey === 'delivery' || secKey === 'hero' || secKey === 'gift';
+    // HARD LOCK: Never invent a fake product package when NO real product reference photo exists!
+    if ((secKey === 'hero' || secKey === 'gift') && !refB64 && !customFullPrompt) {
+      throw new Error('실제 상품 이미지가 없어 가짜 상품 패키지 이미지를 새로 생성할 수 없습니다. 실제 상품 사진을 먼저 첨부해 주세요.');
+    }
+
     const antiFakePackageRule = isPackagingSlot
       ? (refB64
-          ? 'STRICT REAL-PRODUCT PACKAGING FIDELITY: Preserve the EXACT real product pouch/box/bottle from the attached reference photo 100% identically (exact silhouette, colors, graphic layout, and authentic appearance). NEVER redesign, invent, or hallucinate a different package design. Any outer kraft shipping box or ice pack MUST be completely plain and UNBRANDED with ZERO printed logos or text.'
-          : 'NO FAKE PACKAGING RULE: Show ONLY plain unbranded eco-friendly brown kraft shipping box, honeycomb paper cushion, and clean cold gel pack. NEVER invent, draw, or hallucinate any branded product pouch, bag, or label with text.')
+          ? 'STRICT REAL-PRODUCT COMPOSITING FIDELITY: Composite and preserve the EXACT real product pouch/box/bottle from the attached reference photo 100% identically (exact silhouette, colors, graphic layout, and authentic appearance). NEVER redesign, invent, or hallucinate a different package design. Any outer kraft shipping box or ice pack MUST be completely plain and UNBRANDED with ZERO printed logos or text.'
+          : 'NO FAKE PACKAGING RULE: Show ONLY plain unbranded eco-friendly brown kraft shipping box, honeycomb paper cushion, and clean cold gel pack with NO product pouch inside. NEVER invent, draw, or hallucinate any branded product pouch, bag, or label with text.')
       : 'PURE FOOD & INGREDIENTS ONLY — NO FAKE PACKAGING RULE: Show ONLY freshly cooked dishes plated on clean Korean ceramic tableware and fresh raw ingredients. NEVER draw or invent any commercial product pouch, plastic bag, jar, label, or branded cardboard box.';
 
     const subjectFocus = `STRICT SUBJECT FOCUS: Depict ONLY "${cleanName}" itself, its authentic raw texture/ingredients, and finished dishes made directly with "${cleanName}". Keep the entire visual focus 100% faithful to "${cleanName}".`;

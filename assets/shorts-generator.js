@@ -1092,13 +1092,20 @@
     });
   }
 
-  async function callGeminiVerticalScenePhoto(apiKey, scenePrompt) {
+  async function callGeminiVerticalScenePhoto(apiKey, scenePrompt, refDataUrl = '') {
+    const refMatch = String(refDataUrl || '').match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,(.+)$/);
+    const packagingRule = refMatch
+      ? 'STRICT REAL-PRODUCT COMPOSITING FIDELITY: Composite the EXACT real product from the attached reference photo faithfully (exact shape, colors, and authentic appearance) into this vertical scene. NEVER invent a different package design or print fake logos on outer shipping boxes.'
+      : 'NO FAKE PACKAGING RULE: Show ONLY freshly cooked food, raw fresh ingredients, or clean culinary scenes on tableware. NEVER draw or invent any commercial pouch, plastic bag, branded box, or product packaging with text or logos.';
+
     const fullPrompt = [
       'Photorealistic vertical 9:16 mobile short-form video still frame in Korea.',
       `Scene: ${scenePrompt}`,
       'Lighting: vibrant natural daylight, appetizing & inviting cinematic editorial composition, DSLR shallow depth of field.',
-      'NO FAKE PACKAGING RULE: Show ONLY freshly cooked food, raw fresh ingredients, or clean culinary scenes on tableware. NEVER draw or invent any commercial pouch, plastic bag, branded box, or product packaging with text or logos.',
-      'STRICT REQUIREMENT: Pure photograph ONLY. Do NOT include any text, Korean/English letters, numbers, logos, signs, or watermarks.'
+      packagingRule,
+      refMatch
+        ? 'STRICT REQUIREMENT: Pure photograph ONLY. Do NOT add captions, subtitles, watermarks, or fake printed logos on shipping boxes.'
+        : 'STRICT REQUIREMENT: Pure photograph ONLY. Do NOT include any text, Korean/English letters, numbers, logos, signs, or watermarks.'
     ].join('\n');
 
     const models = [
@@ -1111,6 +1118,8 @@
     let lastErr = '';
     for (const m of models) {
       try {
+        const reqParts = [{ text: fullPrompt }];
+        if (refMatch) reqParts.push({ inlineData: { mimeType: refMatch[1], data: refMatch[2] } });
         const generationConfig = { responseModalities: ['TEXT', 'IMAGE'] };
         if (m.withConfig) generationConfig.imageConfig = { aspectRatio: '9:16' };
         const res = await fetch(
@@ -1118,7 +1127,7 @@
           {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ contents: [{ parts: [{ text: fullPrompt }] }], generationConfig })
+            body: JSON.stringify({ contents: [{ parts: reqParts }], generationConfig })
           }
         );
         if (!res.ok) {
@@ -1206,6 +1215,26 @@
 
     const isTopic = state.sourceMode === 'topic';
     const existingList = dedupeImageList(isTopic ? state.topic.images : state.product.images);
+    const samples = window.RUAH_SAMPLE_IMAGES || {};
+    const isEggProd = /유정란|계란|달걀|난각/.test(state.product?.productName || '');
+    const realProductRef = isTopic
+      ? null
+      : (existingList.find(im => {
+          if (im?.isDefaultSample) return false;
+          const s = resolveSampleDataUrl(im.originalSrc || im.src);
+          if (!/^data:image\//i.test(s)) return false;
+          if (!isEggProd && (s === samples.eggsMain || s === samples.eggsYolk)) return false;
+          return true;
+        }) || null);
+
+    // HARD LOCK: In product mode, never invent fake product shorts scenes when NO real product photo exists!
+    if (!isTopic && !realProductRef) {
+      if (btn) btn.disabled = false;
+      if (fillBtn) fillBtn.disabled = false;
+      showToast('⚠️ 실제 상품 이미지가 없어 가짜 상품 숏츠 이미지를 생성할 수 없습니다. 실제 상품 사진을 먼저 1장 이상 첨부해 주세요!');
+      return false;
+    }
+
     const newlyGenerated = [];
 
     try {
@@ -1219,7 +1248,11 @@
 
         try {
           const distinctPrompt = buildDistinctScenePrompt(sceneIdx, sc);
-          const src = await callGeminiVerticalScenePhoto(apiKey, distinctPrompt);
+          // Use real product photo as faithful compositing reference on Hero(0) & Finale(3) cuts; pure food on macro/cooking cuts(1,2)
+          const refForCut = (!isTopic && realProductRef && (sceneIdx === 0 || sceneIdx === 3))
+            ? resolveSampleDataUrl(realProductRef.originalSrc || realProductRef.src)
+            : '';
+          const src = await callGeminiVerticalScenePhoto(apiKey, distinctPrompt, refForCut);
           newlyGenerated.push({
             sceneIdx,
             image: {

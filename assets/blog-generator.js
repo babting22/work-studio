@@ -2745,14 +2745,20 @@
         ? 'Style: inviting Korean gourmet restaurant & cafe editorial photography, warm natural light, appetizing plated signature dishes, shallow depth of field, DSLR.'
         : 'Style: warm natural morning sunlight, appetizing editorial Korean home-cooking & lifestyle photography, ceramic tableware, natural wood, DSLR shallow depth of field.';
 
+    const refMatch = String(refDataUrl || '').match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,(.+)$/);
+    const packagingRule = isTopic
+      ? ''
+      : (refMatch
+          ? 'STRICT REAL-PRODUCT COMPOSITING FIDELITY: When showing the product, composite the EXACT real product from the attached reference photo faithfully (exact silhouette, colors, and authentic appearance). NEVER invent a fake alternate package or print fake brand logos on cardboard shipping boxes.'
+          : 'NO FAKE PACKAGING RULE: Show ONLY freshly cooked plated dishes and raw natural ingredients on clean tableware. NEVER invent or draw any product pouch, bag, jar, label, or branded box.');
+
     const fullPrompt = [
       `Photorealistic high-resolution Korean blog photography for "${subjectName}".`,
       `Scene: ${scenePrompt}`,
       styleLine,
-      'STRICT REQUIREMENT: Pure photograph ONLY. Do NOT render any text, letters, numbers, signs, captions, watermarks, or graphic overlays.'
-    ].join('\n');
-
-    const refMatch = String(refDataUrl || '').match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,(.+)$/);
+      packagingRule,
+      'STRICT REQUIREMENT: Pure photograph ONLY. Do NOT render any extra text, captions, watermarks, UI overlays, or printed logos on shipping boxes.'
+    ].filter(Boolean).join('\n');
     const models = [
       { name: 'gemini-nano-banana-2.1', withConfig: true },
       { name: 'gemini-3.1-flash-image', withConfig: true },
@@ -2849,11 +2855,19 @@
       const isEgg = /유정란|계란|달걀|난각/.test(state.product.productName || '');
       const samples = window.RUAH_SAMPLE_IMAGES || {};
       existingUploaded = (state.product.images || []).find(img => {
-        const src = resolveSampleDataUrl(img.src);
+        if (img?.isDefaultSample) return false;
+        const src = resolveSampleDataUrl(img.originalSrc || img.src);
         if (!/^data:image\//i.test(src)) return false;
         if (!isEgg && (src === samples.eggsMain || src === samples.eggsYolk)) return false;
         return true;
       }) || null;
+
+      // HARD LOCK: Never generate fake product blog photos if NO real product image exists!
+      if (!existingUploaded) {
+        btn.disabled = false;
+        showToast('⚠️ 실제 상품 이미지가 없어 가짜 상품 사진을 생성할 수 없습니다. 실제 상품 사진을 먼저 1장 이상 첨부해 주세요!');
+        return;
+      }
 
       plan = [
         {
