@@ -180,15 +180,18 @@
 
     list.innerHTML = items.map(it => {
       const isPublished = it.status === 'published';
+      const isRebuilding = it.status === 'rebuilding_shorts';
       const isPublishing = it.status === 'publishing' || it.status === 'approved';
       const selected = Array.isArray(it.selectedChannels) ? it.selectedChannels : ['youtube', 'instagram', 'tiktok', 'facebook'];
       const pubResultsHtml = CHANNEL_META.map(c => renderChannelResultChip(c.id, it.publishResults)).filter(Boolean).join('');
 
       const statusPill = isPublished
         ? '<span class="px-sm py-0.5 rounded-full bg-light-success-container text-light-on-success-container font-label text-label-sm font-bold">✅ 발행 완료</span>'
-        : isPublishing
-          ? '<span class="px-sm py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm font-bold">🚀 4채널 자동 업로드 진행 중…</span>'
-          : '<span class="px-sm py-0.5 rounded-full bg-light-warning-container text-light-on-warning-container font-label text-label-sm font-bold">👀 대표님 검수 대기</span>';
+        : isRebuilding
+          ? '<span class="px-sm py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm font-bold">🔄 숏츠 수정본 MP4 재렌더링 중…</span>'
+          : isPublishing
+            ? '<span class="px-sm py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm font-bold">🚀 4채널 자동 업로드 진행 중…</span>'
+            : '<span class="px-sm py-0.5 rounded-full bg-light-warning-container text-light-on-warning-container font-label text-label-sm font-bold">👀 대표님 검수 대기</span>';
 
       return `
         <article data-review-card="${escapeHtml(it.id)}" class="p-lg rounded-md bg-light-surface-container-lowest border border-light-outline-variant flex flex-col gap-md">
@@ -198,6 +201,8 @@
                 ${statusPill}
                 <span class="font-mono text-label-sm text-light-on-surface-variant">${escapeHtml(it.createdLabel || '')}</span>
                 ${it.productBrand ? `<span class="px-sm py-0.5 rounded bg-light-surface-container font-label text-label-sm text-light-on-surface-variant">${escapeHtml(it.productBrand)}</span>` : ''}
+                ${it.blogUpdatedLabel ? `<span class="px-sm py-0.5 rounded bg-light-success-container text-light-on-success-container font-label text-label-sm">📝 블로그 수정 반영 (${escapeHtml(it.blogUpdatedLabel)})</span>` : ''}
+                ${it.shortsUpdatedLabel ? `<span class="px-sm py-0.5 rounded bg-light-success-container text-light-on-success-container font-label text-label-sm">🎬 숏츠 수정 반영 (${escapeHtml(it.shortsUpdatedLabel)})</span>` : ''}
               </div>
               <h3 class="font-title text-title-lg text-light-on-surface">${escapeHtml(it.productName)}</h3>
               ${it.summary ? `<p class="font-body text-body-sm text-light-on-surface-variant">${escapeHtml(it.summary)}</p>` : ''}
@@ -205,8 +210,8 @@
             <div class="flex flex-wrap items-center gap-xs shrink-0">
               ${it.driveFolderUrl ? `<a href="${escapeHtml(it.driveFolderUrl)}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 px-sm py-xs rounded bg-light-surface-container-low border border-light-outline-variant hover:bg-light-surface-container font-label text-label-sm text-light-primary">☁️ 드라이브 폴더 ↗</a>` : ''}
               <a href="./detail-builder.html" class="inline-flex items-center gap-1 px-sm py-xs rounded bg-light-surface-container-low border border-light-outline-variant hover:bg-light-surface-container font-label text-label-sm text-light-on-surface">🛍️ 상세</a>
-              <a href="./blog-generator.html" class="inline-flex items-center gap-1 px-sm py-xs rounded bg-light-surface-container-low border border-light-outline-variant hover:bg-light-surface-container font-label text-label-sm text-light-on-surface">📝 블로그</a>
-              <a href="./shorts-generator.html" class="inline-flex items-center gap-1 px-sm py-xs rounded bg-light-surface-container-low border border-light-outline-variant hover:bg-light-surface-container font-label text-label-sm text-light-on-surface">🎬 숏츠</a>
+              <a href="./blog-generator.html?reviewId=${encodeURIComponent(it.id)}" class="inline-flex items-center gap-1 px-sm py-xs rounded bg-light-surface-container-low border border-light-outline-variant hover:bg-light-surface-container font-label text-label-sm text-light-on-surface">📝 블로그 수정</a>
+              <a href="./shorts-generator.html?reviewId=${encodeURIComponent(it.id)}" class="inline-flex items-center gap-1 px-sm py-xs rounded bg-light-surface-container-low border border-light-outline-variant hover:bg-light-surface-container font-label text-label-sm text-light-on-surface">🎬 숏츠 수정</a>
             </div>
           </div>
 
@@ -219,8 +224,8 @@
             </div>
             <div class="flex flex-col gap-0.5">
               <span class="font-label text-label-sm text-light-on-surface-variant">2) 네이버 블로그 ZIP</span>
-              <span class="font-label text-label-md text-light-on-surface truncate">${it.files?.blogZipName ? `✅ ${escapeHtml(it.files.blogZipName)}` : '미생성'}</span>
-              <a href="./blog-generator.html" class="font-label text-label-sm text-light-primary underline">블로그 열기 · 네이버 자동입력 ↗</a>
+              <span class="font-label text-label-md text-light-on-surface truncate">${it.blogTitle ? `✅ ${escapeHtml(it.blogTitle)}` : (it.files?.blogZipName ? `✅ ${escapeHtml(it.files.blogZipName)}` : '미생성')}</span>
+              <a href="./blog-generator.html?reviewId=${encodeURIComponent(it.id)}" class="font-label text-label-sm text-light-primary underline">블로그 수정 · 네이버 자동입력 ↗</a>
             </div>
             <div class="flex flex-col gap-0.5">
               <span class="font-label text-label-sm text-light-on-surface-variant">3) 9:16 숏츠 영상</span>

@@ -4798,6 +4798,97 @@
     $('#download-blog-btn').addEventListener('click', downloadBlogText);
     $('#publish-draft-btn').addEventListener('click', () => saveBlogDraft(false));
 
+    $('#sync-blog-to-review-btn')?.addEventListener('click', async () => {
+      const btn = $('#sync-blog-to-review-btn');
+      const lbl = $('#sync-blog-to-review-label');
+      if (btn) btn.disabled = true;
+      if (lbl) lbl.textContent = '검수실 반영 중…';
+      try {
+        await saveBlogDraft(true);
+        const nowIso = new Date().toISOString();
+        const kstNow = new Date(Date.now() + 9 * 3600 * 1000);
+        const mm = String(kstNow.getUTCMonth() + 1).padStart(2, '0');
+        const dd = String(kstNow.getUTCDate()).padStart(2, '0');
+        const hh = String(kstNow.getUTCHours()).padStart(2, '0');
+        const mi = String(kstNow.getUTCMinutes()).padStart(2, '0');
+        const nowLbl = `${mm}/${dd} ${hh}:${mi}`;
+        const todayKst = kstNow.toISOString().slice(0, 10);
+
+        const params = new URLSearchParams(window.location.search);
+        const reviewIdParam = (params.get('reviewId') || '').trim();
+        const curName = String(state.linkedProductName || state.topic?.title || state.post?.title || '수정 블로그').trim();
+        const curTitle = String(state.post?.title || curName).trim();
+        const tagsStr = Array.isArray(state.post?.hashtags) && state.post.hashtags.length
+          ? Array.from(new Set([...state.post.hashtags.slice(0, 8).map(h => `#${String(h).replace(/^#/, '')}`), '#Shorts', '#밥상충전소'])).join(' ')
+          : '';
+
+        const metaRaw = JSON.parse(localStorage.getItem('ruah_workspace_meta_v1') || '{}') || {};
+        if (!Array.isArray(metaRaw.reviewQueue)) metaRaw.reviewQueue = [];
+        if (!Array.isArray(metaRaw.agentLogs)) metaRaw.agentLogs = [];
+
+        let target = reviewIdParam ? metaRaw.reviewQueue.find(r => r.id === reviewIdParam) : null;
+        if (!target && curName) {
+          const norm = s => String(s || '').toLowerCase().replace(/\s+/g, '');
+          target = metaRaw.reviewQueue.find(r => norm(r.productName) === norm(curName) || norm(r.productName).includes(norm(curName)));
+        }
+        if (!target && metaRaw.reviewQueue.length) {
+          target = metaRaw.reviewQueue.find(r => r.status === 'pending_review') || metaRaw.reviewQueue[0];
+        }
+
+        if (target) {
+          target.blogTitle = curTitle;
+          target.blogUpdatedLabel = nowLbl;
+          if (tagsStr) target.publishTags = tagsStr;
+          target.summary = `블로그 수정 반영됨 (${nowLbl}): ${curTitle.slice(0, 60)}`;
+          if (target.status === 'published') target.status = 'pending_review';
+        }
+
+        const maxT = (metaRaw.tasks || []).reduce((mx, t) => Math.max(mx, Number(t.no) || 0), 0);
+        const maxL = (metaRaw.agentLogs || []).reduce((mx, l) => Math.max(mx, Number(l.no) || 0), 0);
+        const seqNo = Math.max(Number(metaRaw.lastSeqNo) || 0, maxT, maxL) + 1;
+        metaRaw.lastSeqNo = seqNo;
+        metaRaw.agentLogs.unshift({
+          id: `blog_sync_${Date.now().toString(36)}`,
+          no: seqNo,
+          kind: 'blog',
+          status: 'done',
+          summary: `[블로그 수정 → 검수실 반영] ${curName} (${curTitle.slice(0, 50)})`,
+          links: [{ label: '검수·발행실', href: 'review.html' }, { label: '블로그', href: 'blog-generator.html' }],
+          at: nowLbl,
+          iso: nowIso,
+          reportedAt: nowIso,
+          reportedDateKst: todayKst
+        });
+        metaRaw.agentLogs = metaRaw.agentLogs.slice(0, 80);
+        localStorage.setItem('ruah_workspace_meta_v1', JSON.stringify(metaRaw));
+
+        if (window.RuahWorkspaceSync?.pushAllLocalToCloud) {
+          await window.RuahWorkspaceSync.pushAllLocalToCloud().catch(() => {});
+        }
+        if (window.RuahArchiveHub?.archiveCurrentWork) {
+          await window.RuahArchiveHub.archiveCurrentWork({
+            kind: 'blog',
+            title: `${curName} (블로그 수정본)`,
+            brand: state.sourceMode === 'topic' ? '독립 주제' : (state.linkedProduct?.productBrand || ''),
+            category: '블로그 수정 반영',
+            summary: `최종 검수실 반영: ${curTitle}`,
+            tags: ['블로그수정본', ...(state.post?.hashtags || []).slice(0, 6)],
+            payloadObj: { blog_draft: JSON.parse(localStorage.getItem('ruah_blog_draft_v2') || '{}') }
+          }).catch(() => {});
+        }
+
+        showToast('✅ 블로그 수정사항이 최종 검수실과 DB 보관함에 반영되었습니다!');
+        if (window.confirm('블로그 수정사항이 최종 검수실에 반영되었습니다.\n지금 최종 검수 · 4채널 발행실로 이동할까요?')) {
+          window.location.href = './review.html';
+        }
+      } catch (err) {
+        showToast(`검수실 반영 오류: ${err?.message || err}`);
+      } finally {
+        if (btn) btn.disabled = false;
+        if (lbl) lbl.textContent = '수정사항 검수실 반영';
+      }
+    });
+
     // Handoff to Module 4 (Shorts / Naver Clip) preserving active mode!
     $('#handoff-shorts-btn').addEventListener('click', async () => {
       await saveBlogDraft(true);

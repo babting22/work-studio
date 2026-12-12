@@ -4004,6 +4004,124 @@
     $('#copy-script-btn').addEventListener('click', copyScript);
     $('#download-srt-btn').addEventListener('click', downloadSrt);
     $('#render-video-btn').addEventListener('click', renderShortsVideo);
+
+    $('#sync-shorts-to-review-btn')?.addEventListener('click', async () => {
+      const btn = $('#sync-shorts-to-review-btn');
+      const lbl = $('#sync-shorts-to-review-label');
+      if (btn) btn.disabled = true;
+      if (lbl) lbl.textContent = '검수실 반영 중…';
+      try {
+        saveShortsDraft();
+        const nowIso = new Date().toISOString();
+        const kstNow = new Date(Date.now() + 9 * 3600 * 1000);
+        const mm = String(kstNow.getUTCMonth() + 1).padStart(2, '0');
+        const dd = String(kstNow.getUTCDate()).padStart(2, '0');
+        const hh = String(kstNow.getUTCHours()).padStart(2, '0');
+        const mi = String(kstNow.getUTCMinutes()).padStart(2, '0');
+        const nowLbl = `${mm}/${dd} ${hh}:${mi}`;
+        const todayKst = kstNow.toISOString().slice(0, 10);
+
+        const params = new URLSearchParams(window.location.search);
+        const reviewIdParam = (params.get('reviewId') || '').trim();
+        const sp = JSON.parse(localStorage.getItem('ruah_shared_product_v1') || '{}') || {};
+        const curName = String(state.linkedProductName || sp.productName || state.topic?.title || '수정 숏츠').trim();
+        const firstCaption = String(state.scenes?.[0]?.caption || curName).replace(/\n/g, ' ').trim();
+        const rawTags = (sp.blogHashtags || sp.keywords || ['밥상충전소']).slice(0, 8).map(t => `#${String(t).replace(/^#/, '')}`);
+        const cleanTags = Array.from(new Set([...rawTags, '#Shorts', '#밥상충전소'])).join(' ');
+
+        const editedDraft = {
+          linkedProductName: curName,
+          duration: Number(state.duration) || 30,
+          voice: state.voice || 'female_announcer',
+          bgmMood: state.bgmMood || 'auto',
+          bgmVolume: Number(state.bgmVolume ?? 24),
+          scenes: (state.scenes || []).map(sc => ({
+            role: sc.role || '',
+            badgeClass: sc.badgeClass || '',
+            duration: Number(sc.duration) || 7,
+            caption: String(sc.caption || '').trim(),
+            imgIdx: Number.isInteger(sc.imgIdx) ? sc.imgIdx : -1
+          }))
+        };
+
+        const autoPublish = window.confirm(
+          '수정한 숏츠 대사·성우·BGM으로 PC 워커가 새 MP4를 자동 재렌더링합니다.\n\n' +
+          '[확인] = 재렌더링 끝나자마자 4채널 일괄 발행까지 자동 진행\n' +
+          '[취소] = 재렌더링 후 최종 검수실에 대기만 하기'
+        );
+
+        const metaRaw = JSON.parse(localStorage.getItem('ruah_workspace_meta_v1') || '{}') || {};
+        if (!Array.isArray(metaRaw.reviewQueue)) metaRaw.reviewQueue = [];
+        if (!Array.isArray(metaRaw.agentLogs)) metaRaw.agentLogs = [];
+
+        let target = reviewIdParam ? metaRaw.reviewQueue.find(r => r.id === reviewIdParam) : null;
+        if (!target && curName) {
+          const norm = s => String(s || '').toLowerCase().replace(/\s+/g, '');
+          target = metaRaw.reviewQueue.find(r => norm(r.productName) === norm(curName) || norm(r.productName).includes(norm(curName)));
+        }
+        if (!target && metaRaw.reviewQueue.length) {
+          target = metaRaw.reviewQueue.find(r => r.status === 'pending_review') || metaRaw.reviewQueue[0];
+        }
+        if (!target) {
+          target = {
+            id: `rev_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+            productName: curName,
+            productBrand: sp.productBrand || '',
+            createdAt: nowIso,
+            createdLabel: nowLbl,
+            privacy: 'public',
+            selectedChannels: ['youtube', 'instagram', 'tiktok', 'facebook'],
+            files: {},
+            publishResults: {}
+          };
+          metaRaw.reviewQueue.unshift(target);
+        }
+
+        target.publishTitle = `${curName} | ${firstCaption.slice(0, 32)} #Shorts`.trim();
+        target.publishDesc = `${curName}\n${firstCaption}\n\n밥상충전소 자사몰 바로가기: https://ruahfnb848.flexg.shop/`;
+        target.publishTags = cleanTags;
+        target.editedShortsDraft = editedDraft;
+        target.autoPublishAfterRebuild = Boolean(autoPublish);
+        target.status = 'rebuilding_shorts';
+        target.shortsUpdatedLabel = nowLbl;
+        target.summary = autoPublish
+          ? `숏츠 수정본 재렌더링 후 4채널 일괄 발행 예약 (${nowLbl})`
+          : `숏츠 수정본 MP4 재렌더링 중 (${nowLbl})`;
+
+        const maxT = (metaRaw.tasks || []).reduce((mx, t) => Math.max(mx, Number(t.no) || 0), 0);
+        const maxL = (metaRaw.agentLogs || []).reduce((mx, l) => Math.max(mx, Number(l.no) || 0), 0);
+        const seqNo = Math.max(Number(metaRaw.lastSeqNo) || 0, maxT, maxL) + 1;
+        metaRaw.lastSeqNo = seqNo;
+        metaRaw.agentLogs.unshift({
+          id: `shorts_sync_${Date.now().toString(36)}`,
+          no: seqNo,
+          kind: 'shorts',
+          status: 'running',
+          summary: `[숏츠 수정 → 검수실 반영] ${curName} — PC 워커 MP4 재렌더링 요청${autoPublish ? ' (+완료 시 자동 발행)' : ''}`,
+          links: [{ label: '검수·발행실', href: 'review.html' }],
+          at: nowLbl,
+          iso: nowIso,
+          reportedAt: nowIso,
+          reportedDateKst: todayKst
+        });
+        metaRaw.agentLogs = metaRaw.agentLogs.slice(0, 80);
+        localStorage.setItem('ruah_workspace_meta_v1', JSON.stringify(metaRaw));
+
+        if (window.RuahWorkspaceSync?.pushAllLocalToCloud) {
+          await window.RuahWorkspaceSync.pushAllLocalToCloud().catch(() => {});
+        }
+
+        showToast(autoPublish
+          ? '🚀 숏츠 수정사항을 검수실에 반영했습니다! PC 워커가 새 MP4 제작 후 4채널에 자동 발행합니다.'
+          : '✅ 숏츠 수정사항을 검수실에 반영했습니다! PC 워커가 1분 내 새 MP4로 교체합니다.');
+        setTimeout(() => { window.location.href = './review.html'; }, 1200);
+      } catch (err) {
+        showToast(`검수실 반영 오류: ${err?.message || err}`);
+      } finally {
+        if (btn) btn.disabled = false;
+        if (lbl) lbl.textContent = '수정사항 검수실 반영';
+      }
+    });
   }
 
   bindEvents();
