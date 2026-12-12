@@ -57,7 +57,8 @@
     { id: 'youtube', label: 'YouTube Shorts', icon: '▶', color: '#DC2626' },
     { id: 'instagram', label: 'Instagram Reels', icon: '◎', color: '#C026D3' },
     { id: 'tiktok', label: 'TikTok', icon: '♪', color: '#111827' },
-    { id: 'facebook', label: 'Facebook Reels', icon: 'f', color: '#2563EB' }
+    { id: 'facebook', label: 'Facebook Reels', icon: 'f', color: '#2563EB' },
+    { id: 'naver_blog', label: '네이버 블로그', icon: 'N', color: '#03C75A' }
   ];
 
   function renderWorkerStatus(meta) {
@@ -182,7 +183,7 @@
       const isPublished = it.status === 'published';
       const isRebuilding = it.status === 'rebuilding_shorts';
       const isPublishing = it.status === 'publishing' || it.status === 'approved';
-      const selected = Array.isArray(it.selectedChannels) ? it.selectedChannels : ['youtube', 'instagram', 'tiktok', 'facebook'];
+      const selected = Array.isArray(it.selectedChannels) ? it.selectedChannels : ['youtube', 'instagram', 'tiktok', 'facebook', 'naver_blog'];
       const pubResultsHtml = CHANNEL_META.map(c => renderChannelResultChip(c.id, it.publishResults)).filter(Boolean).join('');
 
       const statusPill = isPublished
@@ -250,15 +251,22 @@
               <input type="text" data-rev-field="publishTags" data-rev-id="${escapeHtml(it.id)}" value="${escapeHtml(it.publishTags || '#밥상충전소 #Shorts #건강먹거리')}" class="w-full px-sm py-xs rounded bg-light-surface-container-low border border-light-outline-variant font-body text-body-sm text-light-on-surface">
             </div>
             <div class="md:col-span-3 flex flex-col gap-1">
-              <label class="font-label text-label-sm text-light-on-surface-variant">공개 범위</label>
+              <label class="font-label text-label-sm text-light-on-surface-variant">숏츠·블로그 공개 범위</label>
               <select data-rev-field="privacy" data-rev-id="${escapeHtml(it.id)}" class="w-full px-sm py-xs rounded bg-light-surface-container-low border border-light-outline-variant font-body text-body-sm text-light-on-surface">
                 <option value="public" ${(it.privacy || 'public') === 'public' ? 'selected' : ''}>전체 공개 (즉시 발행 · 기본)</option>
                 <option value="unlisted" ${it.privacy === 'unlisted' ? 'selected' : ''}>일부공개 / 비공개 (안전 테스트)</option>
               </select>
             </div>
-            <div class="md:col-span-12 flex flex-col gap-1">
+            <div class="md:col-span-9 flex flex-col gap-1">
               <label class="font-label text-label-sm text-light-on-surface-variant">게시 설명 · 자사몰 구매 링크 포함</label>
               <textarea rows="2" data-rev-field="publishDesc" data-rev-id="${escapeHtml(it.id)}" class="w-full px-sm py-xs rounded bg-light-surface-container-low border border-light-outline-variant font-body text-body-sm text-light-on-surface">${escapeHtml(it.publishDesc || `${it.productName}\n구매 바로가기: https://ruahfnb848.flexg.shop/`)}</textarea>
+            </div>
+            <div class="md:col-span-3 flex flex-col gap-1">
+              <label class="font-label text-label-sm text-light-on-surface-variant">네이버 블로그 발행 방식</label>
+              <select data-rev-field="naverBlogMode" data-rev-id="${escapeHtml(it.id)}" class="w-full px-sm py-xs rounded bg-light-surface-container-low border border-light-outline-variant font-body text-body-sm text-light-on-surface">
+                <option value="publish" ${(it.naverBlogMode || 'publish') === 'publish' ? 'selected' : ''}>바로 발행 (전체공개 · 기본)</option>
+                <option value="draft" ${it.naverBlogMode === 'draft' ? 'selected' : ''}>임시저장만 하기</option>
+              </select>
             </div>
           </div>
 
@@ -309,7 +317,7 @@
         const m = readMeta();
         const target = m.reviewQueue.find(x => x.id === chk.dataset.revId);
         if (!target) return;
-        const set = new Set(Array.isArray(target.selectedChannels) ? target.selectedChannels : ['youtube', 'instagram', 'tiktok', 'facebook']);
+        const set = new Set(Array.isArray(target.selectedChannels) ? target.selectedChannels : ['youtube', 'instagram', 'tiktok', 'facebook', 'naver_blog']);
         if (chk.checked) set.add(chk.dataset.revCh);
         else set.delete(chk.dataset.revCh);
         target.selectedChannels = Array.from(set);

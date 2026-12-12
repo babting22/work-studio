@@ -4835,12 +4835,45 @@
           target = metaRaw.reviewQueue.find(r => r.status === 'pending_review') || metaRaw.reviewQueue[0];
         }
 
+        const publishNaverNow = window.confirm(
+          '수정한 블로그 원고를 최종 검수실과 DB에 반영합니다.\n\n' +
+          '[확인] = 지금 바로 네이버 블로그에 자동 발행까지 진행\n' +
+          '[취소] = 검수실에 수정본만 반영해 두기'
+        );
+
+        if (!target) {
+          target = {
+            id: `rev_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+            productName: curName,
+            productBrand: state.sourceMode === 'topic' ? '독립 주제' : (state.linkedProduct?.productBrand || ''),
+            createdAt: nowIso,
+            createdLabel: nowLbl,
+            privacy: 'public',
+            naverBlogMode: 'publish',
+            selectedChannels: ['naver_blog'],
+            files: {},
+            publishResults: {}
+          };
+          metaRaw.reviewQueue.unshift(target);
+        }
+
         if (target) {
           target.blogTitle = curTitle;
           target.blogUpdatedLabel = nowLbl;
+          target.editedBlogDraft = JSON.parse(JSON.stringify(state.post || {}));
           if (tagsStr) target.publishTags = tagsStr;
-          target.summary = `블로그 수정 반영됨 (${nowLbl}): ${curTitle.slice(0, 60)}`;
-          if (target.status === 'published') target.status = 'pending_review';
+          target.naverBlogMode = target.naverBlogMode || 'publish';
+          if (publishNaverNow) {
+            target.selectedChannels = ['naver_blog'];
+            target.status = 'approved';
+            target.approvedAt = nowIso;
+            target.approvedLabel = nowLbl;
+            target.publishResults = { ...(target.publishResults || {}), naver_blog: { status: 'queued' } };
+            target.summary = `블로그 수정본 네이버 바로 발행 요청 (${nowLbl}): ${curTitle.slice(0, 55)}`;
+          } else {
+            target.summary = `블로그 수정 반영됨 (${nowLbl}): ${curTitle.slice(0, 60)}`;
+            if (target.status === 'published') target.status = 'pending_review';
+          }
         }
 
         const maxT = (metaRaw.tasks || []).reduce((mx, t) => Math.max(mx, Number(t.no) || 0), 0);
@@ -4877,10 +4910,10 @@
           }).catch(() => {});
         }
 
-        showToast('✅ 블로그 수정사항이 최종 검수실과 DB 보관함에 반영되었습니다!');
-        if (window.confirm('블로그 수정사항이 최종 검수실에 반영되었습니다.\n지금 최종 검수 · 4채널 발행실로 이동할까요?')) {
-          window.location.href = './review.html';
-        }
+        showToast(publishNaverNow
+          ? '🚀 블로그 수정본을 검수실에 반영하고 네이버 블로그 자동 발행을 시작했습니다!'
+          : '✅ 블로그 수정사항이 최종 검수실과 DB 보관함에 반영되었습니다!');
+        setTimeout(() => { window.location.href = './review.html'; }, 1200);
       } catch (err) {
         showToast(`검수실 반영 오류: ${err?.message || err}`);
       } finally {
