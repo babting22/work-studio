@@ -1095,8 +1095,75 @@
     if (overlay) overlay.classList.add('hidden');
   }
 
+  /* ── Mobile Drawer (works at any scroll depth) & Toast Auto-Hide UX ── */
+  function initMobileDrawerAndToastUX() {
+    const sidebar = document.getElementById('app-sidebar');
+    const mobileBtn = document.getElementById('mobile-menu-btn');
+
+    if (sidebar && mobileBtn) {
+      let backdrop = document.getElementById('ruah-mobile-nav-backdrop');
+      if (!backdrop) {
+        backdrop = document.createElement('div');
+        backdrop.id = 'ruah-mobile-nav-backdrop';
+        backdrop.style.cssText = 'display:none;position:fixed;inset:0;top:64px;z-index:50;background:rgba(23,29,24,0.42);backdrop-filter:blur(2px);';
+        document.body.appendChild(backdrop);
+      }
+
+      const closeDrawer = () => {
+        if (window.innerWidth >= 1024) return;
+        sidebar.classList.add('hidden');
+        sidebar.classList.remove('flex');
+        mobileBtn.setAttribute('aria-expanded', 'false');
+      };
+
+      const syncDrawerState = () => {
+        const isMobile = window.innerWidth < 1024;
+        const isOpen = isMobile && !sidebar.classList.contains('hidden');
+        backdrop.style.display = isOpen ? 'block' : 'none';
+        document.body.style.overflow = isOpen ? 'hidden' : '';
+        const icon = mobileBtn.querySelector('.material-symbols-outlined');
+        if (icon) icon.textContent = isOpen ? 'close' : 'menu';
+        mobileBtn.setAttribute('aria-label', isOpen ? '메뉴 닫기' : '메뉴 열기');
+        if (isOpen) {
+          const header = mobileBtn.closest('header');
+          const topPx = header ? Math.round(header.getBoundingClientRect().bottom) : 64;
+          sidebar.style.top = `${topPx}px`;
+          sidebar.style.height = `calc(100dvh - ${topPx}px)`;
+          backdrop.style.top = `${topPx}px`;
+        } else {
+          sidebar.style.top = '';
+          sidebar.style.height = '';
+        }
+      };
+
+      backdrop.addEventListener('click', closeDrawer);
+      sidebar.querySelectorAll('a').forEach(a => a.addEventListener('click', closeDrawer));
+      window.addEventListener('keydown', e => { if (e.key === 'Escape') closeDrawer(); });
+      window.addEventListener('resize', syncDrawerState);
+
+      const obs = new MutationObserver(syncDrawerState);
+      obs.observe(sidebar, { attributes: true, attributeFilter: ['class'] });
+      syncDrawerState();
+    }
+
+    const toast = document.getElementById('toast');
+    if (toast) {
+      toast.title = '눌러서 닫기';
+      toast.addEventListener('click', () => toast.classList.add('hidden-toast'));
+      let autoHideGuard = null;
+      const toastObs = new MutationObserver(() => {
+        clearTimeout(autoHideGuard);
+        if (!toast.classList.contains('hidden-toast')) {
+          autoHideGuard = setTimeout(() => toast.classList.add('hidden-toast'), 3500);
+        }
+      });
+      toastObs.observe(toast, { attributes: true, attributeFilter: ['class'] });
+    }
+  }
+
   /* ── Boot Sequence ───────────────────────────────────────── */
   injectSidebarCloudButton();
+  initMobileDrawerAndToastUX();
 
   if (!isUnlocked()) {
     showLockScreen();

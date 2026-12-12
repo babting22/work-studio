@@ -176,16 +176,52 @@
     return { type: 'settlement', title: '정산 예정 현황 보고', detail: buildLocalSettlementSummary() };
   }
 
-  async function completeTask(taskId, note = '') {
+  function isTaskClosed(t) {
+    return Boolean(t && (t.status === 'done' || t.status === 'cancelled'));
+  }
+
+  async function completeTask(taskId, note = '', opts = {}) {
     const meta = readMeta();
     const target = meta.tasks.find(t => t.id === taskId);
     if (!target) return;
-    target.status = 'done';
+    const cleanNote = String(note || '').trim();
+    const isCancel = Boolean(opts.forceCancel) || /취소/i.test(cleanNote);
+
+    target.status = isCancel ? 'cancelled' : 'done';
     target.completedBy = getEditorName();
     target.completedAt = new Date().toISOString();
     target.completedLabel = nowLabel();
-    target.completedNote = String(note || '').trim();
+    target.completedNote = cleanNote || (isCancel ? '취소 처리 (DB·폴더 삭제)' : '');
     writeMeta(meta);
+
+    if (isCancel) {
+      let purgeRes = { ok: false, dbDeletedCount: 0, foldersTrashed: 0, filesTrashed: 0, sheetRowsDeleted: 0, targetName: '' };
+      if (window.RuahArchiveHub && typeof window.RuahArchiveHub.purgeCancelledWork === 'function') {
+        purgeRes = await window.RuahArchiveHub.purgeCancelledWork({
+          taskText: target.text,
+          taskNo: target.no,
+          reason: target.completedNote
+        }).catch(() => purgeRes);
+      }
+
+      const purgeLine = `DB 정리 결과: 영구DB ${purgeRes.dbDeletedCount || 0}건 · 드라이브 폴더 ${purgeRes.foldersTrashed || 0}개(파일 ${purgeRes.filesTrashed || 0}개) · 대장 시트 ${purgeRes.sheetRowsDeleted || 0}행 삭제${purgeRes.draftsCleared ? ' · 현재 스튜디오 초안 초기화' : ''}`;
+      const cancelReportText = [
+        `지시 #${target.no}: ${target.text}`,
+        `취소 사유: ${target.completedNote}`,
+        purgeLine
+      ].join('\n');
+
+      const res = await sendTelegramReport({
+        type: 'task_done',
+        title: `🗑️ 업무 취소 · DB 삭제 보고 (#${target.no})`,
+        detail: cancelReportText
+      });
+
+      showHubToast(
+        `#${target.no} 취소 완료! (DB ${purgeRes.dbDeletedCount || 0}건 · 드라이브 폴더 ${purgeRes.foldersTrashed || 0}개 · 시트 ${purgeRes.sheetRowsDeleted || 0}행 삭제)${res.ok ? '' : ' [텔레그램 미연결]'}`
+      );
+      return;
+    }
 
     const reportText = [
       `지시 #${target.no}: ${target.text}`,
@@ -637,7 +673,7 @@
     if (!main) return;
 
     const meta = readMeta();
-    const pending = meta.tasks.filter(t => t.status !== 'done');
+    const pending = meta.tasks.filter(t => !isTaskClosed(t));
     let banner = document.getElementById('ruah-tg-task-banner');
 
     if (!pending.length) {
@@ -674,7 +710,10 @@
               </div>
               ${renderTaskLinksHtml(t.links)}
             </div>
-            <button type="button" data-quick-done="${escapeHtml(t.id)}" style="border:0;background:#00696B;color:#FFFFFF;border-radius:7px;padding:6px 11px;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;">완료 보고</button>
+            <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+              <button type="button" data-quick-done="${escapeHtml(t.id)}" style="border:0;background:#00696B;color:#FFFFFF;border-radius:7px;padding:6px 11px;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;">완료 보고</button>
+              <button type="button" data-quick-cancel="${escapeHtml(t.id)}" title="취소 처리 및 생성된 DB·이미지·블로그·숏츠·폴더 삭제" style="border:1px solid #DFB4B0;background:#FFF5F4;color:#A12C22;border-radius:7px;padding:6px 9px;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;">취소·삭제</button>
+            </div>
           </div>
         `).join('')}
       </div>
@@ -684,11 +723,21 @@
     banner.querySelectorAll('[data-quick-done]').forEach(btn => {
       btn.addEventListener('click', async () => {
         const taskId = btn.dataset.quickDone;
-        const note = window.prompt('완료 보고 메모를 입력하세요 (생략 가능):', '');
+        const note = window.prompt('완료 보고 메모를 입력하세요 ("취소" 포함 시 생성된 DB·폴더가 자동 삭제됩니다):', '');
         if (note === null) return;
         btn.disabled = true;
-        btn.textContent = '보고 중…';
+        btn.textContent = /취소/i.test(note) ? '취소·삭제 중…' : '보고 중…';
         await completeTask(taskId, note);
+      });
+    });
+    banner.querySelectorAll('[data-quick-cancel]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const taskId = btn.dataset.quickCancel;
+        const reason = window.prompt('취소 사유를 입력하세요 (확인을 누르면 생성된 DB·이미지·블로그·숏츠·구글 드라이브 폴더가 삭제됩니다):', '진행 취소');
+        if (reason === null) return;
+        btn.disabled = true;
+        btn.textContent = '삭제 중…';
+        await completeTask(taskId, reason || '취소', { forceCancel: true });
       });
     });
   }
@@ -738,7 +787,7 @@
 
   function updateSidebarBadge() {
     const badge = document.getElementById('sidebar-tg-badge');
-    const pendingCount = readMeta().tasks.filter(t => t.status !== 'done').length;
+    const pendingCount = readMeta().tasks.filter(t => !isTaskClosed(t)).length;
     const hasUrl = Boolean(getWorkerUrl());
 
     if (badge) {
@@ -778,8 +827,8 @@
     const wrap = document.getElementById('ruah-tg-modal-tasks');
     if (!wrap) return;
     const meta = readMeta();
-    const pending = meta.tasks.filter(t => t.status !== 'done');
-    const done = meta.tasks.filter(t => t.status === 'done').slice(0, 6);
+    const pending = meta.tasks.filter(t => !isTaskClosed(t));
+    const done = meta.tasks.filter(t => isTaskClosed(t)).slice(0, 8);
     const logs = Array.isArray(meta.agentLogs) ? meta.agentLogs.slice(0, 5) : [];
 
     if (!pending.length && !done.length && !logs.length) {
@@ -799,16 +848,20 @@
             <div style="margin-top:3px;font-size:13px;font-weight:600;color:#171D18;">${escapeHtml(t.text)}</div>
             ${renderTaskLinksHtml(t.links)}
           </div>
-          <button type="button" data-modal-done="${escapeHtml(t.id)}" style="border:0;background:#00696B;color:#FFF;border-radius:7px;padding:6px 10px;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;">완료 보고</button>
+          <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
+            <button type="button" data-modal-done="${escapeHtml(t.id)}" style="border:0;background:#00696B;color:#FFF;border-radius:7px;padding:6px 10px;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;">완료 보고</button>
+            <button type="button" data-modal-cancel="${escapeHtml(t.id)}" title="취소 및 DB·폴더 삭제" style="border:1px solid #DFB4B0;background:#FFF5F4;color:#A12C22;border-radius:7px;padding:6px 8px;font-size:11.5px;font-weight:700;cursor:pointer;white-space:nowrap;">취소·삭제</button>
+          </div>
         </div>
       `),
       ...done.map(t => `
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 11px;border-radius:8px;background:${t.isAgentJob ? '#F4FAF5' : '#F8FBF7'};border:1px solid ${t.isAgentJob ? '#CFE3D2' : '#E3EAE1'};">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 11px;border-radius:8px;background:${t.status === 'cancelled' ? '#FFF8F7' : (t.isAgentJob ? '#F4FAF5' : '#F8FBF7')};border:1px solid ${t.status === 'cancelled' ? '#EBC8C5' : (t.isAgentJob ? '#CFE3D2' : '#E3EAE1')};">
           <div style="min-width:0;flex:1;">
-            <div style="font-size:12.5px;color:${t.isAgentJob ? '#171D18' : '#5A625B'};${t.isAgentJob ? 'font-weight:600;' : 'text-decoration:line-through;'}">#${escapeHtml(t.no)} ${escapeHtml(t.text)}</div>
-            <div style="margin-top:2px;font-size:11px;color:#1D5B45;">✓ 완료 보고: ${escapeHtml(t.completedBy || '직원')} (${escapeHtml(t.completedLabel || '')})${t.completedNote ? ` · ${escapeHtml(t.completedNote)}` : ''}</div>
-            ${renderTaskLinksHtml(t.links)}
+            <div style="font-size:12.5px;color:${t.status === 'cancelled' ? '#8C3B34' : (t.isAgentJob ? '#171D18' : '#5A625B')};${t.status === 'cancelled' || !t.isAgentJob ? 'text-decoration:line-through;' : 'font-weight:600;'}">#${escapeHtml(t.no)} ${escapeHtml(t.text)}</div>
+            <div style="margin-top:2px;font-size:11px;color:${t.status === 'cancelled' ? '#A12C22' : '#1D5B45'};">${t.status === 'cancelled' ? '🗑️ 취소 · DB 삭제됨' : '✓ 완료 보고'}: ${escapeHtml(t.completedBy || '직원')} (${escapeHtml(t.completedLabel || '')})${t.completedNote ? ` · ${escapeHtml(t.completedNote)}` : ''}</div>
+            ${t.status === 'cancelled' ? '' : renderTaskLinksHtml(t.links)}
           </div>
+          ${t.status === 'cancelled' ? '' : `<button type="button" data-modal-cancel="${escapeHtml(t.id)}" title="완료된 건 취소 및 DB·폴더 삭제" style="border:1px solid #E2C6C4;background:#FFF;color:#A12C22;border-radius:7px;padding:5px 8px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;flex-shrink:0;">취소·DB삭제</button>`}
         </div>
       `)
     ];
@@ -833,11 +886,20 @@
 
     wrap.querySelectorAll('[data-modal-done]').forEach(btn => {
       btn.addEventListener('click', async () => {
-        const note = window.prompt('완료 보고 메모를 입력하세요 (생략 가능):', '');
+        const note = window.prompt('완료 보고 메모를 입력하세요 ("취소" 포함 시 생성된 DB·폴더가 자동 삭제됩니다):', '');
         if (note === null) return;
         btn.disabled = true;
-        btn.textContent = '보고 중…';
+        btn.textContent = /취소/i.test(note) ? '취소·삭제 중…' : '보고 중…';
         await completeTask(btn.dataset.modalDone, note);
+      });
+    });
+    wrap.querySelectorAll('[data-modal-cancel]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const reason = window.prompt('취소 사유를 입력하세요 (확인을 누르면 생성된 DB·이미지·블로그·숏츠·구글 드라이브 폴더가 삭제됩니다):', '진행 취소');
+        if (reason === null) return;
+        btn.disabled = true;
+        btn.textContent = '삭제 중…';
+        await completeTask(btn.dataset.modalCancel, reason || '취소', { forceCancel: true });
       });
     });
   }
@@ -994,7 +1056,7 @@
         showHubToast(`🤖 AI 에이전트 가동 중 (${orch.progress}%): ${orch.targetName || '작업 진행 중'}`);
         return;
       }
-      const pending = readMeta().tasks.filter(t => t.status !== 'done');
+      const pending = readMeta().tasks.filter(t => !isTaskClosed(t));
       if (pending.length) {
         showHubToast(`대표님 텔레그램 새 업무 지시 (#${pending[0].no}): ${pending[0].text.slice(0, 32)}`);
       }

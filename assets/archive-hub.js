@@ -81,10 +81,18 @@
     return (local || shared).replace(/\/+$/, '');
   }
 
+  function isDeletedArchiveRecord(rec) {
+    if (!rec) return true;
+    const tags = Array.isArray(rec.tags) ? rec.tags : [];
+    if (tags.includes('__deleted__')) return true;
+    if (String(rec.summary || '').trim() === '[취소 삭제됨]') return true;
+    return false;
+  }
+
   function readLocalCache() {
     try {
       const parsed = JSON.parse(localStorage.getItem(ARCHIVE_CACHE_KEY) || '[]');
-      return Array.isArray(parsed) ? parsed : [];
+      return Array.isArray(parsed) ? parsed.filter(r => !isDeletedArchiveRecord(r)) : [];
     } catch {
       return [];
     }
@@ -331,11 +339,10 @@
       });
       if (!res.ok) return archiveCache;
       const data = await res.json();
-      const docs = Array.isArray(data.documents) ? data.documents.map(decodeArchiveDoc).filter(Boolean) : [];
-      const byId = new Map();
-      for (const r of archiveCache) byId.set(r.id, r);
-      for (const d of docs) byId.set(d.id, d);
-      const sorted = Array.from(byId.values()).sort((a, b) =>
+      const docs = Array.isArray(data.documents)
+        ? data.documents.map(decodeArchiveDoc).filter(d => d && !isDeletedArchiveRecord(d))
+        : [];
+      const sorted = docs.sort((a, b) =>
         String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || ''))
       );
       writeLocalCache(sorted);
@@ -343,6 +350,200 @@
     } catch {
       return archiveCache;
     }
+  }
+
+  function normalizeCancelKey(str) {
+    return String(str || '')
+      .toLowerCase()
+      .replace(/[\s_\-\/\\()[\]{}:*?"<>|#%·,.]+/g, '')
+      .trim();
+  }
+
+  function extractCancelTargetName(taskText = '', explicitTarget = '') {
+    const direct = String(explicitTarget || '').trim();
+    if (direct) return direct;
+    let s = String(taskText || '').trim();
+    // Strip leading task number / status bracket badges: "[AI 초안 완료 · 검수 대기] ..."
+    s = s.replace(/^#\d+\s*/, '');
+    s = s.replace(/^(?:\[[^\]]+\]\s*)+/, '');
+    // Split on em-dash / en-dash / " — " / " - " description suffix
+    s = s.split(/\s+[—–-]\s+/)[0].trim();
+    // Strip trailing boilerplate action words
+    s = s
+      .replace(/\s*(?:상세페이지|상세\s*8섹션|상세·블로그·숏츠|상세\s*블로그\s*숏츠|블로그·숏츠|블로그\s*숏츠|3종\s*제작|3종\s*생성|3종\s*일괄\s*제작|2종\s*제작|2종\s*생성|유입형\s*블로그·숏츠\s*2종\s*제작|완전자동\s*제작|풀로\s*진행|제작|생성|초안\s*완료|검수\s*대기)[\s\S]*$/i, '')
+      .trim();
+    return s;
+  }
+
+  async function deleteArchiveRecordById(rec) {
+    const baseUrl = archiveCollectionUrl();
+    if (!baseUrl || !rec || !rec.id) return { ok: false, mode: 'local' };
+    try {
+      const token = await getFirebaseIdToken();
+      const docUrl = `${baseUrl}/${encodeURIComponent(rec.id)}`;
+      const delRes = await fetch(docUrl, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (delRes.ok || delRes.status === 404) {
+        return { ok: true, mode: 'hard_delete' };
+      }
+      // Fallback before new firestore.rules are published: wipe payload & mark __deleted__
+      const nowIso = new Date().toISOString();
+      const tombFields = encodeArchiveFields({
+        ...rec,
+        summary: '[취소 삭제됨]',
+        tags: ['__deleted__'],
+        payload: '{}',
+        driveFolderUrl: '',
+        driveFiles: [],
+        updatedAt: nowIso
+      });
+      const patchRes = await fetch(docUrl, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ fields: tombFields })
+      });
+      return { ok: patchRes.ok, mode: patchRes.ok ? 'soft_purge' : 'error' };
+    } catch {
+      return { ok: false, mode: 'error' };
+    }
+  }
+
+  async function purgeCancelledWork({ targetName = '', taskText = '', taskNo = 0, reason = '취소' } = {}) {
+    const cleanTarget = extractCancelTargetName(taskText, targetName);
+    const targetNorm = normalizeCancelKey(cleanTarget);
+    const taskTagNorm = taskNo ? normalizeCancelKey(`#${taskNo}`) : '';
+
+    const allRecords = await fetchArchiveRecords().catch(() => archiveCache.slice());
+    const matched = allRecords.filter(r => {
+      if (!r || isDeletedArchiveRecord(r)) return false;
+      const titleNorm = normalizeCancelKey(r.title);
+      if (taskTagNorm && String(r.title || '').includes(`#${taskNo}`)) return true;
+      if (targetNorm && targetNorm.length >= 2) {
+        if (titleNorm === targetNorm) return true;
+        if (targetNorm.length >= 4 && titleNorm.includes(targetNorm)) return true;
+        if (titleNorm.length >= 4 && targetNorm.includes(titleNorm)) return true;
+      }
+      return false;
+    });
+
+    const folderUrls = [];
+    const fileUrls = [];
+    for (const r of matched) {
+      if (r.driveFolderUrl) folderUrls.push(r.driveFolderUrl);
+      if (Array.isArray(r.driveFiles)) {
+        for (const f of r.driveFiles) {
+          if (f && f.url) fileUrls.push(f.url);
+        }
+      }
+    }
+
+    let dbDeletedCount = 0;
+    for (const r of matched) {
+      const del = await deleteArchiveRecordById(r);
+      if (del.ok) dbDeletedCount++;
+    }
+    const matchedIds = new Set(matched.map(r => r.id));
+    if (matchedIds.size) {
+      writeLocalCache(archiveCache.filter(r => !matchedIds.has(r.id)));
+    }
+
+    // Trash Google Drive folders/files + delete matching ledger sheet rows
+    let driveResult = { ok: false, foldersTrashed: 0, filesTrashed: 0, sheetRowsDeleted: 0 };
+    if (getDriveBridgeUrl() && (cleanTarget || folderUrls.length || fileUrls.length)) {
+      driveResult = await postToDriveBridge({
+        action: 'delete_archive',
+        targetName: cleanTarget,
+        folderUrls,
+        fileUrls,
+        reason
+      }).catch(() => ({ ok: false, foldersTrashed: 0, filesTrashed: 0, sheetRowsDeleted: 0 }));
+    }
+
+    // Clear active studio drafts & IndexedDB cache if they match the cancelled product/topic
+    let draftsCleared = false;
+    try {
+      const sp = JSON.parse(localStorage.getItem('ruah_shared_product_v1') || 'null');
+      const spNorm = normalizeCancelKey(sp?.productName || '');
+      if (spNorm && targetNorm && (spNorm === targetNorm || (targetNorm.length >= 4 && spNorm.includes(targetNorm)) || (spNorm.length >= 4 && targetNorm.includes(spNorm)))) {
+        ['ruah_detail_draft_v1', 'ruah_shared_product_v1', 'ruah_blog_draft_v2', 'ruah_shorts_draft_v1'].forEach(k => {
+          localStorage.removeItem(k);
+        });
+        if (window.RuahWorkCache && typeof window.RuahWorkCache.clearAll === 'function') {
+          await window.RuahWorkCache.clearAll().catch(() => {});
+        }
+        draftsCleared = true;
+      }
+      const st = JSON.parse(localStorage.getItem('ruah_shared_topic_v1') || 'null');
+      const stNorm = normalizeCancelKey(st?.topicTitle || '');
+      if (stNorm && targetNorm && (stNorm === targetNorm || (targetNorm.length >= 4 && stNorm.includes(targetNorm)))) {
+        ['ruah_topic_blog_draft_v1', 'ruah_shared_topic_v1', 'ruah_topic_shorts_draft_v1'].forEach(k => {
+          localStorage.removeItem(k);
+        });
+        draftsCleared = true;
+      }
+    } catch {
+      // ignore localStorage cleanup error
+    }
+
+    // Clean matching PC auto-worker queues (autoJobs / reviewQueue) & enqueue local output folder cleanup
+    let queueRemoved = 0;
+    try {
+      const meta = JSON.parse(localStorage.getItem('ruah_meta_v1') || '{}');
+      let changed = false;
+      const matchesTarget = name => {
+        const n = normalizeCancelKey(name);
+        if (!n || !targetNorm) return false;
+        return n === targetNorm || (targetNorm.length >= 4 && n.includes(targetNorm)) || (n.length >= 4 && targetNorm.includes(n));
+      };
+      if (Array.isArray(meta.autoJobs)) {
+        const before = meta.autoJobs.length;
+        meta.autoJobs = meta.autoJobs.filter(j => !matchesTarget(j.productName));
+        if (meta.autoJobs.length !== before) {
+          queueRemoved += before - meta.autoJobs.length;
+          changed = true;
+        }
+      }
+      if (Array.isArray(meta.reviewQueue)) {
+        const before = meta.reviewQueue.length;
+        meta.reviewQueue = meta.reviewQueue.filter(r => !matchesTarget(r.productName));
+        if (meta.reviewQueue.length !== before) {
+          queueRemoved += before - meta.reviewQueue.length;
+          changed = true;
+        }
+      }
+      if (cleanTarget) {
+        if (!Array.isArray(meta.cleanupQueue)) meta.cleanupQueue = [];
+        meta.cleanupQueue.unshift({
+          id: `cln_${Date.now().toString(36)}`,
+          targetName: cleanTarget,
+          reason: String(reason || '취소').slice(0, 80),
+          createdAt: new Date().toISOString()
+        });
+        meta.cleanupQueue = meta.cleanupQueue.slice(0, 20);
+        changed = true;
+      }
+      if (changed) {
+        localStorage.setItem('ruah_meta_v1', JSON.stringify(meta));
+      }
+    } catch {
+      // ignore meta queue cleanup error
+    }
+
+    return {
+      ok: true,
+      targetName: cleanTarget,
+      dbDeletedCount,
+      foldersTrashed: Number(driveResult?.foldersTrashed || 0),
+      filesTrashed: Number(driveResult?.filesTrashed || 0),
+      sheetRowsDeleted: Number(driveResult?.sheetRowsDeleted || 0),
+      queueRemoved,
+      draftsCleared
+    };
   }
 
   /* ── Google Drive & Sheets Bridge (Apps Script) ───────────── */
@@ -985,6 +1186,8 @@
     fetchArchiveRecords,
     uploadFileToDrive,
     archiveCurrentWork,
+    purgeCancelledWork,
+    extractCancelTargetName,
     isDriveConfigured: () => Boolean(getDriveBridgeUrl())
   };
 

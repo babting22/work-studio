@@ -15,7 +15,7 @@
     txt.textContent = msg;
     t.classList.remove('hidden-toast');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => t.classList.add('hidden-toast'), 3200);
+    toastTimer = setTimeout(() => t.classList.add('hidden-toast'), 2400);
   }
 
   function escapeHtml(str) {
