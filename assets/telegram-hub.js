@@ -176,8 +176,81 @@
     return { type: 'settlement', title: '정산 예정 현황 보고', detail: buildLocalSettlementSummary() };
   }
 
+  function kstDateOfIso(isoStr) {
+    const ms = isoStr ? Date.parse(isoStr) : Date.now();
+    if (Number.isNaN(ms)) return '';
+    return new Date(ms + 9 * 3600 * 1000).toISOString().slice(0, 10);
+  }
+
+  function kstTodayStr() {
+    return kstDateOfIso(null);
+  }
+
   function isTaskClosed(t) {
-    return Boolean(t && (t.status === 'done' || t.status === 'cancelled'));
+    return Boolean(t && (t.status === 'done' || t.status === 'cancelled' || t.status === 'error'));
+  }
+
+  function getTaskReportDateKst(t) {
+    if (!t) return '';
+    return String(t.completedDateKst || kstDateOfIso(t.completedAt || t.createdAt) || '');
+  }
+
+  function getLogReportDateKst(l) {
+    if (!l) return '';
+    return String(l.reportedDateKst || kstDateOfIso(l.reportedAt || l.iso) || '');
+  }
+
+  let rolloverRunning = false;
+  async function runDailyRolloverIfNeeded() {
+    if (rolloverRunning) return;
+    const meta = readMeta();
+    const todayKst = kstTodayStr();
+    const tasks = Array.isArray(meta.tasks) ? meta.tasks : [];
+    const logs = Array.isArray(meta.agentLogs) ? meta.agentLogs : [];
+    const autoJobs = Array.isArray(meta.autoJobs) ? meta.autoJobs : [];
+
+    const oldTasks = tasks.filter(t => isTaskClosed(t) && getTaskReportDateKst(t) && getTaskReportDateKst(t) < todayKst);
+    const oldLogs = logs.filter(l => l.status !== 'running' && getLogReportDateKst(l) && getLogReportDateKst(l) < todayKst);
+    const oldJobs = autoJobs.filter(j => (j.status === 'done' || j.status === 'error') && kstDateOfIso(j.updatedAt || j.createdAt) && kstDateOfIso(j.updatedAt || j.createdAt) < todayKst);
+
+    if (!oldTasks.length && !oldLogs.length && !oldJobs.length) return;
+    rolloverRunning = true;
+    try {
+      const backupDate = getTaskReportDateKst(oldTasks[0]) || getLogReportDateKst(oldLogs[0]) || kstDateOfIso(oldJobs[0]?.updatedAt || oldJobs[0]?.createdAt) || todayKst;
+      const doneCnt = oldTasks.filter(t => t.status === 'done').length;
+      const errCnt = oldTasks.filter(t => t.status === 'error').length;
+      const cancelCnt = oldTasks.filter(t => t.status === 'cancelled').length;
+
+      if (window.RuahArchiveHub && typeof window.RuahArchiveHub.archiveCurrentWork === 'function') {
+        await window.RuahArchiveHub.archiveCurrentWork({
+          kind: 'task_done',
+          title: `[일일 업무·AI 처리 이력 백업] ${backupDate}`,
+          brand: '일일 자동 백업',
+          category: '업무·AI 이력',
+          summary: `${backupDate} 마감 자동 백업 — 완료 ${doneCnt}건 · 실패 ${errCnt}건 · 취소 ${cancelCnt}건 · AI 이력 ${oldLogs.length}건`,
+          tags: ['일일백업', backupDate],
+          payloadObj: { backupDate, tasks: oldTasks, agentLogs: oldLogs, autoJobs: oldJobs }
+        }).catch(() => {});
+      }
+
+      const fresh = readMeta();
+      const maxSeq = Math.max(
+        Number(fresh.lastSeqNo) || 0,
+        (fresh.tasks || []).reduce((m, t) => Math.max(m, Number(t.no) || 0), 0),
+        (fresh.agentLogs || []).reduce((m, l) => Math.max(m, Number(l.no) || 0), 0)
+      );
+      fresh.lastSeqNo = maxSeq;
+      const oldTaskIds = new Set(oldTasks.map(t => t.id));
+      const oldLogIds = new Set(oldLogs.map(l => l.id));
+      const oldJobIds = new Set(oldJobs.map(j => j.id));
+      fresh.tasks = (fresh.tasks || []).filter(t => !oldTaskIds.has(t.id));
+      fresh.agentLogs = (fresh.agentLogs || []).filter(l => !oldLogIds.has(l.id));
+      fresh.autoJobs = (fresh.autoJobs || []).filter(j => !oldJobIds.has(j.id));
+      fresh.lastRolloverDate = todayKst;
+      writeMeta(fresh);
+    } finally {
+      rolloverRunning = false;
+    }
   }
 
   async function completeTask(taskId, note = '', opts = {}) {
@@ -186,10 +259,13 @@
     if (!target) return;
     const cleanNote = String(note || '').trim();
     const isCancel = Boolean(opts.forceCancel) || /취소/i.test(cleanNote);
+    const nowIso = new Date().toISOString();
+    const todayKst = kstTodayStr();
 
     target.status = isCancel ? 'cancelled' : 'done';
     target.completedBy = getEditorName();
-    target.completedAt = new Date().toISOString();
+    target.completedAt = nowIso;
+    target.completedDateKst = todayKst;
     target.completedLabel = nowLabel();
     target.completedNote = cleanNote || (isCancel ? '취소 처리 (DB·폴더 삭제)' : '');
     writeMeta(meta);
@@ -827,16 +903,46 @@
     const wrap = document.getElementById('ruah-tg-modal-tasks');
     if (!wrap) return;
     const meta = readMeta();
+    const todayKst = kstTodayStr();
     const pending = meta.tasks.filter(t => !isTaskClosed(t));
-    const done = meta.tasks.filter(t => isTaskClosed(t)).slice(0, 8);
-    const logs = Array.isArray(meta.agentLogs) ? meta.agentLogs.slice(0, 5) : [];
+    // Show ALL items completed/failed/cancelled TODAY (based on completion report date, not instruction date!)
+    const doneToday = meta.tasks.filter(t => isTaskClosed(t) && getTaskReportDateKst(t) === todayKst);
 
-    if (!pending.length && !done.length && !logs.length) {
-      wrap.innerHTML = '<div style="padding:14px;text-align:center;font-size:12px;color:#6E766E;background:#F8FBF7;border:1px dashed #C2C8BF;border-radius:8px;">아직 등록된 텔레그램 업무 지시가 없습니다.<br>대표님이 텔레그램에 자연어로 지시하면 AI 처리 현황과 업무가 이곳에 실시간 표시됩니다.</div>';
+    // Combine today's agentLogs + any today's autoJobs not yet mirrored into agentLogs, guaranteeing every entry has a #number!
+    const rawLogs = Array.isArray(meta.agentLogs) ? meta.agentLogs : [];
+    const todayLogs = rawLogs.filter(l => l.status === 'running' || getLogReportDateKst(l) === todayKst);
+    const seenJobIds = new Set(todayLogs.map(l => l.id));
+    const extraAutoLogs = (Array.isArray(meta.autoJobs) ? meta.autoJobs : [])
+      .filter(j => {
+        const dt = kstDateOfIso(j.updatedAt || j.createdAt);
+        const key = j.taskId || `task_${j.id}`;
+        return (j.status === 'running' || j.status === 'queued' || dt === todayKst) && !seenJobIds.has(key);
+      })
+      .map((j, idx) => ({
+        id: j.taskId || `task_${j.id}`,
+        no: Number(j.taskNo) || (idx + 1),
+        kind: 'full_auto',
+        status: j.status === 'done' ? 'done' : (j.status === 'error' ? 'error' : 'running'),
+        summary: `[풀 자동화 ${j.status === 'done' ? '완료' : (j.status === 'error' ? '실패' : '진행 중')}] ${j.productName} — ${j.progressText || ''}`,
+        links: [{ label: '검수·발행실', href: 'review.html' }],
+        at: j.updatedLabel || j.createdLabel || '',
+        reportedAt: j.updatedAt || j.createdAt || ''
+      }));
+
+    const logs = [...todayLogs, ...extraAutoLogs].sort((a, b) =>
+      String(b.reportedAt || b.iso || '').localeCompare(String(a.reportedAt || a.iso || ''))
+    );
+
+    if (!pending.length && !doneToday.length && !logs.length) {
+      wrap.innerHTML = `<div style="padding:14px;text-align:center;font-size:12px;color:#6E766E;background:#F8FBF7;border:1px dashed #C2C8BF;border-radius:8px;">오늘(${escapeHtml(todayKst)}) 기준 등록·완료된 업무가 없습니다.<br>전날 이전 이력은 자동으로 영구 DB에 백업·초기화되며, 텔레그램 지시 시 실시간 표시됩니다.</div>`;
       return;
     }
 
     const parts = [
+      `<div style="display:flex;align-items:center;justify-content:space-between;font-size:11px;color:#5A625B;padding:2px 2px 4px;">
+        <span>📅 <b>오늘(${escapeHtml(todayKst)}) 완료·보고 기준</b> · 진행 ${pending.length}건 · 완료/실패/취소 ${doneToday.length}건</span>
+        <span style="color:#00696B;font-weight:600;">자정 자동 DB 백업·초기화</span>
+      </div>`,
       ...pending.map(t => `
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 11px;border-radius:8px;background:#EFF5ED;border:1px solid #C2D9C4;">
           <div style="min-width:0;flex:1;">
@@ -854,29 +960,49 @@
           </div>
         </div>
       `),
-      ...done.map(t => `
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 11px;border-radius:8px;background:${t.status === 'cancelled' ? '#FFF8F7' : (t.isAgentJob ? '#F4FAF5' : '#F8FBF7')};border:1px solid ${t.status === 'cancelled' ? '#EBC8C5' : (t.isAgentJob ? '#CFE3D2' : '#E3EAE1')};">
+      ...doneToday.map(t => {
+        const isCancelled = t.status === 'cancelled';
+        const isError = t.status === 'error';
+        const bg = isCancelled ? '#FFF8F7' : (isError ? '#FFF5F5' : (t.isAgentJob ? '#F4FAF5' : '#F8FBF7'));
+        const bd = isCancelled ? '#EBC8C5' : (isError ? '#F1B8B8' : (t.isAgentJob ? '#CFE3D2' : '#E3EAE1'));
+        const badgeBg = isCancelled ? '#8C3B34' : (isError ? '#B91C1C' : '#335337');
+        const subColor = isCancelled ? '#A12C22' : (isError ? '#B91C1C' : '#1D5B45');
+        const statusText = isCancelled ? '🗑️ 취소 · DB 삭제됨' : (isError ? '❌ 실패 보고' : '✅ 완료 보고');
+        return `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 11px;border-radius:8px;background:${bg};border:1px solid ${bd};">
           <div style="min-width:0;flex:1;">
-            <div style="font-size:12.5px;color:${t.status === 'cancelled' ? '#8C3B34' : (t.isAgentJob ? '#171D18' : '#5A625B')};${t.status === 'cancelled' || !t.isAgentJob ? 'text-decoration:line-through;' : 'font-weight:600;'}">#${escapeHtml(t.no)} ${escapeHtml(t.text)}</div>
-            <div style="margin-top:2px;font-size:11px;color:${t.status === 'cancelled' ? '#A12C22' : '#1D5B45'};">${t.status === 'cancelled' ? '🗑️ 취소 · DB 삭제됨' : '✓ 완료 보고'}: ${escapeHtml(t.completedBy || '직원')} (${escapeHtml(t.completedLabel || '')})${t.completedNote ? ` · ${escapeHtml(t.completedNote)}` : ''}</div>
-            ${t.status === 'cancelled' ? '' : renderTaskLinksHtml(t.links)}
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <span style="padding:1px 6px;border-radius:999px;background:${badgeBg};color:#FFF;font-size:11px;font-weight:700;">#${escapeHtml(t.no)}</span>
+              <span style="font-size:12.5px;color:${isCancelled ? '#8C3B34' : '#171D18'};${isCancelled ? 'text-decoration:line-through;' : 'font-weight:600;'}">${escapeHtml(t.text)}</span>
+            </div>
+            <div style="margin-top:3px;font-size:11px;color:${subColor};">${statusText}: ${escapeHtml(t.completedBy || '직원')} (${escapeHtml(t.completedLabel || '')})${t.completedNote ? ` · ${escapeHtml(t.completedNote)}` : ''}</div>
+            ${isCancelled ? '' : renderTaskLinksHtml(t.links)}
           </div>
-          ${t.status === 'cancelled' ? '' : `<button type="button" data-modal-cancel="${escapeHtml(t.id)}" title="완료된 건 취소 및 DB·폴더 삭제" style="border:1px solid #E2C6C4;background:#FFF;color:#A12C22;border-radius:7px;padding:5px 8px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;flex-shrink:0;">취소·DB삭제</button>`}
+          ${isCancelled ? '' : `<button type="button" data-modal-cancel="${escapeHtml(t.id)}" title="취소 및 DB·폴더 삭제" style="border:1px solid #E2C6C4;background:#FFF;color:#A12C22;border-radius:7px;padding:5px 8px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;flex-shrink:0;">취소·DB삭제</button>`}
         </div>
-      `)
+      `;
+      })
     ];
 
     if (logs.length) {
       parts.push(`
         <div style="margin-top:6px;padding:10px 12px;border-radius:8px;background:#F2F8F8;border:1px solid #C6DFDF;">
-          <div style="font-size:11.5px;font-weight:700;color:#00696B;margin-bottom:6px;">🤖 AI 에이전트 최근 자동 처리 이력</div>
-          <div style="display:flex;flex-direction:column;gap:4px;">
-            ${logs.map(l => `
-              <div style="font-size:11.5px;color:#273128;display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
-                <span>${l.status === 'running' ? '⏳' : l.status === 'error' ? '⚠️' : '✅'} [${escapeHtml(l.at || '')}] ${escapeHtml(l.summary || '')}</span>
-                ${Array.isArray(l.links) && l.links.length ? `<span style="display:inline-flex;gap:4px;">${l.links.map(lk => `<a href="${escapeHtml(lk.href)}" style="color:#00696B;font-weight:700;text-decoration:underline;">${escapeHtml(lk.label)}</a>`).join(' ')}</span>` : ''}
+          <div style="font-size:11.5px;font-weight:700;color:#00696B;margin-bottom:6px;">🤖 AI 에이전트 오늘 자동 처리 이력 (${escapeHtml(todayKst)} · 총 ${logs.length}건)</div>
+          <div style="display:flex;flex-direction:column;gap:5px;">
+            ${logs.map((l, idx) => {
+              const displayNo = l.no || (logs.length - idx);
+              const icon = l.status === 'running' ? '⏳' : (l.status === 'error' ? '❌' : '✅');
+              const noBg = l.status === 'error' ? '#B91C1C' : (l.status === 'running' ? '#00696B' : '#335337');
+              return `
+              <div style="font-size:11.5px;color:#273128;display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;padding:3px 0;border-bottom:1px dashed #DCECEB;">
+                <span style="display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap;">
+                  <span style="padding:0px 5px;border-radius:999px;background:${noBg};color:#FFF;font-size:10.5px;font-weight:700;">#${escapeHtml(displayNo)}</span>
+                  <span>${icon} [${escapeHtml(l.at || '')}] ${escapeHtml(l.summary || '')}</span>
+                </span>
+                ${Array.isArray(l.links) && l.links.length ? `<span style="display:inline-flex;gap:6px;">${l.links.map(lk => `<a href="${escapeHtml(lk.href)}" ${/^https?:\/\//i.test(lk.href) ? 'target="_blank" rel="noopener noreferrer"' : ''} style="color:#00696B;font-weight:700;text-decoration:underline;">${escapeHtml(lk.label)}</a>`).join(' ')}</span>` : ''}
               </div>
-            `).join('')}
+            `;
+            }).join('')}
           </div>
         </div>
       `);
@@ -1045,7 +1171,9 @@
     injectSidebarButton();
     renderTaskBanner();
     renderOrchestrationBoard();
+    setTimeout(() => runDailyRolloverIfNeeded().catch(() => {}), 1500);
     window.addEventListener('ruah:meta-updated', () => {
+      runDailyRolloverIfNeeded().catch(() => {});
       renderTaskBanner();
       renderOrchestrationBoard();
       updateSidebarBadge();

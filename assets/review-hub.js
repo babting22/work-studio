@@ -382,8 +382,18 @@
           return;
         }
         const m = readMeta();
+        const maxT = (m.tasks || []).reduce((mx, t) => Math.max(mx, Number(t.no) || 0), 0);
+        const maxL = (m.agentLogs || []).reduce((mx, l) => Math.max(mx, Number(l.no) || 0), 0);
+        const nextNo = Math.max(Number(m.lastSeqNo) || 0, maxT, maxL) + 1;
+        m.lastSeqNo = nextNo;
+        const nowIso = new Date().toISOString();
+        const nowLbl = nowKstLabel();
+        const todayKst = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+        const taskId = `task_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`;
         const job = {
           id: `job_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+          taskId,
+          taskNo: nextNo,
           productName,
           productBrand: ($('#auto-product-brand')?.value || '').trim(),
           productPrice: ($('#auto-product-price')?.value || '').trim(),
@@ -391,12 +401,49 @@
           voice: ($('#auto-voice-select')?.value || 'female_announcer').trim(),
           status: 'queued',
           progressText: 'PC 백그라운드 워커 픽업 대기 중',
-          createdAt: new Date().toISOString(),
-          createdLabel: nowKstLabel(),
-          updatedLabel: nowKstLabel()
+          createdAt: nowIso,
+          updatedAt: nowIso,
+          createdLabel: nowLbl,
+          updatedLabel: nowLbl
         };
         m.autoJobs.unshift(job);
-        m.autoJobs = m.autoJobs.slice(0, 30);
+        m.autoJobs = m.autoJobs.slice(0, 40);
+        m.tasks = [
+          {
+            id: taskId,
+            no: nextNo,
+            text: `[풀 자동화 진행 중] ${productName} — 상세 PNG · 블로그 ZIP · 숏츠 MP4`,
+            status: 'pending',
+            isAgentJob: true,
+            agentKind: 'full_auto',
+            agentStatus: 'running',
+            links: [{ label: '검수·발행실', href: 'review.html' }],
+            assignedBy: '대표님 → 풀 자동화',
+            createdAt: nowIso,
+            createdLabel: nowLbl,
+            updatedLabel: nowLbl,
+            completedBy: '',
+            completedAt: '',
+            completedDateKst: '',
+            completedNote: ''
+          },
+          ...(m.tasks || [])
+        ].slice(0, 100);
+        m.agentLogs = [
+          {
+            id: taskId,
+            no: nextNo,
+            kind: 'full_auto',
+            status: 'running',
+            summary: `[풀 자동화 접수] ${productName} — PC 무인 워커 대기/제작 중`,
+            links: [{ label: '검수·발행실', href: 'review.html' }],
+            at: nowLbl,
+            iso: nowIso,
+            reportedAt: nowIso,
+            reportedDateKst: todayKst
+          },
+          ...(m.agentLogs || [])
+        ].slice(0, 80);
         saveMeta(m);
         $('#auto-product-name').value = '';
         $('#auto-product-brand').value = '';
