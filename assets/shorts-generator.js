@@ -263,9 +263,8 @@
       if (raw && raw.productName) {
         const def = defaultProduct();
         const isEgg = /유정란|계란|달걀|난각/.test(raw.productName || '');
-        const cleanImgs = Array.isArray(raw.images)
-          ? raw.images.filter(i => isEgg || !/product_eggs_/i.test(i.src || ''))
-          : [];
+        const rawImgs = Array.isArray(raw.images) ? raw.images.filter(i => i && i.src) : [];
+        const cleanImgs = rawImgs.filter(i => isEgg || !/product_eggs_/i.test(i.src || ''));
         const fallbackCheckpoints = isEgg
           ? def.checkpoints
           : [
@@ -273,6 +272,7 @@
               { title: '위생 제조 관리', desc: '안심 품질 검수' },
               { title: '신선 안전 포장', desc: '꼼꼼한 안심 배송' }
             ];
+        const finalImages = cleanImgs.length ? cleanImgs : (rawImgs.length ? rawImgs : def.images);
         return {
           ...def,
           ...(isEgg ? {} : {
@@ -280,7 +280,7 @@
             freshnessBody: `${raw.productName}의 품질과 식감을 그대로 살렸습니다.`
           }),
           ...raw,
-          images: isEgg ? (cleanImgs.length ? cleanImgs : def.images) : cleanImgs,
+          images: finalImages,
           checkpoints: Array.isArray(raw.checkpoints) && raw.checkpoints.length >= 3 ? raw.checkpoints : fallbackCheckpoints,
           isLinked: true
         };

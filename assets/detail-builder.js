@@ -286,6 +286,19 @@
     const userImgs = state.images.filter(i => !i.isDefaultSample || /유정란|계란/.test(state.productName));
     userImgs.forEach(pushUniqueImage);
 
+    // Prioritize active section images that have assigned uploaded product photos
+    for (const key of state.sectionOrder) {
+      const resolved = resolveSectionImage(key);
+      if (resolved && resolved.src) {
+        pushUniqueImage({
+          id: `sec-${key}`,
+          name: `상품사진_${SECTION_META[key].name}`,
+          src: resolved.src,
+          slot: key
+        });
+      }
+    }
+
     // Prioritize visually distinct section slots first so Shorts & Blog get diverse scenes (freshness, recipe, origin, reviews, shipping) before hero/problem composites
     const diverseOrder = ['freshness', 'recipe', 'origin', 'reviews', 'shipping', 'hero', 'problem', ...state.sectionOrder];
     const visitedKeys = new Set();

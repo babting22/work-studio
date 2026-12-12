@@ -246,8 +246,9 @@
               keywords: [],
               images: []
             };
-        const merged = { ...base, ...raw, isLinked: true };
-        if (!isEgg && Array.isArray(merged.images)) {
+        const rawImages = Array.isArray(raw.images) && raw.images.length ? raw.images : [];
+        const merged = { ...base, ...raw, images: rawImages.length ? rawImages : base.images, isLinked: true };
+        if (!isEgg && Array.isArray(merged.images) && rawImages.length) {
           merged.images = merged.images.filter(i => !/product_eggs_/i.test(i.src || ''));
         }
         return merged;
