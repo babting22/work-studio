@@ -290,9 +290,10 @@
     for (const key of state.sectionOrder) {
       const resolved = resolveSectionImage(key);
       if (resolved && resolved.src) {
+        const matchedImg = state.images.find(i => i.src === resolved.src || (i.originalSrc && i.originalSrc === resolved.src));
         pushUniqueImage({
-          id: `sec-${key}`,
-          name: `상품사진_${SECTION_META[key].name}`,
+          id: matchedImg ? matchedImg.id : `sec-${key}`,
+          name: matchedImg ? matchedImg.name : `상품사진_${SECTION_META[key].name}`,
           src: resolved.src,
           slot: key
         });
