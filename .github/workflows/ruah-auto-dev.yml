@@ -1,0 +1,117 @@
+name: Ruah Studio Auto-Dev Agent (Telegram)
+
+on:
+  workflow_dispatch:
+    inputs:
+      instruction:
+        description: '대표님 개발·수정 지시 내용'
+        required: true
+        type: string
+      request_no:
+        description: '개발 요청 번호'
+        required: false
+        default: ''
+        type: string
+      chat_id:
+        description: '완료 보고를 받을 대표님 Telegram Chat ID'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ruah-auto-dev
+  cancel-in-progress: false
+
+jobs:
+  auto-dev:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Run AI Auto-Dev Patch & Syntax Gate
+        env:
+          DEV_INSTRUCTION: ${{ inputs.instruction }}
+          DEV_REQUEST_NO: ${{ inputs.request_no }}
+          TELEGRAM_CHAT_ID: ${{ inputs.chat_id || secrets.TELEGRAM_CHAT_ID }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          STUDIO_URL: ${{ secrets.STUDIO_URL }}
+        run: node scripts/auto-dev-agent.mjs
+
+      - name: Commit, Push & Notify Telegram
+        if: success()
+        env:
+          DEV_INSTRUCTION: ${{ inputs.instruction }}
+          DEV_REQUEST_NO: ${{ inputs.request_no }}
+          TELEGRAM_CHAT_ID: ${{ inputs.chat_id || secrets.TELEGRAM_CHAT_ID }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          STUDIO_URL: ${{ secrets.STUDIO_URL }}
+        run: |
+          if [ ! -f .auto-dev-result.json ]; then
+            echo "No changes to commit."
+            exit 0
+          fi
+
+          git config user.name "Ruah Auto-Dev Bot"
+          git config user.email "ruah-auto-dev@users.noreply.github.com"
+
+          node -e '
+            const fs = require("fs");
+            const cp = require("child_process");
+            const res = JSON.parse(fs.readFileSync(".auto-dev-result.json", "utf8"));
+            fs.unlinkSync(".auto-dev-result.json");
+            const files = res.modifiedFiles || [];
+            if (!files.length) process.exit(0);
+
+            cp.execFileSync("git", ["add", "--", ...files], { stdio: "inherit" });
+            const msg = `chore(auto-dev): #${res.requestNo || "auto"} ${String(res.plan || res.instruction || "스튜디오 수정").slice(0, 60)}`;
+            cp.execFileSync("git", ["commit", "-m", msg], { stdio: "inherit" });
+            cp.execFileSync("git", ["push", "origin", "HEAD"], { stdio: "inherit" });
+            const sha = cp.execFileSync("git", ["rev-parse", "--short", "HEAD"], { encoding: "utf8" }).trim();
+
+            const token = (process.env.TELEGRAM_BOT_TOKEN || "").trim();
+            const chatId = (process.env.TELEGRAM_CHAT_ID || "").trim();
+            const studioUrl = (process.env.STUDIO_URL || "").trim().replace(/\/+$/, "");
+            const repo = (process.env.GITHUB_REPOSITORY || "").trim();
+            if (!token || !chatId) process.exit(0);
+
+            const esc = s => String(s || "").replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+            const lines = [
+              `✅ <b>[🛠️ 개발 자동 수정 완료${res.requestNo ? ` #${esc(res.requestNo)}` : ""}]</b>`,
+              ``,
+              `• <b>지시 내용:</b> ${esc(res.instruction)}`,
+              `• <b>반영 요약:</b> ${esc(res.plan || "수정 완료")}`,
+              ...(res.summaries || []),
+              ``,
+              `🚀 <b>GitHub 자동 커밋(<code>${sha}</code>) 및 GitHub Pages 자동 배포 시작됨!</b>`,
+              `⏳ 약 1분 후 스튜디오에서 <b>새로고침(Ctrl+Shift+R)</b> 하시면 바로 적용됩니다.`,
+              ...(repo ? [`🔎 <a href="https://github.com/${repo}/commit/${sha}">수정된 코드 내역 보기</a>`] : []),
+              ...(studioUrl ? [`🔗 <a href="${studioUrl}/">루아 업무 스튜디오 열기</a>`] : [])
+            ];
+
+            fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                chat_id: chatId,
+                text: lines.join("\n"),
+                parse_mode: "HTML",
+                disable_web_page_preview: true,
+                reply_markup: {
+                  inline_keyboard: [[{ text: "🔊 음성으로 듣기", callback_data: "speak_msg" }]]
+                }
+              })
+            }).then(r => { if (!r.ok) process.exit(1); });
+          '
