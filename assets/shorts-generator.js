@@ -4083,10 +4083,11 @@
         target.editedShortsDraft = editedDraft;
         target.autoPublishAfterRebuild = Boolean(autoPublish);
         target.status = 'rebuilding_shorts';
-        target.shortsUpdatedLabel = nowLbl;
+        target.shortsRebuildRequestedLabel = nowLbl;
+        target.shortsUpdatedLabel = '';
         target.summary = autoPublish
-          ? `숏츠 수정본 재렌더링 후 4채널 일괄 발행 예약 (${nowLbl})`
-          : `숏츠 수정본 MP4 재렌더링 중 (${nowLbl})`;
+          ? `숏츠 수정본 MP4 재렌더링 중 (완료 후 4채널 자동 발행 · 약 1~2분 소요)`
+          : `숏츠 수정본 MP4 재렌더링 중 (약 1~2분 뒤 새 영상 링크로 교체됩니다)`;
 
         const maxT = (metaRaw.tasks || []).reduce((mx, t) => Math.max(mx, Number(t.no) || 0), 0);
         const maxL = (metaRaw.agentLogs || []).reduce((mx, l) => Math.max(mx, Number(l.no) || 0), 0);

@@ -202,7 +202,9 @@
                 <span class="font-mono text-label-sm text-light-on-surface-variant">${escapeHtml(it.createdLabel || '')}</span>
                 ${it.productBrand ? `<span class="px-sm py-0.5 rounded bg-light-surface-container font-label text-label-sm text-light-on-surface-variant">${escapeHtml(it.productBrand)}</span>` : ''}
                 ${it.blogUpdatedLabel ? `<span class="px-sm py-0.5 rounded bg-light-success-container text-light-on-success-container font-label text-label-sm">📝 블로그 수정 반영 (${escapeHtml(it.blogUpdatedLabel)})</span>` : ''}
-                ${it.shortsUpdatedLabel ? `<span class="px-sm py-0.5 rounded bg-light-success-container text-light-on-success-container font-label text-label-sm">🎬 숏츠 수정 반영 (${escapeHtml(it.shortsUpdatedLabel)})</span>` : ''}
+                ${isRebuilding
+                  ? `<span class="px-sm py-0.5 rounded bg-light-warning-container text-light-on-warning-container font-label text-label-sm">⏳ 수정본 MP4 제작 중 (${escapeHtml(it.shortsRebuildRequestedLabel || it.shortsUpdatedLabel || '')})</span>`
+                  : (it.shortsUpdatedLabel ? `<span class="px-sm py-0.5 rounded bg-light-success-container text-light-on-success-container font-label text-label-sm">🎬 숏츠 수정본 교체 완료 (${escapeHtml(it.shortsUpdatedLabel)})</span>` : '')}
               </div>
               <h3 class="font-title text-title-lg text-light-on-surface">${escapeHtml(it.productName)}</h3>
               ${it.summary ? `<p class="font-body text-body-sm text-light-on-surface-variant">${escapeHtml(it.summary)}</p>` : ''}
@@ -229,8 +231,11 @@
             </div>
             <div class="flex flex-col gap-0.5">
               <span class="font-label text-label-sm text-light-on-surface-variant">3) 9:16 숏츠 영상</span>
-              <span class="font-label text-label-md text-light-on-surface truncate">${it.files?.shortsVideoName ? `✅ ${escapeHtml(it.files.shortsVideoName)}` : '미생성'}</span>
-              ${it.files?.shortsDriveUrl ? `<a href="${escapeHtml(it.files.shortsDriveUrl)}" target="_blank" rel="noopener" class="font-label text-label-sm text-light-primary underline">영상 미리보기(드라이브) ↗</a>` : ''}
+              ${isRebuilding
+                ? `<span class="font-label text-label-md text-light-secondary font-bold">⏳ 수정본 MP4 새로 렌더링 중…</span>
+                   <span class="font-label text-label-sm text-light-on-surface-variant">완료(약 1~2분) 시 새 수정본 링크로 자동 교체됩니다</span>`
+                : `<span class="font-label text-label-md text-light-on-surface truncate">${it.files?.shortsVideoName ? `✅ ${escapeHtml(it.files.shortsVideoName)}` : '미생성'}</span>
+                   ${it.files?.shortsDriveUrl ? `<a href="${escapeHtml(it.files.shortsDriveUrl)}" target="_blank" rel="noopener" class="font-label text-label-sm text-light-primary underline">${it.shortsUpdatedLabel ? '수정본 영상 미리보기(드라이브) ↗' : '영상 미리보기(드라이브) ↗'}</a>` : ''}`}
             </div>
           </div>
 
@@ -275,9 +280,9 @@
 
             <div class="flex items-center gap-xs shrink-0">
               <button type="button" data-rev-remove="${escapeHtml(it.id)}" class="px-md py-sm rounded border border-light-outline-variant text-light-on-surface-variant hover:bg-light-error-container hover:text-light-on-error-container font-label text-label-md">삭제</button>
-              <button type="button" data-rev-approve="${escapeHtml(it.id)}" ${isPublishing ? 'disabled' : ''} class="inline-flex items-center gap-xs px-lg py-sm rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container font-label text-label-lg disabled:opacity-50">
+              <button type="button" data-rev-approve="${escapeHtml(it.id)}" ${(isPublishing || isRebuilding) ? 'disabled' : ''} class="inline-flex items-center gap-xs px-lg py-sm rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container font-label text-label-lg disabled:opacity-50">
                 <span class="material-symbols-outlined text-title-md" aria-hidden="true">publish</span>
-                <span>${isPublished ? '선택 채널 재발행' : isPublishing ? '자동 업로드 중…' : '최종 승인 · 선택 채널 자동 발행'}</span>
+                <span>${isRebuilding ? '수정본 MP4 제작 중…' : isPublished ? '선택 채널 재발행' : isPublishing ? '자동 업로드 중…' : '최종 승인 · 선택 채널 자동 발행'}</span>
               </button>
             </div>
           </div>
