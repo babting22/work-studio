@@ -536,6 +536,86 @@
     return false;
   }
 
+  function hasActiveRunningWork(meta) {
+    const orch = meta?.orchestration || {};
+    if (orch.status === 'running') return true;
+    if ((meta?.autoJobs || []).some(j => j.status === 'running' || j.status === 'queued')) return true;
+    if ((meta?.reviewQueue || []).some(r => r.status === 'rebuilding_shorts' || r.status === 'publishing' || r.status === 'approved')) return true;
+    return false;
+  }
+
+  async function stopActiveOrchestration() {
+    if (!window.confirm('현재 진행 중이거나 대기 중인 AI 에이전트·무인 제작·자동 발행 작업을 즉시 중지할까요?')) {
+      return;
+    }
+    const meta = readMeta();
+    const nowIso = new Date().toISOString();
+    const nowLbl = nowLabel();
+    const kstNow = new Date(Date.now() + 9 * 3600 * 1000);
+    const todayKst = kstNow.toISOString().slice(0, 10);
+    const prevOrch = meta.orchestration || {};
+    const prevLabel = prevOrch.command || prevOrch.targetName || '진행 중 작업';
+    const prevHist = Array.isArray(prevOrch.history) ? prevOrch.history : [];
+
+    meta.stopRequestedAt = nowIso;
+    meta.autoJobs = (meta.autoJobs || []).map(j =>
+      (j.status === 'running' || j.status === 'queued')
+        ? { ...j, status: 'cancelled', progressText: `진행 중지됨 (${nowLbl})`, updatedAt: nowIso, updatedLabel: nowLbl }
+        : j
+    );
+    meta.reviewQueue = (meta.reviewQueue || []).map(r =>
+      (r.status === 'rebuilding_shorts' || r.status === 'publishing' || r.status === 'approved')
+        ? { ...r, status: 'pending_review', autoPublishAfterRebuild: false, summary: `대표님 요청으로 진행 중지됨 (${nowLbl})` }
+        : r
+    );
+    meta.tasks = (meta.tasks || []).map(t =>
+      t.agentStatus === 'running'
+        ? { ...t, status: 'done', agentStatus: 'cancelled', completedBy: getEditorName(), completedLabel: nowLbl, completedAt: nowIso, completedDateKst: todayKst, completedNote: '오케스트레이션 진행 중지' }
+        : t
+    );
+
+    const maxT = (meta.tasks || []).reduce((mx, t) => Math.max(mx, Number(t.no) || 0), 0);
+    const maxL = (meta.agentLogs || []).reduce((mx, l) => Math.max(mx, Number(l.no) || 0), 0);
+    const seqNo = Math.max(Number(meta.lastSeqNo) || 0, maxT, maxL) + 1;
+    meta.lastSeqNo = seqNo;
+    meta.agentLogs = [
+      {
+        id: `stop_${Date.now().toString(36)}`,
+        no: seqNo,
+        kind: 'full_auto',
+        status: 'cancelled',
+        summary: `[진행 중지] ${prevLabel} — 대표님 요청으로 에이전트 작업 중단`,
+        links: [{ label: '검수·발행실', href: 'review.html' }],
+        at: nowLbl,
+        iso: nowIso,
+        reportedAt: nowIso,
+        reportedDateKst: todayKst
+      },
+      ...(meta.agentLogs || [])
+    ].slice(0, 80);
+
+    const nextOrch = defaultOrchestration();
+    nextOrch.status = 'idle';
+    nextOrch.progress = 0;
+    nextOrch.command = '';
+    nextOrch.targetName = '';
+    nextOrch.updatedAt = nowLbl;
+    nextOrch.updatedIso = nowIso;
+    nextOrch.history = [
+      { status: 'error', targetName: prevOrch.targetName || '중지됨', summary: `[진행 중지] ${prevLabel}`, at: nowLbl },
+      ...prevHist
+    ].slice(0, 20);
+    meta.orchestration = nextOrch;
+
+    writeMeta(meta);
+    if (window.RuahWorkspaceSync?.pushAllLocalToCloud) {
+      await window.RuahWorkspaceSync.pushAllLocalToCloud().catch(() => {});
+    }
+    renderOrchestrationBoard();
+    renderOrchestrationModalBody();
+    showHubToast('🛑 AI 오케스트레이션 및 대기·진행 작업을 즉시 중지했습니다.');
+  }
+
   function resetStuckOrchestration() {
     const meta = readMeta();
     meta.orchestration = defaultOrchestration();
@@ -600,7 +680,8 @@
           ${statusChip}
           ${orch.targetName ? `<span style="font-size:12px;color:#424841;font-weight:600;">· ${escapeHtml(orch.targetName)}</span>` : ''}
         </div>
-        <div style="display:flex;align-items:center;gap:6px;">
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          ${(orch.status === 'running' || hasActiveRunningWork(readMeta())) ? '<button type="button" data-stop-orch style="border:1px solid #DC2626;background:#FEF2F2;color:#B91C1C;border-radius:999px;padding:4px 10px;font-size:11.5px;font-weight:700;cursor:pointer;">🛑 진행 중지</button>' : ''}
           ${(isStale || orch.status === 'error') ? '<button type="button" data-reset-orch style="border:1px solid #E5B98A;background:#FFF6EA;color:#8A4B00;border-radius:999px;padding:4px 10px;font-size:11.5px;font-weight:700;cursor:pointer;">상태 초기화</button>' : ''}
           <button type="button" data-open-orch-modal style="border:1px solid #9EC4A3;background:#F5FBF2;color:#1D5B45;border-radius:999px;padding:4px 10px;font-size:11.5px;font-weight:700;cursor:pointer;">관제판 전체 보기</button>
           <button type="button" data-toggle-orch-board style="border:1px solid #D3DBD2;background:#FFFFFF;color:#5A625B;border-radius:999px;padding:4px 9px;font-size:11.5px;font-weight:600;cursor:pointer;">${isCollapsed ? '펼치기 ▾' : '접기 ▴'}</button>
@@ -616,6 +697,7 @@
       `}
     `;
 
+    board.querySelector('[data-stop-orch]')?.addEventListener('click', stopActiveOrchestration);
     board.querySelector('[data-reset-orch]')?.addEventListener('click', resetStuckOrchestration);
     board.querySelector('[data-open-orch-modal]')?.addEventListener('click', openOrchestrationModal);
     board.querySelector('[data-toggle-orch-board]')?.addEventListener('click', () => {
@@ -641,11 +723,17 @@
           ? '⚠️ 최근 작업 중 오류 발생'
           : '🟢 전 에이전트 대기 중 (텔레그램 지시 시 자동 가동)';
 
+    const curMeta = readMeta();
+    const canStop = orch.status === 'running' || hasActiveRunningWork(curMeta);
+
     body.innerHTML = `
       <div style="padding:12px 14px;border-radius:12px;background:#F5FBF2;border:1px solid #C8DEC9;display:flex;flex-direction:column;gap:8px;">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
           <strong style="font-size:13px;color:#1D5B45;">${escapeHtml(statusText)}</strong>
-          ${orch.startedAt ? `<span style="font-size:11px;color:#5A625B;">시작 ${escapeHtml(orch.startedAt)} · 갱신 ${escapeHtml(orch.updatedAt || '')}</span>` : ''}
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            ${orch.startedAt ? `<span style="font-size:11px;color:#5A625B;">시작 ${escapeHtml(orch.startedAt)} · 갱신 ${escapeHtml(orch.updatedAt || '')}</span>` : ''}
+            ${canStop ? '<button type="button" data-modal-stop-orch style="border:1px solid #DC2626;background:#FEF2F2;color:#B91C1C;border-radius:999px;padding:4px 12px;font-size:11.5px;font-weight:700;cursor:pointer;">🛑 진행 중지</button>' : ''}
+          </div>
         </div>
         ${orch.command ? `<div style="font-size:12px;color:#171D18;"><b>최근 지시:</b> “${escapeHtml(orch.command)}”</div>` : '<div style="font-size:12px;color:#5A625B;">텔레그램 봇에 <code>"유기농 우리밀국수 3종 다 만들어~"</code> 처럼 지시하면 아래 6개 담당 에이전트가 순차적으로 불이 들어오며 실시간 처리합니다.</div>'}
         <div style="height:7px;border-radius:999px;background:#E0EBE1;overflow:hidden;">
@@ -674,6 +762,7 @@
         ` : '<div style="padding:12px;text-align:center;font-size:12px;color:#6E766E;background:#F8FBF7;border:1px dashed #C2C8BF;border-radius:8px;">아직 오케스트레이션 실행 기록이 없습니다.</div>'}
       </div>
     `;
+    body.querySelector('[data-modal-stop-orch]')?.addEventListener('click', stopActiveOrchestration);
   }
 
   function openOrchestrationModal() {
