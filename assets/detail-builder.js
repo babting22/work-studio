@@ -286,20 +286,6 @@
     const userImgs = state.images.filter(i => !i.isDefaultSample || /유정란|계란/.test(state.productName));
     userImgs.forEach(pushUniqueImage);
 
-    // Prioritize active section images that have assigned uploaded product photos
-    for (const key of state.sectionOrder) {
-      const resolved = resolveSectionImage(key);
-      if (resolved && resolved.src) {
-        const matchedImg = state.images.find(i => i.src === resolved.src || (i.originalSrc && i.originalSrc === resolved.src));
-        pushUniqueImage({
-          id: matchedImg ? matchedImg.id : `sec-${key}`,
-          name: matchedImg ? matchedImg.name : `상품사진_${SECTION_META[key].name}`,
-          src: resolved.src,
-          slot: key
-        });
-      }
-    }
-
     // Prioritize visually distinct section slots first so Shorts & Blog get diverse scenes (freshness, recipe, origin, reviews, shipping) before hero/problem composites
     const diverseOrder = ['freshness', 'recipe', 'origin', 'reviews', 'shipping', 'hero', 'problem', ...state.sectionOrder];
     const visitedKeys = new Set();
@@ -733,11 +719,19 @@
       ? buildCleanFallbackPrompt('freshness', cleanName)
       : sectionPrompt;
 
-    // Prefer original unmodified real product photo as visual reference so packaging is NEVER distorted
+    // Prefer user-uploaded real product photo (hero first!) over auto-picked/AI images
     let refB64 = customRefSrc ? extractBase64Parts(customRefSrc) : null;
     if (!refB64 && !customFullPrompt) {
       const relevantUploaded = getRelevantUploadedImages();
-      const refPhoto = relevantUploaded.find(i => !i.isDefaultSample) || relevantUploaded[0] || null;
+      const nonSample = relevantUploaded.filter(i => !i.isDefaultSample);
+      const userUploaded = nonSample.filter(i => !/^(자동선별_|AI실사_|AI_씬)/.test(String(i.name || '')));
+      const refPhoto =
+        userUploaded.find(i => i.slot === 'hero') ||
+        userUploaded[0] ||
+        nonSample.find(i => i.slot === 'hero') ||
+        nonSample[0] ||
+        relevantUploaded[0] ||
+        null;
       refB64 = refPhoto ? extractBase64Parts(refPhoto.originalSrc || refPhoto.src) : null;
     }
 
@@ -1165,29 +1159,10 @@
     const apiKey = (localStorage.getItem(API_KEY_STORAGE) || '').trim();
 
     hideGenError();
-    let resultUrl = '';
-    let usedGemini = false;
-
-    if (apiKey) {
-      const cutoutPrompt = [
-        `Professional Korean e-commerce product cutout & background compositing for "${cleanName}" (${SECTION_META[secKey].photoRole}).`,
-        'CRITICAL TASK: Extract and preserve the EXACT physical product (packaging, Korean label text on the package, food bowl, shape, textures, and colors) from the provided reference image as a clean studio cutout (누끼).',
-        'COMPLETELY REMOVE any black bars, dark borders, letterbox margins, or awkward cropped edges from the original photo.',
-        `Place the exact extracted product naturally centered on a newly generated, harmonious, appetizing background suitable for "${cleanName}" (warm natural morning daylight, tasteful Korean wood/ceramic kitchen tabletop, soft cream & natural sage studio ambiance, realistic contact shadows and gentle reflections).`,
-        `Fill the entire ${aspectRatio} frame cleanly edge-to-edge with balanced breathing room around the product. Do NOT add any promotional text, captions, watermarks, or borders.`
-      ].join('\n');
-
-      try {
-        resultUrl = await callGeminiPhotoGen(apiKey, '', aspectRatio, trimmedSrc, cutoutPrompt);
-        usedGemini = true;
-      } catch (err) {
-        // Fallback to instant client-side cutout + harmonious studio backdrop so mismatched photos are ALWAYS fixed cleanly
-        resultUrl = await renderLocalCutoutStudioComposite(trimmedSrc, aspectRatio, state.imageAnalysis.palette);
-        showGenError(`[누끼·배경 AI 합성 실패 → 로컬 누끼 합성 적용] ${err.message}`);
-      }
-    } else {
-      resultUrl = await renderLocalCutoutStudioComposite(trimmedSrc, aspectRatio, state.imageAnalysis.palette);
-    }
+    // ALWAYS use pixel-exact local cutout + studio backdrop for real uploaded photos
+    // so Gemini NEVER redraws or alters the real product's packaging/shape/text!
+    const resultUrl = await renderLocalCutoutStudioComposite(trimmedSrc, aspectRatio, state.imageAnalysis.palette);
+    const usedGemini = false;
 
     imgObj.src = resultUrl;
     imgObj.isComposited = true;
@@ -2120,9 +2095,15 @@
       return sec && sec.enabled && SECTION_META[key].needsImage && !resolveSectionImage(key);
     });
 
+    const userUploadedSlots = new Set(
+      getRelevantUploadedImages()
+        .filter(img => !img.isDefaultSample && !/^(자동선별_|AI실사_|AI_씬)/.test(String(img.name || '')) && img.slot)
+        .map(img => img.slot)
+    );
+
     const targets = missing.length || mismatchUploaded.length
       ? missing
-      : state.sectionOrder.filter(key => state.sections[key]?.enabled && SECTION_META[key].needsImage);
+      : state.sectionOrder.filter(key => state.sections[key]?.enabled && SECTION_META[key].needsImage && !userUploadedSlots.has(key));
 
     const totalWork = mismatchUploaded.length + targets.length;
     isBatchGenerating = true;
