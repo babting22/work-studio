@@ -112,6 +112,7 @@
     box.innerHTML = jobs.map(j => `
       <div class="px-md py-sm rounded bg-light-surface-container-low border border-light-outline-variant flex flex-wrap items-center justify-between gap-sm">
         <div class="flex flex-wrap items-center gap-sm min-w-0">
+          ${j.taskNo ? `<span class="px-sm py-0.5 rounded bg-light-primary text-light-on-primary font-mono text-label-sm font-bold">#${escapeHtml(j.taskNo)}</span>` : ''}
           ${statusBadge(j.status)}
           <strong class="font-title text-title-sm text-light-on-surface truncate">${escapeHtml(j.productName)}</strong>
           ${j.progressText ? `<span class="font-label text-label-sm text-light-on-surface-variant">· ${escapeHtml(j.progressText)}</span>` : ''}
@@ -126,9 +127,31 @@
     box.querySelectorAll('[data-del-job]').forEach(btn => {
       btn.addEventListener('click', () => {
         const m = readMeta();
+        const victim = (m.autoJobs || []).find(x => x.id === btn.dataset.delJob);
+        const noLabel = victim?.taskNo ? `#${victim.taskNo} ` : '';
         m.autoJobs = (m.autoJobs || []).filter(x => x.id !== btn.dataset.delJob);
+        if (victim) {
+          const nowIso = new Date().toISOString();
+          const nowLbl = nowKstLabel();
+          const todayKst = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+          m.agentLogs = [
+            {
+              id: `cancel_job_${Date.now().toString(36)}`,
+              no: victim.taskNo || 0,
+              kind: 'full_auto',
+              status: 'cancelled',
+              summary: `[${noLabel}대기 작업 취소] ${victim.productName}`,
+              links: [{ label: '검수·발행실', href: 'review.html' }],
+              at: nowLbl,
+              iso: nowIso,
+              reportedAt: nowIso,
+              reportedDateKst: todayKst
+            },
+            ...(m.agentLogs || [])
+          ].slice(0, 80);
+        }
         saveMeta(m);
-        showToast('대기 중인 무인 제작 작업을 취소했습니다.');
+        showToast(`${noLabel}"${victim?.productName || '대기 작업'}" 무인 제작 작업을 취소했습니다.`);
       });
     });
   }
@@ -191,7 +214,7 @@
         : isRebuilding
           ? '<span class="px-sm py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm font-bold">🔄 숏츠 수정본 MP4 재렌더링 중…</span>'
           : isPublishing
-            ? '<span class="px-sm py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm font-bold">🚀 4채널 자동 업로드 진행 중…</span>'
+            ? '<span class="px-sm py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm font-bold">🚀 5채널 자동 업로드 진행 중…</span>'
             : '<span class="px-sm py-0.5 rounded-full bg-light-warning-container text-light-on-warning-container font-label text-label-sm font-bold">👀 대표님 검수 대기</span>';
 
       return `
@@ -199,6 +222,7 @@
           <div class="flex flex-wrap items-start justify-between gap-sm">
             <div class="flex flex-col gap-xs min-w-0">
               <div class="flex flex-wrap items-center gap-xs">
+                ${it.taskNo ? `<span class="px-sm py-0.5 rounded bg-light-primary text-light-on-primary font-mono text-label-sm font-bold">#${escapeHtml(it.taskNo)}</span>` : ''}
                 ${statusPill}
                 <span class="font-mono text-label-sm text-light-on-surface-variant">${escapeHtml(it.createdLabel || '')}</span>
                 ${it.productBrand ? `<span class="px-sm py-0.5 rounded bg-light-surface-container font-label text-label-sm text-light-on-surface-variant">${escapeHtml(it.productBrand)}</span>` : ''}
@@ -355,8 +379,28 @@
           target.publishResults[ch] = { status: 'queued' };
         });
 
+        const noTag = target.taskNo ? `#${target.taskNo} ` : '';
+        const nowIso = new Date().toISOString();
+        const nowLbl = nowKstLabel();
+        const todayKst = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+        m.agentLogs = [
+          {
+            id: `approve_${target.id}_${Date.now().toString(36)}`,
+            no: target.taskNo || 0,
+            kind: 'publish',
+            status: 'running',
+            summary: `[${noTag}최종 승인 · 발행 시작] ${target.productName} (${target.selectedChannels.length}개 채널)`,
+            links: [{ label: '검수·발행실', href: 'review.html' }],
+            at: nowLbl,
+            iso: nowIso,
+            reportedAt: nowIso,
+            reportedDateKst: todayKst
+          },
+          ...(m.agentLogs || [])
+        ].slice(0, 80);
+
         saveMeta(m);
-        showToast(`"${target.productName}" 승인 완료! PC 자동 워커가 선택한 ${target.selectedChannels.length}개 채널 업로드를 즉시 시작합니다.`);
+        showToast(`✅ ${noTag}"${target.productName}" 승인 완료! PC 자동 워커가 선택한 ${target.selectedChannels.length}개 채널 업로드를 즉시 시작합니다.`);
       });
     });
 
@@ -364,9 +408,32 @@
     list.querySelectorAll('[data-rev-remove]').forEach(btn => {
       btn.addEventListener('click', () => {
         const m = readMeta();
-        m.reviewQueue = m.reviewQueue.filter(x => x.id !== btn.dataset.revRemove);
+        const victim = (m.reviewQueue || []).find(x => x.id === btn.dataset.revRemove);
+        if (!victim) return;
+        const noTag = victim.taskNo ? `#${victim.taskNo} ` : '';
+        if (!window.confirm(`${noTag}"${victim.productName}" 검수 항목을 삭제할까요?`)) return;
+
+        m.reviewQueue = (m.reviewQueue || []).filter(x => x.id !== btn.dataset.revRemove);
+        const nowIso = new Date().toISOString();
+        const nowLbl = nowKstLabel();
+        const todayKst = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+        m.agentLogs = [
+          {
+            id: `del_rev_${victim.id}_${Date.now().toString(36)}`,
+            no: victim.taskNo || 0,
+            kind: 'full_auto',
+            status: 'cancelled',
+            summary: `[${noTag}검수 항목 삭제] ${victim.productName}`,
+            links: [{ label: '검수·발행실', href: 'review.html' }],
+            at: nowLbl,
+            iso: nowIso,
+            reportedAt: nowIso,
+            reportedDateKst: todayKst
+          },
+          ...(m.agentLogs || [])
+        ].slice(0, 80);
         saveMeta(m);
-        showToast('검수 항목을 목록에서 삭제했습니다.');
+        showToast(`🗑️ ${noTag}"${victim.productName}" 검수 항목을 삭제했습니다.`);
       });
     });
   }
