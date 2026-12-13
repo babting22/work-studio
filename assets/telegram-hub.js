@@ -359,6 +359,7 @@
     { key: 'detail',       icon: 'view_quilt',    emoji: '🛍️', name: '상세페이지 에이전트', role: '8섹션 카피 · 키워드' },
     { key: 'blog',         icon: 'article',       emoji: '📝', name: '블로그 에이전트',     role: 'SEO 장문 · 레시피 · FAQ' },
     { key: 'shorts',       icon: 'movie_edit',    emoji: '🎬', name: '숏츠 에이전트',       role: '30초 4컷 대본 · 구도' },
+    { key: 'qa',           icon: 'verified_user', emoji: '🛡️', name: 'ChatGPT 검수 에이전트', role: '이미지·내용·근거 교차 검수' },
     { key: 'settlement',   icon: 'payments',      emoji: '💰', name: '정산 브리핑 에이전트', role: '매일 09:00 자동 보고' }
   ];
 
@@ -378,6 +379,7 @@
         detail:       { status: 'idle', detail: '8섹션 상세페이지 대기', updatedAt: '', href: 'detail-builder.html' },
         blog:         { status: 'idle', detail: '네이버 SEO 블로그 대기', updatedAt: '', href: 'blog-generator.html' },
         shorts:       { status: 'idle', detail: '30초 4컷 숏츠 대기', updatedAt: '', href: 'shorts-generator.html' },
+        qa:           { status: 'idle', detail: 'ChatGPT 이미지·내용·근거 검수 대기', updatedAt: '', href: 'review.html' },
         settlement:   { status: 'idle', detail: '매일 09:00 자동 브리핑 대기', updatedAt: '', href: 'index.html' }
       },
       history: []
@@ -742,7 +744,7 @@
       </div>
 
       <div style="display:flex;flex-direction:column;gap:8px;">
-        <div style="font-size:13px;font-weight:700;color:#171D18;">담당 AI 에이전트 6인 실시간 상태</div>
+        <div style="font-size:13px;font-weight:700;color:#171D18;">담당 AI 에이전트 7인 실시간 상태 (ChatGPT 교차 검수 포함)</div>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;">
           ${renderAgentPipelineCards(orch, true)}
         </div>

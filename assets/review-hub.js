@@ -80,7 +80,7 @@
 
     if (pills) {
       const ch = ws.channels || {};
-      pills.innerHTML = CHANNEL_META.map(c => {
+      const channelHtml = CHANNEL_META.map(c => {
         const connected = Boolean(ch[c.id]);
         const cls = connected
           ? 'bg-light-success-container text-light-on-success-container'
@@ -90,6 +90,12 @@
           <span>${c.label}: ${connected ? '연결됨' : '키 미등록'}</span>
         </span>`;
       }).join('');
+      const qaConnected = Boolean(ch.openai_qa);
+      const qaPill = `<span class="inline-flex items-center gap-1 px-sm py-0.5 rounded-full font-label text-label-sm ${qaConnected ? 'bg-light-success-container text-light-on-success-container' : 'bg-light-warning-container text-light-on-warning-container'}">
+        <span>🛡️</span>
+        <span>ChatGPT 검수: ${qaConnected ? '연결됨' : 'OpenAI 키 필요'}</span>
+      </span>`;
+      pills.innerHTML = channelHtml + qaPill;
     }
   }
 
@@ -154,6 +160,37 @@
         showToast(`${noLabel}"${victim?.productName || '대기 작업'}" 무인 제작 작업을 취소했습니다.`);
       });
     });
+  }
+
+  function renderQaReportCard(qa) {
+    if (!qa || qa.skipped || qa.verdict === 'SKIPPED') return '';
+    const isPass = qa.verdict === 'PASS';
+    const boxCls = isPass
+      ? 'bg-light-success-container/40 border-light-success/40'
+      : 'bg-light-error-container/40 border-light-error/40';
+    const titleCls = isPass ? 'text-light-on-success-container' : 'text-light-on-error-container';
+    const checksHtml = (qa.checks || []).map(c => `
+      <span class="inline-flex items-center gap-1 px-sm py-0.5 rounded bg-light-surface-container-lowest border border-light-outline-variant font-label text-label-sm ${c.pass ? 'text-light-on-surface' : 'text-light-error font-bold'}" title="${escapeHtml(c.note || '')}">
+        <span>${c.pass ? '✅' : '❌'}</span>
+        <span>${escapeHtml(c.label || c.id)}</span>
+      </span>
+    `).join('');
+    const issuesHtml = (qa.issues || []).length
+      ? `<ul class="mt-xs pl-md list-disc font-body text-body-sm text-light-error space-y-0.5">${qa.issues.map(i => `<li>${escapeHtml(i)}</li>`).join('')}</ul>`
+      : '';
+    return `
+      <div class="p-sm rounded border ${boxCls} flex flex-col gap-xs">
+        <div class="flex flex-wrap items-center justify-between gap-xs">
+          <strong class="font-label text-label-md ${titleCls}">
+            ${isPass ? `🛡️ ChatGPT 교차 검수 통과 (${escapeHtml(qa.score)}점 · 발행 추천)` : `⚠️ ChatGPT 검수 주의 (${escapeHtml(qa.score)}점 · 대표님 직접 확인 필요)`}
+          </strong>
+          <span class="font-mono text-label-sm text-light-on-surface-variant">${escapeHtml(qa.model || 'gpt-4o')} · ${escapeHtml(qa.attempts || 1)}회차 · ${escapeHtml(qa.reviewedLabel || '')}</span>
+        </div>
+        ${qa.summary ? `<p class="font-body text-body-sm text-light-on-surface">${escapeHtml(qa.summary)}</p>` : ''}
+        ${checksHtml ? `<div class="flex flex-wrap items-center gap-1">${checksHtml}</div>` : ''}
+        ${issuesHtml}
+      </div>
+    `;
   }
 
   function renderChannelResultChip(chId, pubState) {
@@ -224,6 +261,11 @@
               <div class="flex flex-wrap items-center gap-xs">
                 ${it.taskNo ? `<span class="px-sm py-0.5 rounded bg-light-primary text-light-on-primary font-mono text-label-sm font-bold">#${escapeHtml(it.taskNo)}</span>` : ''}
                 ${statusPill}
+                ${it.qaReport && !it.qaReport.skipped
+                  ? (it.qaReport.verdict === 'PASS'
+                      ? `<span class="px-sm py-0.5 rounded-full bg-light-success-container text-light-on-success-container font-label text-label-sm font-bold">🛡️ ChatGPT 검수 통과 (${escapeHtml(it.qaReport.score)}점)</span>`
+                      : `<span class="px-sm py-0.5 rounded-full bg-light-error-container text-light-on-error-container font-label text-label-sm font-bold">⚠️ ChatGPT 검수 주의 (${escapeHtml(it.qaReport.score)}점)</span>`)
+                  : ''}
                 <span class="font-mono text-label-sm text-light-on-surface-variant">${escapeHtml(it.createdLabel || '')}</span>
                 ${it.productBrand ? `<span class="px-sm py-0.5 rounded bg-light-surface-container font-label text-label-sm text-light-on-surface-variant">${escapeHtml(it.productBrand)}</span>` : ''}
                 ${it.blogUpdatedLabel ? `<span class="px-sm py-0.5 rounded bg-light-success-container text-light-on-success-container font-label text-label-sm">📝 블로그 수정 반영 (${escapeHtml(it.blogUpdatedLabel)})</span>` : ''}
@@ -241,6 +283,8 @@
               <a href="./shorts-generator.html?reviewId=${encodeURIComponent(it.id)}" class="inline-flex items-center gap-1 px-sm py-xs rounded bg-light-surface-container-low border border-light-outline-variant hover:bg-light-surface-container font-label text-label-sm text-light-on-surface">🎬 숏츠 수정</a>
             </div>
           </div>
+
+          ${renderQaReportCard(it.qaReport)}
 
           <!-- Output Files Summary -->
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-sm p-sm rounded bg-light-surface-container-low border border-light-outline-variant/70">
