@@ -246,9 +246,8 @@
               keywords: [],
               images: []
             };
-        const rawImages = Array.isArray(raw.images) && raw.images.length ? raw.images : [];
-        const merged = { ...base, ...raw, images: rawImages.length ? rawImages : base.images, isLinked: true };
-        if (!isEgg && Array.isArray(merged.images) && rawImages.length) {
+        const merged = { ...base, ...raw, isLinked: true };
+        if (!isEgg && Array.isArray(merged.images)) {
           merged.images = merged.images.filter(i => !/product_eggs_/i.test(i.src || ''));
         }
         return merged;
@@ -299,7 +298,8 @@
     if (/주스|쥬스|음료|에이드|식혜|수정과|과일청|차|티|커피|원두|라떼|코코아|탄산수|생수|즙|엑기스/.test(nameText)) return 'drink';
     if (/국수|소면|중면|칼국수|우동|라면|파스타|냉면|막국수|쫄면|당면|쌀국수|만두|면/.test(nameText)) return 'noodle';
     if (/밀가루|백밀가루|통밀가루|박력분|중력분|강력분|부침가루|튀김가루|핫케이크가루|쌀가루|찹쌀가루|미숫가루|곡물가루/.test(nameText)) return 'flour';
-    if (/떡국|떡볶이|가래떡|인절미|현미떡|오색떡|떡/.test(nameText)) return 'ricecake';
+    if (/떡볶이|라볶이|로제떡|짜장떡|토마토떡|국물떡볶이|떡찌니/.test(nameText)) return 'tteokbokki';
+    if (/떡국|가래떡|인절미|현미떡|오색떡|송편|백설기|절편|떡/.test(nameText)) return 'ricecake';
     if (/유정란|계란|달걀|난각|구운란/.test(nameText)) return 'egg';
     if (/두부|순두부|콩물|두유|청국장|된장/.test(nameText)) return 'tofu';
     if (/한우|한돈|소고기|돼지고기|삼겹|목살|불고기|갈비|닭|오리|차돌/.test(nameText)) return 'meat';
@@ -307,7 +307,8 @@
     if (/사과|딸기|귤|감귤|배|토마토|고구마|감자|양배추|채소|샐러드|나물|버섯|과일/.test(nameText)) return 'produce';
     if (/국수|소면|칼국수|우동/.test(fullText)) return 'noodle';
     if (/밀가루|백밀가루|통밀가루|부침가루/.test(fullText)) return 'flour';
-    if (/떡국|떡볶이|가래떡/.test(fullText)) return 'ricecake';
+    if (/떡볶이|라볶이|떡찌니/.test(fullText)) return 'tteokbokki';
+    if (/떡국|가래떡/.test(fullText)) return 'ricecake';
     if (/팝콘|과자|스낵|쿠키|강정|부각|견과|간식/.test(fullText)) return 'snack';
     if (/주스|음료|식혜|수정과|과일청|허브티|즙/.test(fullText)) return 'drink';
     if (/유정란|계란|달걀|난각/.test(fullText)) return 'egg';
@@ -426,6 +427,81 @@
         faqs: [
           { q: `${kw}, 아이나 임산부가 마셔도 괜찮을까요?`, a: '원재료와 성분표를 꼼꼼히 선별한 제품으로 가족 모두가 부담 없이 즐기기 좋습니다. 카페인·당류 민감 여부에 따라 라벨 표시사항을 함께 확인해 주세요.' },
           { q: '얼려서 슬러시나 아이스큐브로 활용해도 되나요?', a: '네! 얼음 트레이에 얼려 두었다가 탄산수나 물에 띄워 드시면 끝까지 밍밍해지지 않고 시원하게 즐기실 수 있습니다.' }
+        ]
+      },
+      tteokbokki: {
+        summary: `네이버 검색 트렌드 기준 '${kw}' 검색자는 '떡볶이 맛있게 끓이는법', '떡이 안 퍼지고 양념이 쏙 배는 비법', '아이·가족 맞춤 토핑 조합', '밀키트 보관법'을 집중 탐색합니다. 5단계 조리법과 추가 토핑 조합을 풍부하게 담으면 검색 노출과 자사몰 전환율이 크게 올라갑니다.`,
+        hotKeywords: [
+          { keyword: `${kw} 맛있게 끓이는법`, intent: '레시피 검색', selected: true },
+          { keyword: '떡볶이 밀키트 추천', intent: '구매 비교', selected: true },
+          { keyword: '쌀떡볶이 안퍼지게', intent: '조리 노하우', selected: true },
+          { keyword: '아이 간식 떡볶이', intent: '육아·가족', selected: true },
+          { keyword: '떡볶이 토핑 추천', intent: '응용 레시피', selected: true },
+          { keyword: '로제 떡볶이 만들기', intent: '응용 레시피', selected: true },
+          { keyword: '주말 간편식 밀키트', intent: '간편식·야식', selected: true },
+          { keyword: '떡볶이 치즈 볶음밥', intent: '응용 레시피', selected: false },
+          { keyword: '자취 간편 야식 추천', intent: '간편식·야식', selected: false }
+        ],
+        recipe: {
+          title: `양념이 쏙 배어 쫄깃한 '${ingredientName}' 실패 없는 5단계 황금레시피`,
+          meta: '2인분 기준 · 조리시간 약 8~10분 · 난이도 초간단',
+          ingredients: [
+            `${ingredientName} 1팩`,
+            '물 150~200ml (취향에 따라 농도 조절)',
+            '대파 1/2대, 사각어묵 2장 (선택)',
+            '삶은 계란 2알, 모짜렐라 치즈 한 줌 (선택)',
+            '우유 3큰술 또는 생크림 (부드러운 로제 스타일 변형 시)'
+          ],
+          steps: [
+            {
+              title: '쌀떡 가볍게 헹궈 물기 빼기',
+              desc: '동봉된 떡은 흐르는 찬물에 가볍게 한 번 헹궈 겉면의 전분을 살짝 씻어낸 뒤 체에 밭쳐 물기를 빼주세요. 이렇게 하면 끓일 때 소스가 과하게 텁텁해지지 않고 쫄깃한 식감이 살아납니다.'
+            },
+            {
+              title: '팬에 물과 특제 소스 먼저 풀어 끓이기',
+              desc: '넓은 팬이나 냄비에 물 150~200ml와 동봉된 특제 소스를 넣고 중센 불에서 골고루 풀어줍니다. 소스가 보글보글 끓기 시작할 때 재료를 넣어야 양념이 떡에 고르게 배어들어요.'
+            },
+            {
+              title: '떡과 어묵·채소 넣고 중불에서 4~5분 끓이기',
+              desc: '물기를 뺀 떡과 취향에 맞게 썬 어묵·대파를 넣고 바닥에 눌어붙지 않도록 주걱으로 부드럽게 저어가며 끓입니다. 떡이 말랑하고 탱글하게 익을 때까지 약 4~5분간 조리해 주세요.'
+            },
+            {
+              title: '약중불에서 소스 농도 맞추며 졸이기',
+              desc: '소스가 걸쭉하게 윤기가 돌기 시작하면 불을 살짝 줄이고 1~2분 더 졸여 감칠맛을 떡 속까지 쏙 배게 만듭니다. 국물 떡볶이 스타일을 원하시면 물을 2~3큰술 더 보충해 주세요.'
+            },
+            {
+              title: '치즈·삶은 계란 올려 먹음직스럽게 완성',
+              desc: '불을 끄기 1분 전 모짜렐라 치즈를 듬뿍 올려 뚜껑을 살짝 덮어 녹여주세요. 그릇에 담아 삶은 계란과 송송 썬 대파·파슬리를 곁들이면 전문점 못지않은 한 그릇이 완성됩니다.'
+            }
+          ],
+          proTip: '조리 중 소스가 너무 졸아들면 물을 2큰술씩 나눠 추가하세요. 아이와 함께 먹거나 부드러운 풍미를 원할 때는 마지막에 우유나 생크림을 2~3큰술 넣으면 근사한 로제 떡볶이로 변신합니다!'
+        },
+        pairings: [
+          {
+            name: '① 모짜렐라 치즈 + 우유 3큰술 부드러운 로제 떡볶이',
+            extraIngredients: ['모짜렐라 치즈 한 줌', '우유 3큰술(또는 생크림)', '파슬리 가루'],
+            howTo: '떡볶이가 거의 다 익었을 때 우유 3큰술과 모짜렐라 치즈를 듬뿍 올려 1분만 약불에서 녹여주세요. 자극적이지 않고 고소해 아이들 간식으로 반응이 폭발적입니다.'
+          },
+          {
+            name: '② 사각어묵 + 삶은 계란 + 김말이 분식집 완전체 한 상',
+            extraIngredients: ['사각어묵 2장', '삶은 계란 2알', '에어프라이어 김말이·군만두'],
+            howTo: '에어프라이어에 바삭하게 구운 김말이나 군만두를 진한 떡볶이 소스에 콕 찍어 드세요. 집에서도 분식집 인기 세트를 10분 만에 푸짐하게 즐길 수 있습니다.'
+          },
+          {
+            name: '③ 라면사리·납작당면 추가 쫄깃 푸짐 라볶이',
+            extraIngredients: ['라면사리 1/2개 또는 불린 납작당면', '물 50ml 추가', '대파'],
+            howTo: '물을 50ml 더 붓고 끓이다가 마지막 2분 전에 라면사리나 불린 납작당면을 넣어 졸이면 한 끼 식사로도 든든한 푸짐한 라볶이가 완성됩니다.'
+          },
+          {
+            name: '④ 남은 소스에 밥 + 김가루 + 참기름 치즈 볶음밥',
+            extraIngredients: ['공깃밥 1공기', '구운 김가루 듬뿍', '참기름 1큰술', '모짜렐라 치즈'],
+            howTo: '떡을 다 건져 먹은 뒤 남은 진한 소스에 밥과 김가루, 참기름을 넣고 볶아 치즈를 올리면 마지막 한 숟갈까지 완벽한 마무리가 됩니다.'
+          }
+        ],
+        storageTip: '수령 후 제품 표기 기준(냉장/냉동/실온)에 맞춰 직사광선을 피해 보관하시고, 개봉 후에는 한 번에 조리해 드시는 것이 가장 쫄깃하고 신선합니다.',
+        faqs: [
+          { q: `${kw}, 매운 걸 못 먹는 아이도 함께 먹을 수 있나요?`, a: '자극적인 매운맛을 줄이고 원재료 본연의 감칠맛을 살려 아이부터 어른까지 부담 없이 즐기기 좋습니다. 우유나 치즈를 살짝 더하면 더욱 부드럽게 드실 수 있어요.' },
+          { q: '떡이 딱딱해지거나 퍼지지 않고 맛있게 끓이는 팁이 있나요?', a: '조리 전 찬물에 떡을 가볍게 한 번 헹궈낸 뒤 끓는 소스에 4~5분간만 중불로 조리하시면 겉은 윤기 있고 속은 쫄깃한 식감을 유지할 수 있습니다.' }
         ]
       },
       ricecake: {
