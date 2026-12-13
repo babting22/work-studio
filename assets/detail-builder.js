@@ -1277,7 +1277,9 @@
     for (let i = 0; i < relevant.length; i++) {
       const item = relevant[i];
       const info = await inspectSingleImage(item);
-      if (autoAssignSlots || !item.slot || !SECTION_META[item.slot]) {
+      if (item.source === 'serper_auto' || /^자동선별_/.test(String(item.name || ''))) {
+        item.slot = 'hero';
+      } else if (autoAssignSlots || !item.slot || !SECTION_META[item.slot]) {
         item.slot = suggestSlotFromFilename(item.name, i, usedSlots);
       }
       usedSlots.add(item.slot);
