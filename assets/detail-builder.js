@@ -1622,7 +1622,7 @@
         reviews: '햇살 좋은 아침 원목 식탁에 계란 요리와 정갈한 반찬이 차려진 따뜻한 한국 가족 식탁 라이프스타일 사진',
         delivery: '친환경 크라프트 박스와 두툼한 완충재, 에어캡으로 안전하게 감싼 계란 택배 패키지 스튜디오 사진'
       };
-    } else if (effectiveCategory.includes('농산물') || /땅콩|고구마|사과|배|쌀|채소|과일|버섯|감자|마늘/.test(nameOnly)) {
+    } else if (effectiveCategory.includes('농산물') || /땅콩|고구마|사과|나주배|신고배|백미|현미|잡곡|채소|과일|버섯|감자|마늘/.test(nameOnly)) {
       certTitle = '산지 직송 · 농산물 선별 기준';
       certBody = '국내 산지 수확 시기, 당도·크기 선별 기준, GAP/친환경 농산물 관리 기준을 바탕으로 8단계 설득 구조를 정리했습니다.';
       keywords = [shortProduct, '국내산산지직송', '제철신선원물', '밥상충전소선별', '고소한원물맛'].filter((v, i, a) => v && a.indexOf(v) === i);

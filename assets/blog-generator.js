@@ -294,24 +294,26 @@
   function detectCategoryKind(product) {
     const nameText = `${product.productName || ''}`.toLowerCase();
     const fullText = `${product.productName || ''} ${product.notes || ''}`.toLowerCase();
-    if (/팝콘|과자|스낵|쿠키|비스킷|크래커|칩|강정|부각|누룽지|견과|아몬드|호두|초콜릿|젤리|사탕|카라멜|마시멜로|그래놀라|시리얼|빵|카스테라|케이크|디저트|간식/.test(nameText)) return 'snack';
-    if (/주스|쥬스|음료|에이드|식혜|수정과|과일청|차|티|커피|원두|라떼|코코아|탄산수|생수|즙|엑기스/.test(nameText)) return 'drink';
-    if (/국수|소면|중면|칼국수|우동|라면|파스타|냉면|막국수|쫄면|당면|쌀국수|만두|면/.test(nameText)) return 'noodle';
-    if (/밀가루|백밀가루|통밀가루|박력분|중력분|강력분|부침가루|튀김가루|핫케이크가루|쌀가루|찹쌀가루|미숫가루|곡물가루/.test(nameText)) return 'flour';
+    // Specific dish/product categories FIRST (avoid single-char collisions like 차돌박이->차, 김치->김, 떡볶이->떡!)
     if (/떡볶이|라볶이|로제떡|짜장떡|토마토떡|국물떡볶이|떡찌니/.test(nameText)) return 'tteokbokki';
-    if (/떡국|가래떡|인절미|현미떡|오색떡|송편|백설기|절편|떡/.test(nameText)) return 'ricecake';
-    if (/유정란|계란|달걀|난각|구운란/.test(nameText)) return 'egg';
+    if (/떡국|가래떡|인절미|현미떡|오색떡|송편|백설기|절편|꿀떡|시루떡|방앗간떡/.test(nameText)) return 'ricecake';
+    if (/유정란|계란|달걀|난각|구운란|훈제란/.test(nameText)) return 'egg';
+    if (/팝콘|과자|스낵|쿠키|비스킷|크래커|감자칩|고구마칩|강정|부각|누룽지|견과|아몬드|호두|초콜릿|젤리|사탕|카라멜|마시멜로|그래놀라|시리얼|식빵|카스테라|케이크|디저트|약과|한과/.test(nameText)) return 'snack';
+    if (/주스|쥬스|음료|에이드|식혜|수정과|과일청|녹차|홍차|보리차|유자차|대추차|생강차|도라지차|허브티|밀크티|아이스티|커피|원두|라떼|코코아|탄산수|생수|사과즙|배즙|양배추즙|석류즙|포도즙|엑기스/.test(nameText)) return 'drink';
+    if (/국수|소면|중면|칼국수|우동|라면|파스타|스파게티|냉면|막국수|쫄면|당면|쌀국수|건면|생면|메밀면/.test(nameText)) return 'noodle';
+    if (/밀가루|백밀가루|통밀가루|박력분|중력분|강력분|부침가루|튀김가루|핫케이크가루|쌀가루|찹쌀가루|미숫가루|곡물가루/.test(nameText)) return 'flour';
     if (/두부|순두부|콩물|두유|청국장|된장/.test(nameText)) return 'tofu';
-    if (/한우|한돈|소고기|돼지고기|삼겹|목살|불고기|갈비|닭|오리|차돌/.test(nameText)) return 'meat';
-    if (/고등어|연어|새우|갈치|오징어|전복|멸치|미역|다시마|김|수산|생선/.test(nameText)) return 'seafood';
-    if (/사과|딸기|귤|감귤|배|토마토|고구마|감자|양배추|채소|샐러드|나물|버섯|과일/.test(nameText)) return 'produce';
-    if (/국수|소면|칼국수|우동/.test(fullText)) return 'noodle';
-    if (/밀가루|백밀가루|통밀가루|부침가루/.test(fullText)) return 'flour';
+    if (/한우|한돈|소고기|돼지고기|삼겹|목살|항정살|불고기|갈비|닭가슴살|닭다리|닭볶음|삼계탕|훈제오리|오리고기|차돌박이|차돌/.test(nameText)) return 'meat';
+    if (/고등어|연어|새우|갈치|오징어|전복|멸치|미역|다시마|조미김|돌김|재래김|구운김|김자반|김밥김|수산|생선|꽃게|바지락|낙지|쭈꾸미/.test(nameText)) return 'seafood';
+    if (/사과|딸기|귤|감귤|천혜향|한라봉|나주배|신고배|방울토마토|대추토마토|고구마|감자|양배추|채소|샐러드|나물|버섯|과일|마늘|양파/.test(nameText)) return 'produce';
+    // Fallback check against fullText (productName + notes)
     if (/떡볶이|라볶이|떡찌니/.test(fullText)) return 'tteokbokki';
     if (/떡국|가래떡/.test(fullText)) return 'ricecake';
-    if (/팝콘|과자|스낵|쿠키|강정|부각|견과|간식/.test(fullText)) return 'snack';
-    if (/주스|음료|식혜|수정과|과일청|허브티|즙/.test(fullText)) return 'drink';
     if (/유정란|계란|달걀|난각/.test(fullText)) return 'egg';
+    if (/국수|소면|칼국수|우동|냉면|막국수/.test(fullText)) return 'noodle';
+    if (/밀가루|백밀가루|통밀가루|부침가루/.test(fullText)) return 'flour';
+    if (/팝콘|과자|스낵|쿠키|강정|부각|견과/.test(fullText)) return 'snack';
+    if (/주스|음료|식혜|수정과|과일청|허브티|사과즙|배즙/.test(fullText)) return 'drink';
     return 'general';
   }
 
