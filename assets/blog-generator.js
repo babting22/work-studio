@@ -2187,6 +2187,11 @@
 
     if (p.recipe) {
       lines.push(`■ 3. ${p.recipe.title}`);
+      if (isTopic && (state.topic?.category === "travel" || state.topic?.category === "foodspot") && (p.recipe.steps || []).length) {
+        const routeSpots = (p.recipe.steps || []).map((st, i) => (i + 1) + "코스: " + cleanSpotSearchTerm(st.title, state.topic.region) + " (" + getNaverMapUrl(cleanSpotSearchTerm(st.title, state.topic.region), state.topic.region) + ")").join(" ➜ ");
+        lines.push(`[🗺️ 추천 여행 동선 로드맵] ${routeSpots}`);
+        lines.push("");
+      }
       if (p.recipe.meta) lines.push(`(${p.recipe.meta})`);
       lines.push('');
       if (photos[2]) {
@@ -2805,6 +2810,103 @@
     }
   }
 
+  
+  /* ── Travel & Foodspot Route Map Visualizer Helpers ── */
+  function cleanSpotSearchTerm(title, defaultRegion) {
+    if (!title) return defaultRegion || '';
+    let s = String(title)
+      .replace(/^[①②③④⑤\d.\s-]+/, '')
+      .replace(/(오전|오후|아침|점심|저녁|낮|새벽|\d{1,2}시|\d{1,2}:\d{2}|DAY\s*\d|DAY\d|코스\s*\d|STEP\s*\d|COURSE\s*\d)/gi, '')
+      .replace(/^[·\s:,-]+/, '')
+      .replace(/[·:,-]+$/, '')
+      .trim();
+    const parts = s.split(/[·\-:]/).map(p => p.trim()).filter(Boolean);
+    if (parts.length > 0) s = parts[0];
+    s = s.replace(/(관람|방문|체험|즐기기|코스|총정리|추천)$/g, '').trim();
+    return s || title;
+  }
+
+  function getNaverMapUrl(spotName, region) {
+    const query = spotName ? (region && !spotName.includes(region) ? (region + ' ' + spotName) : spotName) : (region || '국내여행');
+    return 'https://map.naver.com/v5/search/' + encodeURIComponent(query);
+  }
+
+  function renderVisualRouteMapPreviewHtml(steps, region) {
+    if (!Array.isArray(steps) || !steps.length) return '';
+    const spots = steps.map((st, i) => {
+      const rawTitle = st.title || '';
+      const cleanSpot = cleanSpotSearchTerm(rawTitle, region);
+      const mapUrl = getNaverMapUrl(cleanSpot, region);
+      return { idx: i + 1, rawTitle, cleanSpot, mapUrl };
+    });
+
+    const cardsHtml = spots.map((sp, i) =>
+      '<div class="flex-1 min-w-[130px] p-sm rounded-lg bg-light-surface-container-lowest border border-light-outline-variant shadow-xs flex flex-col gap-xs relative group hover:border-light-primary transition-all">' +
+        '<div class="flex items-center justify-between gap-1">' +
+          '<span class="px-1.5 py-0.5 rounded bg-light-primary text-light-on-primary font-mono text-[11px] font-bold">코스 ' + sp.idx + '</span>' +
+          (i < spots.length - 1 ? '<span class="text-[11px] font-medium text-light-on-surface-variant/70 hidden md:inline">➜ 다음</span>' : '<span class="text-[11px] font-bold text-light-primary">🏁 도착</span>') +
+        '</div>' +
+        '<strong class="font-title text-[13px] text-light-on-surface line-clamp-2 leading-snug" title="' + safeText(sp.rawTitle) + '">' + safeText(sp.cleanSpot) + '</strong>' +
+        '<a href="' + sp.mapUrl + '" target="_blank" rel="noopener noreferrer" class="mt-auto inline-flex items-center gap-1 text-[11px] font-bold text-light-primary hover:underline pt-1 border-t border-light-outline-variant/60">' +
+          '<span class="material-symbols-outlined text-[13px]">map</span>지도·길찾기' +
+        '</a>' +
+      '</div>'
+    ).join('');
+
+    return '<div class="p-md rounded-xl bg-gradient-to-br from-light-surface-container-low via-light-surface to-light-surface-container border-2 border-light-primary/30 shadow-sm flex flex-col gap-sm my-xs">' +
+      '<div class="flex items-center justify-between flex-wrap gap-2">' +
+        '<div class="flex items-center gap-2">' +
+          '<span class="w-8 h-8 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center font-bold text-sm shadow-xs">🗺️</span>' +
+          '<div>' +
+            '<h5 class="font-title text-[15px] font-bold text-light-on-surface leading-tight">추천 여행 동선 로드맵 (코스 1 ➜ ' + spots.length + ')</h5>' +
+            '<span class="font-label text-[12px] text-light-on-surface-variant">동선 낭비 없는 추천 순서 · 클릭 시 네이버 지도 바로 연결</span>' +
+          '</div>' +
+        '</div>' +
+        '<a href="https://map.naver.com/v5/search/' + encodeURIComponent(region || '국내여행') + '" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-md bg-light-surface border border-light-outline-variant text-[12px] font-bold text-light-primary hover:bg-light-surface-container-high transition-colors inline-flex items-center gap-1">' +
+          '<span class="material-symbols-outlined text-[14px]">near_me</span>' + safeText(region || '전체 지역') + ' 지도 보기' +
+        '</a>' +
+      '</div>' +
+      '<div class="flex flex-wrap md:flex-nowrap items-stretch gap-2 overflow-x-auto py-1">' +
+        cardsHtml +
+      '</div>' +
+    '</div>';
+  }
+
+  function renderVisualRouteMapSmartEditorTable(steps, region) {
+    if (!Array.isArray(steps) || !steps.length) return '';
+    const spots = steps.map((st, i) => {
+      const rawTitle = st.title || '';
+      const cleanSpot = cleanSpotSearchTerm(rawTitle, region);
+      const mapUrl = getNaverMapUrl(cleanSpot, region);
+      return { idx: i + 1, rawTitle, cleanSpot, mapUrl };
+    });
+
+    const cellsHtml = spots.map((sp, i) =>
+      '<td style="width:' + Math.round(100 / spots.length) + '%;background-color:#FFFFFF;padding:12px 10px;border:1px solid #C2C8BF;vertical-align:top;text-align:center;">' +
+        '<span style="display:inline-block;padding:2px 8px;background-color:#335337;color:#FFFFFF;font-size:12px;font-weight:700;border-radius:4px;margin-bottom:6px;">코스 ' + sp.idx + '</span><br>' +
+        '<b style="font-size:14px;color:#171D18;line-height:1.4;">' + safeText(sp.cleanSpot) + '</b><br>' +
+        '<div style="margin-top:8px;">' +
+          '<a href="' + sp.mapUrl + '" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:4px 8px;background-color:#EFF5ED;color:#00696B;font-size:12px;font-weight:700;text-decoration:none;border-radius:4px;border:1px solid #A0B29F;">' +
+            '📍 네이버 지도' +
+          '</a>' +
+        '</div>' +
+      '</td>'
+    ).join('');
+
+    return '<table border="1" cellspacing="0" cellpadding="8" style="width:100%;border-collapse:collapse;border:2px solid #335337;margin:14px 0;">' +
+      '<tbody>' +
+        '<tr>' +
+          '<td colspan="' + spots.length + '" style="background-color:#335337;color:#FFFFFF;padding:10px 14px;font-size:15px;font-weight:700;">' +
+            '🗺️ ' + safeText(region ? (region + ' 추천 여행 동선 로드맵') : '추천 여행 동선 로드맵') + ' (코스 1 ➜ ' + spots.length + ')' +
+          '</td>' +
+        '</tr>' +
+        '<tr>' +
+          cellsHtml +
+        '</tr>' +
+      '</tbody>' +
+    '</table>';
+  }
+
   function compressBlogPhotoFile(file) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -3248,6 +3350,7 @@
       <section class="p-lg rounded-md bg-light-surface border border-light-outline-variant flex flex-col gap-md">
         <div class="flex flex-col gap-xs">
           <span class="font-label text-label-md text-light-secondary">${safeText(labels.sec3Eyebrow)}</span>
+          ${(isTopic && (state.topic?.category === "travel" || state.topic?.category === "foodspot") && (rec.steps || []).length) ? renderVisualRouteMapPreviewHtml(rec.steps, state.topic.region || state.mainKeyword) : ""}
           <h4 contenteditable="true" data-edit-recipe="title" class="font-title text-[20px] leading-snug text-light-on-surface rounded px-xs -mx-xs focus:outline-none focus:bg-light-surface-container-lowest focus:ring-1 focus:ring-light-primary">3. ${safeText(rec.title)}</h4>
           <span contenteditable="true" data-edit-recipe="meta" class="font-label text-label-md text-light-on-surface-variant rounded px-xs -mx-xs focus:outline-none focus:bg-light-surface-container-lowest">${safeText(rec.meta || '')}</span>
         </div>
@@ -3563,6 +3666,10 @@
       htmlParts.push(spacer);
       htmlParts.push('<hr>');
       htmlParts.push(sectionQuote(`3. ${p.recipe.title}`));
+      if (isTopic && (state.topic?.category === "travel" || state.topic?.category === "foodspot") && (p.recipe.steps || []).length) {
+        htmlParts.push(renderVisualRouteMapSmartEditorTable(p.recipe.steps, state.topic.region || state.mainKeyword));
+        htmlParts.push(spacer);
+      }
       if (p.recipe.meta) {
         htmlParts.push(`<p style="margin:0 0 12px;font-size:14px;font-weight:700;color:#00696B;">✔ ${safeText(p.recipe.meta)}</p>`);
       }
@@ -3991,6 +4098,58 @@
           ctx.fillText(rec.meta, pad, y + 16);
         }
         y += 30;
+      }
+
+      // Visual Route Map Bar for Travel
+      const isTravelOrFood = state.sourceMode === 'topic' && (state.topic?.category === 'travel' || state.topic?.category === 'foodspot');
+      if (isTravelOrFood && (rec.steps || []).length > 0) {
+        const routeSpots = (rec.steps || []).map((s, i) => ({
+          idx: i + 1,
+          name: cleanSpotSearchTerm(s.title, state.topic?.region)
+        }));
+        const barH = 78;
+        if (!measureOnly) {
+          drawCardRoundRect(ctx, pad, y, innerW, barH, 12);
+          ctx.fillStyle = '#EFF5ED';
+          ctx.fill();
+          ctx.strokeStyle = '#335337';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+
+          ctx.font = '700 13px ' + fontFamily;
+          ctx.fillStyle = '#00696B';
+          ctx.fillText('🗺️ 한눈에 보는 추천 여행 동선 로드맵', pad + 16, y + 24);
+
+          const stepWidth = (innerW - 32) / routeSpots.length;
+          routeSpots.forEach((sp, i) => {
+            const spotX = pad + 16 + i * stepWidth;
+            const spotY = y + 42;
+
+            // Pin badge
+            drawCardRoundRect(ctx, spotX, spotY, 22, 22, 11);
+            ctx.fillStyle = '#335337';
+            ctx.fill();
+            ctx.font = '700 11px ' + fontFamily;
+            ctx.fillStyle = '#FFFFFF';
+            ctx.textAlign = 'center';
+            ctx.fillText(String(sp.idx), spotX + 11, spotY + 15);
+            ctx.textAlign = 'left';
+
+            // Spot Name
+            ctx.font = '700 12px ' + fontFamily;
+            ctx.fillStyle = '#171D18';
+            const shortName = sp.name.length > 7 ? (sp.name.slice(0, 6) + '…') : sp.name;
+            ctx.fillText(shortName, spotX + 26, spotY + 16);
+
+            // Arrow
+            if (i < routeSpots.length - 1) {
+              ctx.font = '700 12px ' + fontFamily;
+              ctx.fillStyle = '#A0B29F';
+              ctx.fillText('➜', spotX + stepWidth - 14, spotY + 16);
+            }
+          });
+        }
+        y += barH + 16;
       }
 
       // Checklist / Ingredients Card
