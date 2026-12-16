@@ -264,6 +264,21 @@
                 </form>
               </div>
 
+              <!-- Naver Blog Target Category (Auto-Matched) -->
+              <div class="flex flex-col gap-xs">
+                <div class="flex items-center justify-between gap-xs">
+                  <label for="naver-category-select" class="font-label text-label-md text-light-on-surface-variant">네이버 블로그 업로드 카테고리</label>
+                  <span id="naver-category-auto-badge" class="px-2 py-0.5 rounded-full bg-light-surface-container text-light-primary font-label text-[11px] font-bold">주제 자동 매칭</span>
+                </div>
+                <select id="naver-category-select" class="w-full px-md py-sm rounded bg-light-surface-container-low border border-light-outline-variant text-light-on-surface font-body text-body-md focus:outline-none focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+                  <option value="유용한 정보">유용한 정보 (상세페이지 연동 기본)</option>
+                  <option value="국내여행">국내여행 (국내 여행)</option>
+                  <option value="맛집탐방">맛집탐방 (맛집 탐방)</option>
+                  <option value="제철건강">제철건강 (제철·건강)</option>
+                  <option value="살림/주방">살림/주방 (살림·주방팁)</option>
+                </select>
+              </div>
+
               <!-- Product Store URL -->
               <div class="flex flex-col gap-xs">
                 <label for="store-url" class="font-label text-label-md text-light-on-surface-variant">밥상충전소 상품 링크 (구매 전환 CTA 삽입)</label>
@@ -506,6 +521,6 @@
   <script src="./assets/archive-hub.js"></script>
   <script src="./assets/sample-images-data.js"></script>
   <script src="./assets/api-settings.js"></script>
-  <script src="./assets/blog-generator.js?v=20261216e"></script>
+  <script src="./assets/blog-generator.js?v=20261216f"></script>
 </body>
 </html>
