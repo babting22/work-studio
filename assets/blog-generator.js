@@ -1735,12 +1735,13 @@
    - 마니산 갔다가 바닷가 갔다가 다시 산으로 돌아가는 갈팡질팡 낭비 동선 절대 금지!
    - 코스 1 ➜ 코스 2 ➜ 코스 3 ➜ 코스 4 ➜ 코스 5로 이어지는 진행 방향이 북부에서 남부(또는 입구에서 출구/해변)로 자연스럽게 이어지도록, 이동 경로 상 가장 가까운 인근 스팟들을 순서대로 배치하세요 (차량 10~15분 이내 연속 동선).
 4. [${currentMonthStr} 전후 최신 축제·문화 행사·팝업·야시장·계절 이벤트]
-5. 코스 구성:
-   - 코스 1: 오전 핵심 명소 (주차 및 관람 팁)
-   - 코스 2: 코스 1에서 차로 10분 거리의 네이버 플레이스 1위 로컬 점심 맛집 (상호명 1곳, 대표 메뉴, 가격)
-   - 코스 3: 식사 후 바로 인근에서 즐기는 이색 액티비티 체험 (업체명 1곳, 코스 2에서 최단거리)
-   - 코스 4: 액티비티 후 피로를 푸는 동선상 감성 뷰 카페 (상호명 1곳, 시그니처 음료/디저트)
-   - 코스 5: 최종 이동 목적지(해변 일몰 등) 근처 만족도 1위 숙소 체크인 (상호명 1곳, 일몰 뷰)`
+5. 코스 구성 (★지리적 최단 원웨이 순서 최우선! 역주행 절대 금지):
+   - 절대 "남쪽 액티비티 갔다가 북쪽 카페로 되돌아 올라가고 다시 남쪽 해변으로 내려가는" 식의 왕복 낭비 동선 금지! (예: 강화씨사이드리조트 → 조양방직 → 동막해변 금지! 반드시 북쪽 조양방직 → 중부 점심/명소 → 남쪽 강화씨사이드리조트 → 남단 동막해변 순으로 한 방향으로만 이동!)
+   - 코스 1 (출발): 북부/진입로 첫 핵심 명소 또는 감성 카페 (예: 조양방직 등)
+   - 코스 2 (경유1): 코스 1에서 차로 10~15분 이동 방향에 위치한 네이버 플레이스 1위 로컬 점심 맛집 (단일 실존 상호명 1곳)
+   - 코스 3 (경유2): 코스 2에서 다음 목적지로 향하는 길목 최단거리 명소 또는 감성 카페
+   - 코스 4 (경유3): 코스 3에서 차로 5~15분 거리의 네이버 최고평점 액티비티 체험 또는 해안 명소 (단일 실존 업체명 1곳)
+   - 코스 5 (도착): 최종 남단/해변 일몰 명소 및 인근 만족도 1위 숙소 체크인 (단일 실존 상호명 1곳)`
         : `네이버 생활/건강/정보 기준: 실생활에 즉시 적용 가능한 체크리스트와 꿀팁`;
 
     const prompt = isTopic
@@ -3008,7 +3009,8 @@
     '대한성공회강화성당': { lat: 37.74955, lng: 126.48940 },
     '강화성공회성당': { lat: 37.74955, lng: 126.48940 },
     '옥토끼우주센터': { lat: 37.65520, lng: 126.50155 },
-    '갑곶돈대': { lat: 37.73475, lng: 126.51945 }
+    '갑곶돈대': { lat: 37.73475, lng: 126.51945 },
+    '국화저수지': { lat: 37.73750, lng: 126.47180 }
   };
 
   const _geocodeRuntimeCache = new Map();
@@ -3032,6 +3034,117 @@
       return { lat: Number(step.lat), lng: Number(step.lng) };
     }
     return lookupKnownPlaceCoords(cleanSpot);
+  }
+
+  function haversineKm(a, b) {
+    const toRad = d => (d * Math.PI) / 180;
+    const R = 6371;
+    const dLat = toRad(b.lat - a.lat);
+    const dLng = toRad(b.lng - a.lng);
+    const s = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
+    return 2 * R * Math.atan2(Math.sqrt(s), Math.sqrt(1 - s));
+  }
+
+  function optimizeStepsByGeography(steps, region) {
+    if (!Array.isArray(steps) || steps.length < 3) return { optimized: false, savedKm: 0 };
+
+    const items = steps.map((st, idx) => {
+      const cleanSpot = cleanSpotSearchTerm(st, region);
+      const coords = resolveSpotCoords(st, cleanSpot);
+      return { st, idx, cleanSpot, coords };
+    });
+
+    const geoIndices = items.map((it, i) => (it.coords ? i : -1)).filter(i => i >= 0);
+    if (geoIndices.length < 3) return { optimized: false, savedKm: 0 };
+
+    const geoItems = geoIndices.map(i => items[i]);
+    const pathLen = seq => {
+      let sum = 0;
+      for (let i = 0; i < seq.length - 1; i++) {
+        sum += haversineKm(seq[i].coords, seq[i + 1].coords);
+      }
+      return sum;
+    };
+
+    const currentDist = pathLen(geoItems);
+    if (currentDist < 1) return { optimized: false, savedKm: 0 };
+
+    // Keep final sunset/check-in/lodging spot fixed at the end if present
+    const lastGeo = geoItems[geoItems.length - 1];
+    const lastText = ((lastGeo.st.title || '') + ' ' + (lastGeo.st.desc || '') + ' ' + lastGeo.cleanSpot);
+    const fixEnd = /(일몰|낙조|노을|숙소|체크인|펜션|호텔|해변|해수욕장|마무리)/.test(lastText);
+
+    // Keep starting spot preference (first geo spot) when tie-breaking, but allow reordering any intermediate/start stops if it eliminates backtracking
+    let bestSeq = geoItems.slice();
+    let bestDist = currentDist;
+
+    function permute(arr, fixedTail) {
+      if (arr.length <= 1) {
+        const candidate = fixedTail ? arr.concat([fixedTail]) : arr;
+        const d = pathLen(candidate);
+        // Slight preference for keeping original start if distances are nearly equal
+        const tieBias = (candidate[0].idx === geoItems[0].idx) ? -0.15 : 0;
+        if (d + tieBias < bestDist) {
+          bestDist = d;
+          bestSeq = candidate.slice();
+        }
+        return;
+      }
+      function heap(k, list) {
+        if (k === 1) {
+          const candidate = fixedTail ? list.concat([fixedTail]) : list;
+          const d = pathLen(candidate);
+          const tieBias = (candidate[0].idx === geoItems[0].idx) ? -0.15 : 0;
+          if (d + tieBias < bestDist) {
+            bestDist = d;
+            bestSeq = candidate.slice();
+          }
+          return;
+        }
+        for (let i = 0; i < k; i++) {
+          heap(k - 1, list);
+          const swapIdx = (k % 2 === 0) ? i : 0;
+          const tmp = list[swapIdx];
+          list[swapIdx] = list[k - 1];
+          list[k - 1] = tmp;
+        }
+      }
+      heap(arr.length, arr.slice());
+    }
+
+    if (geoItems.length <= 7) {
+      if (fixEnd) {
+        permute(geoItems.slice(0, -1), lastGeo);
+      } else {
+        permute(geoItems.slice(), null);
+      }
+    }
+
+    const savedKm = currentDist - bestDist;
+    // Only reorder when there is meaningful backtracking (>= 12% distance savings and >= 2km saved)
+    if (bestDist >= currentDist * 0.88 || savedKm < 2.0) {
+      return { optimized: false, savedKm: 0 };
+    }
+
+    // Place optimized geo items back into the geo slots, keeping any non-geo slots intact
+    const reordered = steps.slice();
+    geoIndices.forEach((slotIdx, k) => {
+      reordered[slotIdx] = bestSeq[k].st;
+    });
+
+    // Normalize chronological time prefixes so timestamps match the new one-way order
+    const timeSlots = ['오전 10:30', '오후 12:30', '오후 2:30', '오후 4:30', '오후 6:00', '오후 7:30'];
+    const timePrefixRe = /^(오전|오후|아침|점심|저녁)\s*\d{1,2}(:\d{2}|시)\s*[·:\-]\s*/;
+    reordered.forEach((st, i) => {
+      if (st && typeof st.title === 'string' && timePrefixRe.test(st.title)) {
+        st.title = st.title.replace(timePrefixRe, (timeSlots[i] || ('코스 ' + (i + 1))) + ' · ');
+      }
+    });
+
+    for (let i = 0; i < steps.length; i++) {
+      steps[i] = reordered[i];
+    }
+    return { optimized: true, savedKm: Number(savedKm.toFixed(1)) };
   }
 
   function sanitizeNaverRouteLabel(name) {
@@ -3189,6 +3302,12 @@
     }
 
     if (updated) {
+      const optRes = optimizeStepsByGeography(steps, region);
+      if (optRes.optimized) {
+        renderBlogPreview();
+        scheduleBlogAutoSave();
+        return;
+      }
       const spots = steps.map((st, i) => {
         const cleanSpot = cleanSpotSearchTerm(st, region);
         return { idx: i + 1, step: st, cleanSpot, coords: resolveSpotCoords(st, cleanSpot) };
@@ -3829,6 +3948,12 @@
     const photos = getPhotos();
     const labels = getActiveLabels();
     const isTopic = state.sourceMode === 'topic';
+    if (isTopic && (state.topic?.category === 'travel' || state.topic?.category === 'foodspot') && Array.isArray(p?.recipe?.steps) && p.recipe.steps.length >= 3) {
+      const optRes = optimizeStepsByGeography(p.recipe.steps, state.topic.region || state.mainKeyword);
+      if (optRes.optimized) {
+        scheduleBlogAutoSave();
+      }
+    }
     const showBrandCta = !isTopic || Boolean(state.topic?.includeBrandCta);
     const canvas = $('#blogCanvas');
 
