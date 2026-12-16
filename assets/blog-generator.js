@@ -6550,7 +6550,10 @@
 
         const params = new URLSearchParams(window.location.search);
         const reviewIdParam = (params.get('reviewId') || '').trim();
-        const curName = String(state.linkedProductName || state.topic?.title || state.post?.title || '수정 블로그').trim();
+        const isTopicMode = state.sourceMode === 'topic';
+        const curName = isTopicMode
+          ? String(state.topic?.title || state.post?.title || state.mainKeyword || '독립 주제 블로그').trim()
+          : String(state.linkedProductName || state.product?.productName || state.post?.title || '수정 블로그').trim();
         const curTitle = String(state.post?.title || curName).trim();
         const tagsStr = Array.isArray(state.post?.hashtags) && state.post.hashtags.length
           ? Array.from(new Set([...state.post.hashtags.slice(0, 8).map(h => `#${String(h).replace(/^#/, '')}`), '#Shorts', '#밥상충전소'])).join(' ')
@@ -6560,7 +6563,6 @@
         if (!Array.isArray(metaRaw.reviewQueue)) metaRaw.reviewQueue = [];
         if (!Array.isArray(metaRaw.agentLogs)) metaRaw.agentLogs = [];
 
-        const isTopicMode = state.sourceMode === 'topic';
         let target = reviewIdParam ? metaRaw.reviewQueue.find(r => r.id === reviewIdParam) : null;
         if (!target && curName) {
           const norm = s => String(s || '').toLowerCase().replace(/\s+/g, '');
@@ -6603,6 +6605,7 @@
         }
 
         if (target) {
+          target.productName = curName;
           target.blogTitle = curTitle;
           target.blogUpdatedLabel = nowLbl;
           target.editedBlogDraft = JSON.parse(JSON.stringify(state.post || {}));
