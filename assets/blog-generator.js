@@ -2954,6 +2954,82 @@
     return 'https://map.naver.com/v5/search/' + encodeURIComponent(query);
   }
 
+    function renderRouteSvgVisual(spots, region) {
+    if (!spots || !spots.length) return '';
+    const N = spots.length;
+    const W = 800;
+    const H = 200;
+    const paddingX = 80;
+    const stepX = N > 1 ? (W - paddingX * 2) / (N - 1) : 0;
+    const yOffsets = [70, 125, 75, 130, 80];
+
+    const nodes = spots.map((sp, i) => {
+      const x = Math.round(paddingX + i * stepX);
+      const y = yOffsets[i % yOffsets.length];
+      return Object.assign({}, sp, { x: x, y: y });
+    });
+
+    let pathD = 'M ' + nodes[0].x + ' ' + nodes[0].y;
+    for (let i = 0; i < nodes.length - 1; i++) {
+      const curr = nodes[i];
+      const next = nodes[i + 1];
+      const midX = Math.round((curr.x + next.x) / 2);
+      pathD += ' C ' + midX + ' ' + curr.y + ', ' + midX + ' ' + next.y + ', ' + next.x + ' ' + next.y;
+    }
+
+    let pinsSvg = '';
+    nodes.forEach((nd, i) => {
+      const isStart = i === 0;
+      const isEnd = i === nodes.length - 1;
+      const pinColor = isStart ? '#10B981' : (isEnd ? '#F43F5E' : '#3B82F6');
+      const badgeLabel = isStart ? '출발' : (isEnd ? '도착' : String(i + 1));
+      const cardY = nd.y > 95 ? (nd.y - 50) : (nd.y + 22);
+      const shortName = nd.cleanSpot.length > 8 ? (nd.cleanSpot.slice(0, 7) + '..') : nd.cleanSpot;
+
+      pinsSvg += `
+        <g style="cursor:pointer;" onclick="window.open('${nd.mapUrl}', '_blank')">
+          <circle cx="${nd.x}" cy="${nd.y}" r="18" fill="${pinColor}" fill-opacity="0.25" />
+          <circle cx="${nd.x}" cy="${nd.y}" r="12" fill="${pinColor}" stroke="#FFFFFF" stroke-width="2.5" />
+          <text x="${nd.x}" y="${nd.y + 4}" text-anchor="middle" fill="#FFFFFF" font-size="10" font-weight="bold" font-family="'Noto Sans KR', sans-serif">${badgeLabel}</text>
+          <rect x="${nd.x - 55}" y="${cardY}" width="110" height="30" rx="6" fill="#1E293B" stroke="#475569" stroke-width="1" />
+          <text x="${nd.x}" y="${cardY + 14}" text-anchor="middle" fill="#F8FAFC" font-size="11" font-weight="bold" font-family="'Noto Sans KR', sans-serif">${shortName}</text>
+          <text x="${nd.x}" y="${cardY + 25}" text-anchor="middle" fill="#38BDF8" font-size="9" font-family="'Noto Sans KR', sans-serif">코스 ${nd.idx} 지도 ➜</text>
+        </g>`;
+    });
+
+    const sName = (region ? region + ' ' : '') + spots[0].cleanSpot;
+    const eName = (region ? region + ' ' : '') + spots[spots.length - 1].cleanSpot;
+    const directionsUrl = 'https://map.naver.com/v5/directions/-/-/' + encodeURIComponent(sName) + '/' + encodeURIComponent(eName) + '/car';
+
+    return `
+      <div style="width:100%;overflow-x:auto;border-radius:12px;background:linear-gradient(135deg, #0F172A 0%, #1E293B 100%);padding:14px 8px;margin:10px 0;box-shadow:0 4px 14px rgba(0,0,0,0.2);">
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:0 8px 8px;border-bottom:1px solid #334155;margin-bottom:6px;">
+          <div style="display:flex;align-items:center;gap:6px;">
+            <span style="font-size:14px;">🚗</span>
+            <span style="font-size:12px;font-weight:700;color:#F8FAFC;">코스 1 (${spots[0].cleanSpot}) ➜ 코스 ${spots.length} (${spots[spots.length - 1].cleanSpot}) 최단 연계 경로</span>
+          </div>
+          <a href="${directionsUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:4px;background-color:#0284C7;color:#FFFFFF;font-size:11px;font-weight:700;text-decoration:none;">
+            🧭 네이버 전체 길찾기
+          </a>
+        </div>
+        <div style="min-width:680px;">
+          <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;">
+            <defs>
+              <linearGradient id="routeGradient" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#10B981" />
+                <stop offset="50%" stop-color="#3B82F6" />
+                <stop offset="100%" stop-color="#F43F5E" />
+              </linearGradient>
+            </defs>
+            <path d="${pathD}" fill="none" stroke="#334155" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="${pathD}" fill="none" stroke="url(#routeGradient)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="${pathD}" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-dasharray="6,6" stroke-linecap="round" opacity="0.85" />
+            ${pinsSvg}
+          </svg>
+        </div>
+      </div>`;
+  }
+
   function renderVisualRouteMapPreviewHtml(steps, region) {
     if (!Array.isArray(steps) || !steps.length) return '';
     const spots = steps.map((st, i) => {
@@ -2963,6 +3039,10 @@
       return { idx: i + 1, rawTitle, cleanSpot, mapUrl };
     });
 
+    const sName = (region ? region + ' ' : '') + spots[0].cleanSpot;
+    const eName = (region ? region + ' ' : '') + spots[spots.length - 1].cleanSpot;
+    const directionsUrl = 'https://map.naver.com/v5/directions/-/-/' + encodeURIComponent(sName) + '/' + encodeURIComponent(eName) + '/car';
+
     const cardsHtml = spots.map((sp, i) =>
       '<div class="flex-1 min-w-[130px] p-sm rounded-lg bg-light-surface-container-lowest border border-light-outline-variant shadow-xs flex flex-col gap-xs relative group hover:border-light-primary transition-all">' +
         '<div class="flex items-center justify-between gap-1">' +
@@ -2971,10 +3051,12 @@
         '</div>' +
         '<strong class="font-title text-[13px] text-light-on-surface line-clamp-2 leading-snug" title="' + safeText(sp.rawTitle) + '">' + safeText(sp.cleanSpot) + '</strong>' +
         '<a href="' + sp.mapUrl + '" target="_blank" rel="noopener noreferrer" class="mt-auto inline-flex items-center gap-1 text-[11px] font-bold text-light-primary hover:underline pt-1 border-t border-light-outline-variant/60">' +
-          '<span class="material-symbols-outlined text-[13px]">map</span>지도·길찾기' +
+          '<span class="material-symbols-outlined text-[13px]">map</span>지도·위치' +
         '</a>' +
       '</div>'
     ).join('');
+
+    const svgVisualHtml = renderRouteSvgVisual(spots, region);
 
     return '<div class="p-md rounded-xl bg-gradient-to-br from-light-surface-container-low via-light-surface to-light-surface-container border-2 border-light-primary/30 shadow-sm flex flex-col gap-sm my-xs">' +
       '<div class="flex items-center justify-between flex-wrap gap-2">' +
@@ -2982,13 +3064,19 @@
           '<span class="w-8 h-8 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center font-bold text-sm shadow-xs">🗺️</span>' +
           '<div>' +
             '<h5 class="font-title text-[15px] font-bold text-light-on-surface leading-tight">추천 여행 동선 로드맵 (코스 1 ➜ ' + spots.length + ')</h5>' +
-            '<span class="font-label text-[12px] text-light-on-surface-variant">동선 낭비 없는 추천 순서 · 클릭 시 네이버 지도 바로 연결</span>' +
+            '<span class="font-label text-[12px] text-light-on-surface-variant">코스별 실존 장소 연결선 · 클릭 시 네이버 지도 바로 열림</span>' +
           '</div>' +
         '</div>' +
-        '<a href="' + getNaverMapUrl('', region) + '" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-md bg-light-surface border border-light-outline-variant text-[12px] font-bold text-light-primary hover:bg-light-surface-container-high transition-colors inline-flex items-center gap-1">' +
-          '<span class="material-symbols-outlined text-[14px]">near_me</span>' + safeText(region || '전체 지역') + ' 지도 보기' +
-        '</a>' +
+        '<div class="flex items-center gap-1.5 flex-wrap">' +
+          '<a href="' + directionsUrl + '" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-md bg-light-primary text-light-on-primary text-[12px] font-bold hover:opacity-90 transition-opacity inline-flex items-center gap-1 shadow-xs">' +
+            '<span class="material-symbols-outlined text-[14px]">directions_car</span>전체 경로 길찾기' +
+          '</a>' +
+          '<a href="' + getNaverMapUrl('', region) + '" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-md bg-light-surface border border-light-outline-variant text-[12px] font-bold text-light-primary hover:bg-light-surface-container-high transition-colors inline-flex items-center gap-1">' +
+            '<span class="material-symbols-outlined text-[14px]">near_me</span>' + safeText(region || '전체 지역') + ' 지도' +
+          '</a>' +
+        '</div>' +
       '</div>' +
+      svgVisualHtml +
       '<div class="flex flex-wrap md:flex-nowrap items-stretch gap-2 overflow-x-auto py-1">' +
         cardsHtml +
       '</div>' +
@@ -3004,13 +3092,17 @@
       return { idx: i + 1, rawTitle, cleanSpot, mapUrl };
     });
 
+    const sName = (region ? region + ' ' : '') + spots[0].cleanSpot;
+    const eName = (region ? region + ' ' : '') + spots[spots.length - 1].cleanSpot;
+    const directionsUrl = 'https://map.naver.com/v5/directions/-/-/' + encodeURIComponent(sName) + '/' + encodeURIComponent(eName) + '/car';
+
     const cellsHtml = spots.map((sp, i) =>
       '<td style="width:' + Math.round(100 / spots.length) + '%;background-color:#FFFFFF;padding:12px 10px;border:1px solid #C2C8BF;vertical-align:top;text-align:center;">' +
-        '<span style="display:inline-block;padding:2px 8px;background-color:#335337;color:#FFFFFF;font-size:12px;font-weight:700;border-radius:4px;margin-bottom:6px;">코스 ' + sp.idx + '</span><br>' +
+        '<span style="display:inline-block;padding:2px 8px;background-color:' + (i === 0 ? '#10B981' : (i === spots.length - 1 ? '#F43F5E' : '#335337')) + ';color:#FFFFFF;font-size:12px;font-weight:700;border-radius:4px;margin-bottom:6px;">코스 ' + sp.idx + '</span><br>' +
         '<b style="font-size:14px;color:#171D18;line-height:1.4;">' + safeText(sp.cleanSpot) + '</b><br>' +
         '<div style="margin-top:8px;">' +
           '<a href="' + sp.mapUrl + '" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:4px 8px;background-color:#EFF5ED;color:#00696B;font-size:12px;font-weight:700;text-decoration:none;border-radius:4px;border:1px solid #A0B29F;">' +
-            '📍 네이버 지도' +
+            '📍 위치 확인' +
           '</a>' +
         '</div>' +
       '</td>'
@@ -3020,7 +3112,8 @@
       '<tbody>' +
         '<tr>' +
           '<td colspan="' + spots.length + '" style="background-color:#335337;color:#FFFFFF;padding:10px 14px;font-size:15px;font-weight:700;">' +
-            '🗺️ ' + safeText(region ? (region + ' 추천 여행 동선 로드맵') : '추천 여행 동선 로드맵') + ' (코스 1 ➜ ' + spots.length + ')' +
+            '🗺️ ' + safeText(region ? (region + ' 추천 여행 동선 로드맵') : '추천 여행 동선 로드맵') + ' (코스 1 ➜ ' + spots.length + ') ' +
+            '<a href="' + directionsUrl + '" target="_blank" rel="noopener noreferrer" style="color:#A7F3D0;font-size:13px;text-decoration:underline;margin-left:10px;">▶ 네이버 자동차 길찾기 열기</a>' +
           '</td>' +
         '</tr>' +
         '<tr>' +
