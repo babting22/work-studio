@@ -3971,39 +3971,99 @@
     const cleanName = isTopic
       ? (state.topic?.title || state.mainKeyword || '추천 스팟').trim()
       : (state.product.productName || state.mainKeyword || '프리미엄 식품').replace(/\[[^\]]*\]/g, '').trim();
-    const regionHint = isTopic && state.topic?.region ? ` in ${state.topic.region}` : '';
+    const regionRaw = (state.topic?.region || '').trim();
+    const regionHint = isTopic && regionRaw ? ` in ${regionRaw}` : '';
     const recipeTitle = state.post.recipe?.title || `${cleanName} 가이드`;
     const firstPairing = (state.post.pairings?.[0]?.name || `${cleanName} 추천 조합`).replace(/^[①②③④\d.\s]+/, '');
 
+    function buildCoursePhotoPrompt(st, idx) {
+      const spotName = cleanSpotSearchTerm(st, regionRaw || cleanName);
+      const stepDesc = String(st?.desc || st?.title || '').trim();
+      const cat = inferStepCategory(st);
+
+      const landmarkVisuals = [
+        { re: /조양방직/, cue: 'atmospheric vintage red-brick Korean textile factory renovated into a retro art cafe, warm sunlight through tall industrial windows, antique wooden furniture, specialty latte and freshly baked pastries on a rustic wood table' },
+        { re: /더리미|장어/, cue: 'authentic Korean charcoal-grilled mudflat eel sizzling golden-brown over glowing charcoal grill, served with fresh ginger strips, garlic, perilla leaves, and neat traditional Korean banchan side dishes, appetizing steam' },
+        { re: /전등사/, cue: 'tranquil centuries-old traditional Korean Buddhist mountain temple with ornate colorful dancheong wooden eaves nestled among lush green pine trees and stone lanterns in crisp golden afternoon sunlight' },
+        { re: /씨사이드리조트|루지/, cue: 'sunny scenic Korean hillside luge racing track winding down a green mountain with coastal West Sea panorama in the background and colorful cable car gondolas against a bright blue sky' },
+        { re: /동막해변|민머루해변/, cue: 'breathtaking golden-crimson West Sea sunset over a wide serene Korean coastal tidal flat beach, glowing orange sky reflected on calm shallow sea water, peaceful romantic evening atmosphere' },
+        { re: /평화전망대/, cue: 'panoramic scenic Korean hilltop observatory deck overlooking a wide tranquil river estuary, coastal green hills, and clear bright sky' },
+        { re: /대룡시장/, cue: 'nostalgic charming 1970s Korean retro traditional market alley with vintage wooden storefronts, warm daylight, and appetizing traditional Korean street snacks' },
+        { re: /풍물시장/, cue: 'vibrant authentic Korean local traditional market food spread featuring fresh spicy sashimi salad, turnip kimchi, and crispy savory Korean pancakes on a warm dining table' },
+        { re: /보문사/, cue: 'serene Korean coastal mountain temple nestled along dramatic granite cliffside overlooking the sparkling West Sea under bright natural light' },
+        { re: /미네랄온천|온천|스파/, cue: 'relaxing Korean outdoor mineral hot spring stone bath with gentle rising steam overlooking a scenic coastal sea view' },
+        { re: /화개정원/, cue: 'scenic Korean botanical hillside garden and modern panoramic skywalk observatory overlooking coastal sea islands in vibrant daylight' },
+        { re: /광성보|초지진|갑곶돈대|고려궁지/, cue: 'historic Korean coastal stone fortress wall and traditional wooden pavilion overlooking shimmering sea and lush green pine hills in bright natural sunlight' },
+        { re: /소창체험관/, cue: 'bright cozy traditional Korean hanok textile craft studio with natural white cotton linen fabric, wooden stamps, and sunlit courtyard window' },
+        { re: /레포츠파크/, cue: 'energetic outdoor Korean forest adventure park with ziplines and wooden activity courses surrounded by lush green mountain trees under clear blue sky' }
+      ];
+
+      const matchedLandmark = landmarkVisuals.find(l => l.re.test(spotName) || l.re.test(stepDesc));
+      if (matchedLandmark) {
+        return `Ultra-photorealistic Korean travel editorial photograph for Course ${idx + 1} "${spotName}"${regionHint}: ${matchedLandmark.cue}. Shot on 35mm DSLR, crisp natural light, rich true-to-life colors, ZERO text, ZERO letters on signs, ZERO watermark.`;
+      }
+
+      const categoryCue = {
+        food: `authentic appetizing Korean local restaurant gourmet dish and steaming table spread representing "${spotName}"${regionHint} (${stepDesc.slice(0, 80)}), warm natural dining daylight, neat ceramic tableware, shallow depth of field`,
+        cafe: `inviting scenic Korean specialty cafe interior and sunlit window table representing "${spotName}"${regionHint} (${stepDesc.slice(0, 80)}), artisan coffee and bakery dessert, cozy architectural aesthetic`,
+        activity: `vibrant daytime outdoor Korean travel activity and scenic experience at "${spotName}"${regionHint} (${stepDesc.slice(0, 80)}), energetic bright atmosphere, natural blue sky`,
+        sunset: `stunning golden-hour Korean coastal sunset landscape and cozy scenic stay atmosphere at "${spotName}"${regionHint} (${stepDesc.slice(0, 80)}), glowing warm orange evening sky`,
+        spot: `scenic Korean travel landmark and natural landscape view of "${spotName}"${regionHint} (${stepDesc.slice(0, 80)}), crisp daylight, editorial travel magazine composition`
+      }[cat] || `photorealistic Korean travel photograph of "${spotName}"${regionHint}`;
+
+      return `Ultra-photorealistic Korean travel editorial photograph for Course ${idx + 1} "${spotName}": ${categoryCue}. Shot on 35mm DSLR, natural colors, ZERO text, ZERO letters, ZERO watermark.`;
+    }
+
     let plan;
     let existingUploaded = null;
+    const slotKeys = ['hero', 'freshness', 'recipe', 'origin', 'delivery'];
+    let isCourseSyncedPlan = false;
 
     if (isTopic) {
-      existingUploaded = (state.topic.images || []).find(img => /^data:image\//i.test(img.src || '')) || null;
-      if (topicCat === 'travel') {
-        const festivalPoint = state.post.recipe?.steps?.[2]?.title || `${cleanName} 축제 및 명소`;
-        const spot1 = state.post.recipe?.steps?.[0]?.title || '대표 명소';
-        const spot2 = state.post.recipe?.steps?.[1]?.title || '로컬 맛집';
+      // Only preserve manually uploaded user photos (never treat stale previously AI-generated photos as user uploads!)
+      existingUploaded = (state.topic.images || []).find(img =>
+        /^data:image\//i.test(img.src || '') &&
+        !img.isAiGenerated &&
+        !/^(AI실사_|코스\d+_)/.test(String(img.name || ''))
+      ) || null;
+
+      const courseSteps = Array.isArray(state.post?.recipe?.steps) ? state.post.recipe.steps.slice(0, 5) : [];
+
+      if ((topicCat === 'travel' || topicCat === 'foodspot') && courseSteps.length >= 2) {
+        isCourseSyncedPlan = true;
+        plan = courseSteps.map((st, idx) => {
+          const spotName = cleanSpotSearchTerm(st, regionRaw || cleanName);
+          const safeSpot = spotName.replace(/[\\/:*?"<>|\s]+/g, '').slice(0, 14) || ('스팟' + (idx + 1));
+          return {
+            slot: slotKeys[idx] || ('course' + (idx + 1)),
+            courseIndex: idx,
+            placeName: spotName,
+            name: `코스${idx + 1}_${safeSpot}`,
+            caption: `코스 ${idx + 1} · ${spotName}`,
+            prompt: buildCoursePhotoPrompt(st, idx)
+          };
+        });
+      } else if (topicCat === 'travel') {
         plan = [
-          { slot: 'hero', name: 'AI실사_대표풍경', prompt: `Ultra-photorealistic travel photograph of "${cleanName}"${regionHint}, scenic panoramic landmark view with vibrant natural light, crystal clear atmosphere, editorial travel magazine cover style.` },
-          { slot: 'freshness', name: 'AI실사_지역축제행사', prompt: `Lively and colorful local Korean festival or seasonal event representing "${cleanName} ${festivalPoint}"${regionHint}, bustling celebratory ambiance, happy travelers, authentic event decorations.` },
-          { slot: 'recipe', name: 'AI실사_현지맛집먹거리', prompt: `Close-up authentic local delicacy and appetizing regional food spread in Korea representing "${spot2} in ${cleanName}", steaming delicious meal in local pottery, natural appetizing light.` },
-          { slot: 'origin', name: 'AI실사_감성카페휴식', prompt: `Trendy Korean scenic view cafe with floor-to-ceiling glass windows overlooking "${cleanName}" landscape, signature coffee, dessert on wooden table, warm sunlight.` }
+          { slot: 'hero', name: 'AI실사_대표풍경', prompt: `Ultra-photorealistic travel photograph of "${cleanName}"${regionHint}, scenic panoramic landmark view with vibrant natural light, crystal clear atmosphere, editorial travel magazine cover style, ZERO text.` },
+          { slot: 'freshness', name: 'AI실사_현지명소', prompt: `Scenic Korean landmark and charming street view in "${cleanName}"${regionHint}, natural daylight, DSLR travel photography, ZERO text.` },
+          { slot: 'recipe', name: 'AI실사_현지맛집먹거리', prompt: `Close-up authentic local delicacy and appetizing regional Korean meal in "${cleanName}", steaming dish in ceramic tableware, natural light, ZERO text.` },
+          { slot: 'origin', name: 'AI실사_감성카페휴식', prompt: `Trendy Korean scenic view cafe overlooking "${cleanName}" landscape, signature coffee and bakery dessert on wooden table, warm sunlight, ZERO text.` }
         ];
       } else if (topicCat === 'foodspot') {
-        const sigMenu = state.post.recipe?.steps?.[2]?.title || state.post.recipe?.title || cleanName;
+        const sigMenu = state.post.recipe?.steps?.[0]?.title || state.post.recipe?.title || cleanName;
         plan = [
-          { slot: 'hero', name: 'AI실사_대표메뉴한상', prompt: `Appetizing real gourmet Korean restaurant feast featuring "${sigMenu}" at "${cleanName}"${regionHint}, generous steaming table spread, neat side dishes, warm natural dining ambiance, food photography.` },
-          { slot: 'freshness', name: 'AI실사_시그니처클로즈업', prompt: `Mouthwatering macro close-up shot of the signature dish "${sigMenu}" at "${cleanName}", glistening texture, rich steam, sizzling fresh ingredients, shallow depth of field.` },
-          { slot: 'recipe', name: 'AI실사_매장인테리어분위기', prompt: `Inviting modern Korean dining restaurant interior of "${cleanName}", warm ambient lighting, clean wooden tables, open kitchen vibe, welcoming atmosphere.` },
-          { slot: 'origin', name: 'AI실사_인근카페디저트', prompt: `Artisanal iced coffee latte and stylish seasonal bakery dessert at a trendy cafe near "${cleanName}", sunlit wooden table, cozy post-meal vibe.` }
+          { slot: 'hero', name: 'AI실사_대표메뉴한상', prompt: `Appetizing real gourmet Korean restaurant feast featuring "${sigMenu}" at "${cleanName}"${regionHint}, generous steaming table spread, neat side dishes, warm natural dining ambiance, ZERO text.` },
+          { slot: 'freshness', name: 'AI실사_시그니처클로즈업', prompt: `Mouthwatering macro close-up shot of the signature dish "${sigMenu}" at "${cleanName}", glistening texture, rich steam, sizzling fresh ingredients, shallow depth of field, ZERO text.` },
+          { slot: 'recipe', name: 'AI실사_매장인테리어분위기', prompt: `Inviting modern Korean dining restaurant interior of "${cleanName}", warm ambient lighting, clean wooden tables, welcoming atmosphere, ZERO text.` },
+          { slot: 'origin', name: 'AI실사_인근카페디저트', prompt: `Artisanal iced coffee latte and stylish seasonal bakery dessert at a trendy cafe near "${cleanName}", sunlit wooden table, cozy post-meal vibe, ZERO text.` }
         ];
       } else {
         plan = [
-          { slot: 'hero', name: 'AI실사_대표컨셉', prompt: `Clean editorial Korean lifestyle and fresh seasonal food tabletop photography representing "${cleanName}", warm morning sunlight.` },
-          { slot: 'freshness', name: 'AI실사_핵심디테일', prompt: `Close-up detailed shot illustrating the key fresh ingredients and neat preparation for "${cleanName}", natural bright light.` },
-          { slot: 'recipe', name: 'AI실사_실천가이드', prompt: `Organized Korean kitchen counter showing step-by-step healthy meal or home-living preparation for "${recipeTitle}".` },
-          { slot: 'origin', name: 'AI실사_응용조합', prompt: `Inviting Korean home dining table showing "${firstPairing}" with balanced fresh ingredients and neat containers.` }
+          { slot: 'hero', name: 'AI실사_대표컨셉', prompt: `Clean editorial Korean lifestyle and fresh seasonal food tabletop photography representing "${cleanName}", warm morning sunlight, ZERO text.` },
+          { slot: 'freshness', name: 'AI실사_핵심디테일', prompt: `Close-up detailed shot illustrating the key fresh ingredients and neat preparation for "${cleanName}", natural bright light, ZERO text.` },
+          { slot: 'recipe', name: 'AI실사_실천가이드', prompt: `Organized Korean kitchen counter showing step-by-step healthy meal or home-living preparation for "${recipeTitle}", ZERO text.` },
+          { slot: 'origin', name: 'AI실사_응용조합', prompt: `Inviting Korean home dining table showing "${firstPairing}" with balanced fresh ingredients and neat containers, ZERO text.` }
         ];
       }
     } else {
@@ -4049,22 +4109,32 @@
     }
 
     const refSrc = existingUploaded ? resolveSampleDataUrl(existingUploaded.src) : null;
-    const generated = existingUploaded ? [{ ...existingUploaded, slot: 'hero' }] : [];
-    const targetPlan = existingUploaded ? plan.slice(1) : plan;
+    const keepUserHero = Boolean(existingUploaded && !isCourseSyncedPlan);
+    const generated = keepUserHero ? [{ ...existingUploaded, slot: 'hero' }] : [];
+    const targetPlan = keepUserHero ? plan.slice(1) : plan;
     let okCount = 0;
 
     try {
       for (let i = 0; i < targetPlan.length; i++) {
         const step = targetPlan[i];
-        label.textContent = `생성 중 (${i + 1}/${targetPlan.length})…`;
+        label.textContent = isCourseSyncedPlan
+          ? `코스 ${(step.courseIndex ?? i) + 1} (${step.placeName}) 생성 중 (${i + 1}/${targetPlan.length})…`
+          : `생성 중 (${i + 1}/${targetPlan.length})…`;
         try {
           const dataUrl = await callGeminiSingleBlogPhoto(apiKey, step.prompt, i === 0 && !isTopic ? refSrc : null);
           generated.push({
-            id: `blog-ai-${step.slot}-${Date.now()}`,
+            id: `blog-ai-${step.slot}-${Date.now()}-${i}`,
             name: step.name,
             src: dataUrl,
-            slot: step.slot
+            slot: step.slot,
+            courseIndex: Number.isInteger(step.courseIndex) ? step.courseIndex : undefined,
+            placeName: step.placeName || '',
+            isAiGenerated: true
           });
+          if (isCourseSyncedPlan && step.caption) {
+            if (!Array.isArray(state.post.captions)) state.post.captions = [];
+            state.post.captions[step.courseIndex ?? i] = step.caption;
+          }
           okCount++;
         } catch (err) {
           showToast(`AI 사진 생성 오류: ${err.message}`);
@@ -4080,7 +4150,9 @@
         }
         renderAll();
         saveBlogDraft(true);
-        showToast(`블로그용 실사 이미지 ${okCount}장을 생성하고 동기화했습니다! 이제 크롬 확장으로 네이버에 바로 삽입할 수 있습니다.`);
+        showToast(isCourseSyncedPlan
+          ? `코스 1~${okCount} 맞춤 실사 이미지 ${okCount}장을 생성해 각 코스에 자동 배치했습니다!`
+          : `블로그용 실사 이미지 ${okCount}장을 생성하고 동기화했습니다! 이제 크롬 확장으로 네이버에 바로 삽입할 수 있습니다.`);
       }
     } finally {
       btn.disabled = false;
@@ -4230,7 +4302,7 @@
         <h4 contenteditable="true" data-edit-sec="${idx}" data-edit-field="heading" class="font-title text-[20px] leading-snug text-light-on-surface rounded px-xs -mx-xs focus:outline-none focus:bg-light-surface-container-low focus:ring-1 focus:ring-light-primary">${safeText(sec.heading)}</h4>
         <div contenteditable="true" data-edit-sec="${idx}" data-edit-field="body" class="font-body text-[16px] text-light-on-surface-variant leading-[1.85] rounded px-xs -mx-xs focus:outline-none focus:bg-light-surface-container-low focus:ring-1 focus:ring-light-primary">${formatProseHtml(sec.body)}</div>
       </div>
-      ${idx === 0 && photos[1] ? renderPhotoFigure(photos[1], 1) : ''}
+      ${idx === 0 && photos[1] && !(isTopic && photos.some(ph => Number.isInteger(ph?.courseIndex) || /^코스\d+_/.test(String(ph?.name || '')))) ? renderPhotoFigure(photos[1], 1) : ''}
     `).join('');
 
     // Step-by-Step Guide / Recipe Block
@@ -4244,7 +4316,7 @@
           <span contenteditable="true" data-edit-recipe="meta" class="font-label text-label-md text-light-on-surface-variant rounded px-xs -mx-xs focus:outline-none focus:bg-light-surface-container-lowest">${safeText(rec.meta || '')}</span>
         </div>
 
-        ${photos[2] ? renderPhotoFigure(photos[2], 2) : ''}
+        ${photos[2] && !(isTopic && photos.some(ph => Number.isInteger(ph?.courseIndex) || /^코스\d+_/.test(String(ph?.name || '')))) ? renderPhotoFigure(photos[2], 2) : ''}
 
         <div class="p-md rounded bg-light-surface-container-lowest border border-light-outline-variant flex flex-col gap-xs">
           <span class="font-label text-label-md text-light-primary">${safeText(labels.sec3ListTitle)}</span>
@@ -4256,15 +4328,29 @@
         </div>
 
         <ol class="flex flex-col gap-md">
-          ${(rec.steps || []).map((st, idx) => `
-            <li class="p-md rounded bg-light-surface-container-lowest border border-light-outline-variant flex gap-md items-start">
-              <span class="px-sm py-0.5 rounded bg-light-primary text-light-on-primary font-mono text-label-sm shrink-0 mt-0.5">${safeText(labels.stepPrefix)} ${idx + 1}</span>
-              <div class="flex flex-col gap-1 min-w-0 flex-1">
-                <strong contenteditable="true" data-edit-step="${idx}" data-edit-step-field="title" class="font-title text-[16px] text-light-on-surface rounded px-xs -mx-xs focus:outline-none focus:bg-light-surface-container-low">${safeText(st.title)}</strong>
-                <div contenteditable="true" data-edit-step="${idx}" data-edit-step-field="desc" class="font-body text-[15px] text-light-on-surface-variant leading-[1.85] rounded px-xs -mx-xs focus:outline-none focus:bg-light-surface-container-low">${formatProseHtml(st.desc, 'compact')}</div>
+          ${(rec.steps || []).map((st, idx) => {
+            const hasCoursePhotos = isTopic && (state.topic?.category === 'travel' || state.topic?.category === 'foodspot') && photos.some(ph => Number.isInteger(ph?.courseIndex) || /^코스\d+_/.test(String(ph?.name || '')));
+            const coursePhoto = hasCoursePhotos ? (photos.find(ph => ph?.courseIndex === idx) || photos[idx] || null) : null;
+            const coursePlace = cleanSpotSearchTerm(st, state.topic?.region || state.mainKeyword);
+            return `
+            <li class="p-md rounded bg-light-surface-container-lowest border border-light-outline-variant flex flex-col gap-sm">
+              <div class="flex gap-md items-start">
+                <span class="px-sm py-0.5 rounded bg-light-primary text-light-on-primary font-mono text-label-sm shrink-0 mt-0.5">${safeText(labels.stepPrefix)} ${idx + 1}</span>
+                <div class="flex flex-col gap-1 min-w-0 flex-1">
+                  <strong contenteditable="true" data-edit-step="${idx}" data-edit-step-field="title" class="font-title text-[16px] text-light-on-surface rounded px-xs -mx-xs focus:outline-none focus:bg-light-surface-container-low">${safeText(st.title)}</strong>
+                  <div contenteditable="true" data-edit-step="${idx}" data-edit-step-field="desc" class="font-body text-[15px] text-light-on-surface-variant leading-[1.85] rounded px-xs -mx-xs focus:outline-none focus:bg-light-surface-container-low">${formatProseHtml(st.desc, 'compact')}</div>
+                </div>
               </div>
-            </li>
-          `).join('')}
+              ${coursePhoto ? `
+                <figure class="mt-xs flex flex-col gap-1">
+                  <div class="relative rounded-md overflow-hidden border border-light-outline-variant bg-light-surface-container-low">
+                    <img src="${safeText(coursePhoto.src)}" alt="${safeText(coursePlace)}" class="w-full max-h-[340px] object-cover block">
+                    <span class="absolute top-2 left-2 px-2 py-0.5 rounded bg-black/65 text-white font-label text-[11px] font-bold">📸 코스 ${idx + 1} · ${safeText(coursePlace)}</span>
+                  </div>
+                </figure>
+              ` : ''}
+            </li>`;
+          }).join('')}
         </ol>
 
         ${rec.proTip ? `
@@ -4282,7 +4368,7 @@
           <h4 class="font-title text-[20px] leading-snug text-light-on-surface">${safeText(labels.sec4Heading)}</h4>
         </div>
 
-        ${photos[3] ? renderPhotoFigure(photos[3], 3) : ''}
+        ${photos[3] && !(isTopic && photos.some(ph => Number.isInteger(ph?.courseIndex) || /^코스\d+_/.test(String(ph?.name || '')))) ? renderPhotoFigure(photos[3], 3) : ''}
 
         <div class="flex flex-col gap-md">
           ${p.pairings.map((pair, idx) => `
@@ -4306,7 +4392,7 @@
         ${p.storageTip ? `
           <div contenteditable="true" data-edit-post="storageTip" class="p-md rounded bg-light-surface-container-low border border-light-outline-variant font-body text-[15px] text-light-on-surface leading-[1.85] focus:outline-none focus:bg-light-surface-container-lowest focus:ring-1 focus:ring-light-primary">${formatProseHtml(p.storageTip, 'body')}</div>
         ` : ''}
-        ${photos[4] ? renderPhotoFigure(photos[4], 4) : ''}
+        ${photos[4] && !(isTopic && photos.some(ph => Number.isInteger(ph?.courseIndex) || /^코스\d+_/.test(String(ph?.name || '')))) ? renderPhotoFigure(photos[4], 4) : ''}
         ${(p.faqs || []).length ? `
           <div class="flex flex-col gap-sm">
             ${p.faqs.map((faq, idx) => `
@@ -4611,18 +4697,40 @@
         }
 
         if ((p.recipe.steps || []).length) {
-          const stepRows = p.recipe.steps.map((st, idx) => `
-            <tr>
-              <td style="width:88px;background-color:#335337;color:#FFFFFF;font-weight:700;font-size:14px;text-align:center;vertical-align:top;padding:12px 8px;">${safeText(labels.stepPrefix)} ${idx + 1}</td>
-              <td style="background-color:#FFFFFF;padding:12px 14px;font-size:15px;line-height:1.85;color:#222222;">
-                <b style="font-size:16px;color:#171D18;">${safeText(st.title)}</b><br>
-                ${compactCellLines(st.desc)}
-              </td>
-            </tr>`).join('');
-          htmlParts.push(`
-            <table border="1" cellspacing="0" cellpadding="12" style="width:100%;border-collapse:collapse;border:1px solid #C2C8BF;margin:12px 0;">
-              <tbody>${stepRows}</tbody>
-            </table>`);
+          const hasCoursePhotos = isTopic && (state.topic?.category === 'travel' || state.topic?.category === 'foodspot') && photos.some(ph => Number.isInteger(ph?.courseIndex) || /^코스\d+_/.test(String(ph?.name || '')));
+          if (hasCoursePhotos) {
+            p.recipe.steps.forEach((st, idx) => {
+              htmlParts.push(`
+                <table border="1" cellspacing="0" cellpadding="12" style="width:100%;border-collapse:collapse;border:1px solid #C2C8BF;margin:10px 0;">
+                  <tbody>
+                    <tr>
+                      <td style="width:88px;background-color:#335337;color:#FFFFFF;font-weight:700;font-size:14px;text-align:center;vertical-align:top;padding:12px 8px;">${safeText(labels.stepPrefix)} ${idx + 1}</td>
+                      <td style="background-color:#FFFFFF;padding:12px 14px;font-size:15px;line-height:1.85;color:#222222;">
+                        <b style="font-size:16px;color:#171D18;">${safeText(st.title)}</b><br>
+                        ${compactCellLines(st.desc)}
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>`);
+              if (photos[idx]) {
+                htmlParts.push(photoMarkerTable(idx));
+                htmlParts.push(spacer);
+              }
+            });
+          } else {
+            const stepRows = p.recipe.steps.map((st, idx) => `
+              <tr>
+                <td style="width:88px;background-color:#335337;color:#FFFFFF;font-weight:700;font-size:14px;text-align:center;vertical-align:top;padding:12px 8px;">${safeText(labels.stepPrefix)} ${idx + 1}</td>
+                <td style="background-color:#FFFFFF;padding:12px 14px;font-size:15px;line-height:1.85;color:#222222;">
+                  <b style="font-size:16px;color:#171D18;">${safeText(st.title)}</b><br>
+                  ${compactCellLines(st.desc)}
+                </td>
+              </tr>`).join('');
+            htmlParts.push(`
+              <table border="1" cellspacing="0" cellpadding="12" style="width:100%;border-collapse:collapse;border:1px solid #C2C8BF;margin:12px 0;">
+                <tbody>${stepRows}</tbody>
+              </table>`);
+          }
         }
 
         if (p.recipe.proTip) {
