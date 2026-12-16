@@ -36,6 +36,24 @@
     story: '산지직송 스토리'
   };
 
+  const NAVER_CATEGORY_BY_TOPIC = {
+    travel: '국내여행',
+    foodspot: '맛집탐방',
+    health: '제철건강',
+    lifestyle: '살림/주방',
+    free: '유용한 정보'
+  };
+
+  function getDefaultNaverCategory(mode = state?.sourceMode, topicCat = state?.topic?.category) {
+    if (mode !== 'topic') return '유용한 정보';
+    return NAVER_CATEGORY_BY_TOPIC[topicCat] || '유용한 정보';
+  }
+
+  function getActiveNaverCategory() {
+    if (state?.naverCategoryOverride) return state.naverCategoryOverride;
+    return getDefaultNaverCategory(state?.sourceMode, state?.topic?.category);
+  }
+
   const TOPIC_CATEGORY_META = {
     foodspot: {
       name: '맛집 탐방',
@@ -2121,6 +2139,7 @@
       state.dateStr = prod.dateStr;
       showToast('상세페이지 연동(상품 홍보) 모드로 전환했습니다.');
     }
+    state.naverCategoryOverride = '';
     renderAll();
   }
 
@@ -2741,6 +2760,19 @@
       tab.classList.toggle('text-light-on-primary', active);
       tab.classList.toggle('text-light-on-surface-variant', !active);
     });
+
+    // Sync Naver Blog target category selector
+    const naverCatSel = $('#naver-category-select');
+    const naverCatBadge = $('#naver-category-auto-badge');
+    if (naverCatSel) {
+      const activeCat = getActiveNaverCategory();
+      if (naverCatSel.value !== activeCat) naverCatSel.value = activeCat;
+      if (naverCatBadge) {
+        naverCatBadge.textContent = state.naverCategoryOverride
+          ? '수동 선택됨'
+          : (isTopic ? '주제 자동 매칭' : '상세페이지 연동 매칭');
+      }
+    }
 
     // Topic inputs & category chips
     document.querySelectorAll('.topic-cat-chip').forEach(chip => {
@@ -5531,7 +5563,8 @@
             useStudioCardMode: isStudioCardMode(),
             images,
             hashtags: state.post.hashtags || [],
-            storeUrl: state.storeUrl || ''
+            storeUrl: state.storeUrl || '',
+            naverCategory: getActiveNaverCategory()
           }
         },
         '*'
@@ -5745,6 +5778,7 @@
         const meta = TOPIC_CATEGORY_META[cat] || TOPIC_CATEGORY_META.foodspot;
         const prevDefault = TOPIC_CATEGORY_META[state.topic.category]?.defaultTitle || '';
         state.topic.category = cat;
+        state.naverCategoryOverride = '';
         if (!state.topic.title.trim() || state.topic.title.trim() === prevDefault) {
           state.topic.title = meta.defaultTitle;
           state.topic.region = meta.defaultRegion;
@@ -5827,6 +5861,16 @@
       if (naverSearchLink) naverSearchLink.href = `https://search.naver.com/search.naver?where=blog&query=${q}`;
       renderSeoAndStats();
       scheduleBlogAutoSave();
+    });
+
+    $('#naver-category-select')?.addEventListener('change', e => {
+      const picked = String(e.target.value || '').trim();
+      const defCat = getDefaultNaverCategory();
+      state.naverCategoryOverride = (picked && picked !== defCat) ? picked : '';
+      if (state.post) state.post.naverCategory = getActiveNaverCategory();
+      renderLeftPanel();
+      scheduleBlogAutoSave();
+      showToast('네이버 블로그 업로드 카테고리를 [' + getActiveNaverCategory() + ']로 설정했습니다.');
     });
 
     $('#store-url').addEventListener('input', e => {
@@ -6121,9 +6165,13 @@
           target = metaRaw.reviewQueue.find(r => r.status === 'pending_review') || metaRaw.reviewQueue[0];
         }
 
+        const targetNaverCat = getActiveNaverCategory();
+        if (state.post) state.post.naverCategory = targetNaverCat;
+
         const publishNaverNow = window.confirm(
-          '수정한 블로그 원고를 최종 검수실과 DB에 반영합니다.\n\n' +
-          '[확인] = 지금 바로 네이버 블로그에 자동 발행까지 진행\n' +
+          '수정한 블로그 원고를 최종 검수실과 DB에 반영합니다.\n' +
+          '📂 네이버 블로그 업로드 카테고리: [' + targetNaverCat + ']\n\n' +
+          '[확인] = 지금 바로 [' + targetNaverCat + '] 카테고리에 자동 발행 진행\n' +
           '[취소] = 검수실에 수정본만 반영해 두기'
         );
 
@@ -6147,6 +6195,12 @@
           target.blogTitle = curTitle;
           target.blogUpdatedLabel = nowLbl;
           target.editedBlogDraft = JSON.parse(JSON.stringify(state.post || {}));
+          target.editedBlogDraft.naverCategory = targetNaverCat;
+          target.editedBlogDraft.sourceMode = state.sourceMode;
+          target.naverCategory = targetNaverCat;
+          if (state.sourceMode === 'topic' && Array.isArray(state.topic?.images) && state.topic.images.length) {
+            target.editedBlogImages = state.topic.images.slice(0, 5);
+          }
           if (tagsStr) target.publishTags = tagsStr;
           target.naverBlogMode = target.naverBlogMode || 'publish';
           if (publishNaverNow) {
