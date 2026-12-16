@@ -1311,27 +1311,37 @@
             ? [
                 {
                   placeName: '조양방직',
+                  lat: 37.74180,
+                  lng: 126.48920,
                   title: '오전 10:30 · 강화읍 레트로 감성 1번지 조양방직 카페',
                   desc: '강화읍에 도착해 방직공장을 개조한 대한민국 대표 레트로 카페 조양방직에서 시그니처 베이커리와 커피를 즐기며 첫 여정을 시작합니다.'
                 },
                 {
                   placeName: '강화 더리미장어마을',
+                  lat: 37.72410,
+                  lng: 126.51309,
                   title: '오후 12:30 · 조양방직에서 차로 10분 거리 더리미 갯벌장어 점심',
-                  desc: '강화읍에서 길상면으로 향하는 해안동선 길목에 위치한 더리미 장어마을에서 쫄깃한 갯벌장어구이로 든든하게 점심 식사를 즐깁니다.'
-                },
-                {
-                  placeName: '강화씨사이드리조트 루지',
-                  title: '오후 2:30 · 장어마을에서 차로 12분 거리 강화 루지 레이싱',
-                  desc: '남쪽으로 이어지는 길상면에 위치한 강화씨사이드리조트에서 네이버 플레이스 방문자 1위 액티비티인 루지를 타고 시원하게 질주합니다.'
+                  desc: '강화읍에서 해안동로 남쪽 길목에 위치한 더리미 장어마을에서 쫄깃한 갯벌장어구이로 든든하게 점심 식사를 즐깁니다.'
                 },
                 {
                   placeName: '전등사',
-                  title: '오후 4:30 · 루지에서 차로 7분 거리 천년고찰 전등사 산책',
-                  desc: '루지 체험장 바로 인근 삼랑성 안쪽에 자리한 전등사 솔숲길을 가볍게 산책하며 고즈넉한 사찰 풍경과 차 한 잔의 여유를 누립니다.'
+                  lat: 37.63197,
+                  lng: 126.48465,
+                  title: '오후 2:00 · 해안도로 타고 남하해 천년고찰 전등사 산책',
+                  desc: '삼랑성 안쪽에 자리한 전등사 솔숲길을 가볍게 산책하며 고즈넉한 사찰 풍경과 여유로운 힐링 타임을 누립니다.'
+                },
+                {
+                  placeName: '강화씨사이드리조트',
+                  lat: 37.61429,
+                  lng: 126.49789,
+                  title: '오후 3:30 · 전등사에서 차로 7분 거리 강화씨사이드리조트 루지',
+                  desc: '전등사 바로 남쪽 길상면에 위치한 강화씨사이드리조트에서 네이버 플레이스 방문자 1위 액티비티인 루지를 타고 시원하게 질주합니다.'
                 },
                 {
                   placeName: '동막해변',
-                  title: '오후 6:30 · 전등사에서 해안도로 타고 동막해변 일몰 & 숙소 체크인',
+                  lat: 37.59213,
+                  lng: 126.45900,
+                  title: '오후 5:30 · 루지에서 해안도로 타고 동막해변 일몰 & 숙소 체크인',
                   desc: '강화 남단 동막해변으로 이어지는 해안도로를 달려 서해 붉은 낙조를 감상하고, 해변 인근 오션뷰 감성 숙소에 체크인해 하루를 마무리합니다.'
                 }
               ]
@@ -1770,11 +1780,11 @@
           '    "meta": "추천 대상 · 소요 시간 · 핵심 요약",',
           '    "ingredients": ["체크포인트 1 (주차/예약)", "체크포인트 2 (축제/대표메뉴)", "체크포인트 3 (준비물/시간)"],',
           '    "steps": [',
-          '      {"placeName": "네이버플레이스 1위 실제 명소명 (예: 강화 평화전망대)", "title": "오전 10:00 · 강화 평화전망대 관람", "desc": "구체적인 위치, 추천 이유, 포토존, 주차 팁 2~3문장"},',
-          '      {"placeName": "코스 1에서 차로 10분 거리 네이버 후기 1위 식당 (예: 원조 갯벌장어구이)", "title": "오후 12:30 · 원조 갯벌장어구이 점심", "desc": "실제 단일 상호명 1곳 콕 집어 추천, 대표 시그니처 메뉴명과 가격, 솔직 맛평가, 웨이팅 팁"},',
-          '      {"placeName": "식당 인근 네이버 최고평점 액티비티 업체 (예: 강화씨사이드리조트 루지)", "title": "오후 2:30 · 강화씨사이드리조트 루지 체험", "desc": "실제 단일 업체명 1곳 확정, 체험 소요시간, 할인 예매 팁, 현장 분위기"},',
-          '      {"placeName": "액티비티 다음 동선상 감성 뷰 카페 (예: 조양방직)", "title": "오후 4:30 · 조양방직 레트로 감성 카페", "desc": "실제 단일 카페 상호명 1곳, 시그니처 음료/디저트, 감성 인테리어와 좌석 팁"},',
-          '      {"placeName": "최종 일몰 감상지 또는 숙소 상호명 (예: 동막해변)", "title": "오후 6:30 · 동막해변 서해 낙조 감상 & 숙소 체크인", "desc": "노을 감상 포인트 및 만족도 높은 숙소 상호명과 바비큐/휴식 팁"}',
+          '      {"placeName": "실제 명소/카페 정식 상호명 (예: 조양방직)", "lat": 37.7418, "lng": 126.4892, "title": "오전 10:30 · 조양방직 카페", "desc": "구체적인 위치, 추천 이유, 포토존, 주차 팁 2~3문장"},',
+          '      {"placeName": "코스 1에서 차로 10분 거리 네이버 후기 1위 식당 (예: 강화 더리미장어마을)", "lat": 37.7241, "lng": 126.5131, "title": "오후 12:30 · 강화 더리미장어마을 점심", "desc": "실제 단일 상호명 1곳 콕 집어 추천, 대표 시그니처 메뉴명과 가격, 솔직 맛평가, 웨이팅 팁"},',
+          '      {"placeName": "식당 다음 동선상 최단거리 명소 (예: 전등사)", "lat": 37.6320, "lng": 126.4846, "title": "오후 2:00 · 전등사 산책", "desc": "실제 단일 명소명 1곳, 관람 포인트, 소요시간, 주차 팁"},',
+          '      {"placeName": "명소 인근 네이버 최고평점 액티비티 업체 (예: 강화씨사이드리조트)", "lat": 37.6143, "lng": 126.4979, "title": "오후 3:30 · 강화씨사이드리조트 루지 체험", "desc": "실제 단일 업체명 1곳 확정, 체험 소요시간, 할인 예매 팁, 현장 분위기"},',
+          '      {"placeName": "최종 일몰 감상지 또는 숙소 상호명 (예: 동막해변)", "lat": 37.5921, "lng": 126.4590, "title": "오후 5:30 · 동막해변 서해 낙조 감상 & 숙소 체크인", "desc": "노을 감상 포인트 및 만족도 높은 숙소 상호명과 바비큐/휴식 팁"}',
           '    ],',
           '    "proTip": "파워블로거만의 현장 비밀 꿀팁 (웨이팅 단축, 포토존, 무료 주차 등)"',
           '  },',
@@ -1886,8 +1896,15 @@
                 : fallback.recipe.ingredients,
               steps: parsed.recipe.steps.map((st, sIdx) => {
                 const autoPlace = cleanSpotSearchTerm(st, targetRegion);
+                const resolvedPlace = st.placeName ? cleanSpotSearchTerm(st.placeName, targetRegion) : autoPlace;
+                const latNum = Number(st.lat);
+                const lngNum = Number(st.lng);
+                const hasValidCoord = isValidKoreaCoord(latNum, lngNum);
+                const fallbackCoord = hasValidCoord ? null : lookupKnownPlaceCoords(resolvedPlace);
                 return {
-                  placeName: st.placeName ? cleanSpotSearchTerm(st.placeName, targetRegion) : autoPlace,
+                  placeName: resolvedPlace,
+                  lat: hasValidCoord ? latNum : (fallbackCoord ? fallbackCoord.lat : undefined),
+                  lng: hasValidCoord ? lngNum : (fallbackCoord ? fallbackCoord.lng : undefined),
                   title: st.title || ((topicMeta.stepPrefix || '코스') + ' ' + (sIdx + 1)),
                   desc: st.desc || ''
                 };
@@ -2884,7 +2901,6 @@
       .replace(/[·:,-]+$/, '')
       .trim();
 
-    // Delimited parts
     const parts = s.split(/[·\-:]/).map(p => p.trim()).filter(Boolean);
     let candidate = parts[0] || '';
     candidate = candidate
@@ -2921,17 +2937,100 @@
     return reg || '여행지';
   }
 
+  function isValidKoreaCoord(lat, lng) {
+    const la = Number(lat);
+    const ln = Number(lng);
+    return Number.isFinite(la) && Number.isFinite(ln) && la >= 33.0 && la <= 38.9 && ln >= 124.5 && ln <= 132.0;
+  }
+
+  function wgs84ToWebMercator(lat, lng) {
+    const R = 6378137.0;
+    const x = (lng * Math.PI / 180) * R;
+    const y = Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI / 180) / 2)) * R;
+    return { x: Number(x.toFixed(2)), y: Number(y.toFixed(2)) };
+  }
+
+  const KNOWN_PLACE_COORDS = {
+    '조양방직': { lat: 37.74180, lng: 126.48920 },
+    '강화더리미장어마을': { lat: 37.72410, lng: 126.51309 },
+    '더리미장어마을': { lat: 37.72410, lng: 126.51309 },
+    '강화씨사이드리조트': { lat: 37.61429, lng: 126.49789 },
+    '강화씨사이드리조트루지': { lat: 37.61429, lng: 126.49789 },
+    '강화루지': { lat: 37.61429, lng: 126.49789 },
+    '전등사': { lat: 37.63197, lng: 126.48465 },
+    '동막해변': { lat: 37.59213, lng: 126.45900 },
+    '동막해수욕장': { lat: 37.59213, lng: 126.45900 },
+    '강화평화전망대': { lat: 37.82637, lng: 126.43292 },
+    '평화전망대': { lat: 37.82637, lng: 126.43292 },
+    '교동도대룡시장': { lat: 37.78238, lng: 126.27942 },
+    '교동대룡시장': { lat: 37.78238, lng: 126.27942 },
+    '교동대룡리시장': { lat: 37.78238, lng: 126.27942 },
+    '대룡시장': { lat: 37.78238, lng: 126.27942 },
+    '보문사': { lat: 37.68825, lng: 126.32156 },
+    '석모도보문사': { lat: 37.68825, lng: 126.32156 },
+    '석모도미네랄온천': { lat: 37.69085, lng: 126.32480 },
+    '석모도미네랄스파': { lat: 37.69085, lng: 126.32480 },
+    '마니산': { lat: 37.61554, lng: 126.42968 },
+    '광성보': { lat: 37.66393, lng: 126.52784 },
+    '초지진': { lat: 37.63264, lng: 126.53222 },
+    '강화소창체험관': { lat: 37.74815, lng: 126.48790 },
+    '소창체험관': { lat: 37.74815, lng: 126.48790 },
+    '고려궁지': { lat: 37.75140, lng: 126.48513 },
+    '강화풍물시장': { lat: 37.74143, lng: 126.49283 },
+    '풍물시장': { lat: 37.74143, lng: 126.49283 },
+    '외포항': { lat: 37.70142, lng: 126.37388 },
+    '외포리선착장': { lat: 37.70142, lng: 126.37388 },
+    '민머루해변': { lat: 37.65052, lng: 126.33407 },
+    '강화레포츠파크': { lat: 37.67425, lng: 126.46280 },
+    '화개정원': { lat: 37.78855, lng: 126.29215 },
+    '교동도화개정원': { lat: 37.78855, lng: 126.29215 },
+    '연미정': { lat: 37.77510, lng: 126.51250 },
+    '강화고인돌유적': { lat: 37.77285, lng: 126.43570 },
+    '대한성공회강화성당': { lat: 37.74955, lng: 126.48940 },
+    '강화성공회성당': { lat: 37.74955, lng: 126.48940 },
+    '옥토끼우주센터': { lat: 37.65520, lng: 126.50155 },
+    '갑곶돈대': { lat: 37.73475, lng: 126.51945 }
+  };
+
+  const _geocodeRuntimeCache = new Map();
+  let _geocodeInFlight = false;
+
+  function lookupKnownPlaceCoords(spotName) {
+    const key = String(spotName || '').replace(/\s+/g, '').trim();
+    if (!key) return null;
+    if (KNOWN_PLACE_COORDS[key]) return KNOWN_PLACE_COORDS[key];
+    if (_geocodeRuntimeCache.has(key)) return _geocodeRuntimeCache.get(key);
+    for (const [k, coords] of Object.entries(KNOWN_PLACE_COORDS)) {
+      if (k.length >= 3 && (key.includes(k) || k.includes(key))) {
+        return coords;
+      }
+    }
+    return null;
+  }
+
+  function resolveSpotCoords(step, cleanSpot) {
+    if (step && isValidKoreaCoord(step.lat, step.lng)) {
+      return { lat: Number(step.lat), lng: Number(step.lng) };
+    }
+    return lookupKnownPlaceCoords(cleanSpot);
+  }
+
+  function sanitizeNaverRouteLabel(name) {
+    return String(name || '장소')
+      .replace(/[,:/\\?#&]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim() || '장소';
+  }
+
   function getNaverMapUrl(spotName, region) {
     const reg = (region || '').trim();
     let spot = (spotName || '').trim();
 
-    // Strip trailing narrative/activity words
     spot = spot
       .replace(/\s*(및|그리고|와|과)\s*(휴식|체험|산책|관람|식사|힐링|투어|포토타임).*$/g, '')
       .replace(/(탐방|관람|방문|체험|즐기기|코스|총정리|추천|산책|식사|투어)$/g, '')
       .trim();
 
-    // Specific landmark mappings
     if (spot.includes('동막해변') && spot.includes('맛집')) {
       spot = '동막해변 맛집';
     } else if (spot.includes('교동도') && spot.includes('대룡시장')) {
@@ -2948,10 +3047,6 @@
       spot = reg || '여행지';
     }
 
-    // Redundant region strip:
-    // If spot is already a specific landmark (e.g. '조양방직', '강화더리미장어마을', '전등사', '동막해변'),
-    // searching '조양방직' directly opens the single official business card on Naver Map,
-    // whereas '강화도 조양방직' lists multiple competing businesses around Ganghwa!
     const isGenericKeyword = /^(맛집|카페|숙소|여행지|가볼만한곳|액티비티|펜션|호텔|체험)$/.test(spot);
     let query = spot;
     if (reg && !spot.includes(reg) && isGenericKeyword) {
@@ -2959,14 +3054,132 @@
     }
 
     query = query.replace(/\s*단계\s*$/g, '').trim();
-    return 'https://map.naver.com/v5/search/' + encodeURIComponent(query);
+    return 'https://map.naver.com/p/search/' + encodeURIComponent(query);
   }
 
-  
-  function getDirectionsUrl(startSpot, endSpot) {
-    const s = encodeURIComponent((startSpot || '').trim());
-    const e = encodeURIComponent((endSpot || '').trim());
-    return 'https://map.naver.com/?slng=&slat=&stext=' + s + '&elng=&elat=&etext=' + e + '&menu=route&pathType=0';
+  function buildNaverMultiDirectionsUrl(spots, region) {
+    if (!Array.isArray(spots) || !spots.length) {
+      return getNaverMapUrl('', region);
+    }
+
+    const geoStops = spots
+      .map(sp => {
+        const coords = sp.coords || resolveSpotCoords(sp.step, sp.cleanSpot);
+        if (!coords || !isValidKoreaCoord(coords.lat, coords.lng)) return null;
+        const m = wgs84ToWebMercator(coords.lat, coords.lng);
+        return {
+          name: sanitizeNaverRouteLabel(sp.cleanSpot),
+          x: m.x,
+          y: m.y
+        };
+      })
+      .filter(Boolean);
+
+    // Verified Naver Map PC Web multi-waypoint car directions format:
+    // https://map.naver.com/p/directions/{startX},{startY},{startName}/{endX},{endY},{endName}/{via1}:{via2}:.../car
+    if (geoStops.length >= 2) {
+      const start = geoStops[0];
+      const end = geoStops[geoStops.length - 1];
+      const vias = geoStops.slice(1, -1).slice(0, 5);
+      const startSeg = start.x + ',' + start.y + ',' + encodeURIComponent(start.name);
+      const endSeg = end.x + ',' + end.y + ',' + encodeURIComponent(end.name);
+      const viaSeg = vias.length
+        ? vias.map(v => v.x + ',' + v.y + ',' + encodeURIComponent(v.name)).join(':')
+        : '-';
+      return 'https://map.naver.com/p/directions/' + startSeg + '/' + endSeg + '/' + viaSeg + '/car';
+    }
+
+    // Safe fallback if coordinates are not yet resolved: Google Maps driving directions works by place names
+    if (spots.length >= 2) {
+      const regPrefix = (region || '').trim();
+      const fmt = (name) => (regPrefix && !name.includes(regPrefix) ? (regPrefix + ' ' + name) : name);
+      const origin = encodeURIComponent(fmt(spots[0].cleanSpot));
+      const destination = encodeURIComponent(fmt(spots[spots.length - 1].cleanSpot));
+      const mid = spots.slice(1, -1).map(s => encodeURIComponent(fmt(s.cleanSpot))).join('%7C');
+      return 'https://www.google.com/maps/dir/?api=1&origin=' + origin + '&destination=' + destination + (mid ? '&waypoints=' + mid : '') + '&travelmode=driving';
+    }
+
+    return getNaverMapUrl(spots[0].cleanSpot, region);
+  }
+
+  async function geocodeSpotNominatim(spotName, region) {
+    const key = String(spotName || '').replace(/\s+/g, '').trim();
+    if (!key) return null;
+    if (_geocodeRuntimeCache.has(key)) return _geocodeRuntimeCache.get(key);
+
+    const queries = [spotName];
+    if (region && !spotName.includes(region)) {
+      queries.push(region + ' ' + spotName);
+    }
+
+    for (const q of queries) {
+      try {
+        const url = 'https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=kr&q=' + encodeURIComponent(q);
+        const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
+        if (!res.ok) continue;
+        const arr = await res.json();
+        if (Array.isArray(arr) && arr[0]) {
+          const lat = Number(arr[0].lat);
+          const lng = Number(arr[0].lon);
+          if (isValidKoreaCoord(lat, lng)) {
+            const coord = { lat, lng };
+            _geocodeRuntimeCache.set(key, coord);
+            return coord;
+          }
+        }
+      } catch (e) {
+        // Ignore network/rate-limit errors silently
+      }
+    }
+    _geocodeRuntimeCache.set(key, null);
+    return null;
+  }
+
+  async function ensureRouteStepCoordinates(steps, region) {
+    if (!Array.isArray(steps) || !steps.length || _geocodeInFlight) return;
+    const missing = [];
+    for (const st of steps) {
+      const cleanSpot = cleanSpotSearchTerm(st, region);
+      if (isValidKoreaCoord(st.lat, st.lng)) continue;
+      const known = lookupKnownPlaceCoords(cleanSpot);
+      if (known) {
+        st.lat = known.lat;
+        st.lng = known.lng;
+        continue;
+      }
+      const key = String(cleanSpot || '').replace(/\s+/g, '').trim();
+      if (!_geocodeRuntimeCache.has(key)) {
+        missing.push({ st, cleanSpot });
+      }
+    }
+
+    if (!missing.length) return;
+    _geocodeInFlight = true;
+    let updated = false;
+    try {
+      for (const item of missing) {
+        const coord = await geocodeSpotNominatim(item.cleanSpot, region);
+        if (coord) {
+          item.st.lat = coord.lat;
+          item.st.lng = coord.lng;
+          updated = true;
+        }
+      }
+    } finally {
+      _geocodeInFlight = false;
+    }
+
+    if (updated) {
+      const spots = steps.map((st, i) => {
+        const cleanSpot = cleanSpotSearchTerm(st, region);
+        return { idx: i + 1, step: st, cleanSpot, coords: resolveSpotCoords(st, cleanSpot) };
+      });
+      const freshUrl = buildNaverMultiDirectionsUrl(spots, region);
+      document.querySelectorAll('a[data-route-directions="1"]').forEach(a => {
+        a.setAttribute('href', freshUrl);
+      });
+      scheduleBlogAutoSave();
+    }
   }
 
   function renderRouteSvgVisual(spots, region) {
@@ -3012,18 +3225,16 @@
         </g>`;
     });
 
-    const sName = spots[0].cleanSpot;
-    const eName = spots[spots.length - 1].cleanSpot;
-    const directionsUrl = getDirectionsUrl(sName, eName);
+    const directionsUrl = buildNaverMultiDirectionsUrl(spots, region);
 
     return `
       <div style="width:100%;overflow-x:auto;border-radius:12px;background:linear-gradient(135deg, #0F172A 0%, #1E293B 100%);padding:14px 8px;margin:10px 0;box-shadow:0 4px 14px rgba(0,0,0,0.2);">
         <div style="display:flex;align-items:center;justify-content:space-between;padding:0 8px 8px;border-bottom:1px solid #334155;margin-bottom:6px;">
           <div style="display:flex;align-items:center;gap:6px;">
             <span style="font-size:14px;">🚗</span>
-            <span style="font-size:12px;font-weight:700;color:#F8FAFC;">코스 1 (${spots[0].cleanSpot}) ➜ 코스 ${spots.length} (${spots[spots.length - 1].cleanSpot}) 최단 연계 경로</span>
+            <span style="font-size:12px;font-weight:700;color:#F8FAFC;">코스 1 (${spots[0].cleanSpot}) ➜ 코스 ${spots.length} (${spots[spots.length - 1].cleanSpot}) 전체 자동차 경로</span>
           </div>
-          <a href="${directionsUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:4px;background-color:#0284C7;color:#FFFFFF;font-size:11px;font-weight:700;text-decoration:none;">
+          <a href="${directionsUrl}" data-route-directions="1" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:4px;background-color:#0284C7;color:#FFFFFF;font-size:11px;font-weight:700;text-decoration:none;">
             🧭 네이버 전체 길찾기
           </a>
         </div>
@@ -3051,12 +3262,11 @@
       const rawTitle = st.title || '';
       const cleanSpot = cleanSpotSearchTerm(st, region);
       const mapUrl = getNaverMapUrl(cleanSpot, region);
-      return { idx: i + 1, rawTitle, cleanSpot, mapUrl };
+      const coords = resolveSpotCoords(st, cleanSpot);
+      return { idx: i + 1, step: st, rawTitle, cleanSpot, mapUrl, coords };
     });
 
-    const sName = spots[0].cleanSpot;
-    const eName = spots[spots.length - 1].cleanSpot;
-    const directionsUrl = getDirectionsUrl(sName, eName);
+    const directionsUrl = buildNaverMultiDirectionsUrl(spots, region);
 
     const cardsHtml = spots.map((sp, i) =>
       '<div class="flex-1 min-w-[130px] p-sm rounded-lg bg-light-surface-container-lowest border border-light-outline-variant shadow-xs flex flex-col gap-xs relative group hover:border-light-primary transition-all">' +
@@ -3079,11 +3289,11 @@
           '<span class="w-8 h-8 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center font-bold text-sm shadow-xs">🗺️</span>' +
           '<div>' +
             '<h5 class="font-title text-[15px] font-bold text-light-on-surface leading-tight">추천 여행 동선 로드맵 (코스 1 ➜ ' + spots.length + ')</h5>' +
-            '<span class="font-label text-[12px] text-light-on-surface-variant">코스별 실존 장소 연결선 · 클릭 시 네이버 지도 바로 열림</span>' +
+            '<span class="font-label text-[12px] text-light-on-surface-variant">경유지 포함 전체 자동차 길찾기 · 클릭 시 네이버 지도 바로 열림</span>' +
           '</div>' +
         '</div>' +
         '<div class="flex items-center gap-1.5 flex-wrap">' +
-          '<a href="' + directionsUrl + '" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-md bg-light-primary text-light-on-primary text-[12px] font-bold hover:opacity-90 transition-opacity inline-flex items-center gap-1 shadow-xs">' +
+          '<a href="' + directionsUrl + '" data-route-directions="1" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-md bg-light-primary text-light-on-primary text-[12px] font-bold hover:opacity-90 transition-opacity inline-flex items-center gap-1 shadow-xs">' +
             '<span class="material-symbols-outlined text-[14px]">directions_car</span>전체 경로 길찾기' +
           '</a>' +
           '<a href="' + getNaverMapUrl('', region) + '" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-md bg-light-surface border border-light-outline-variant text-[12px] font-bold text-light-primary hover:bg-light-surface-container-high transition-colors inline-flex items-center gap-1">' +
@@ -3104,12 +3314,11 @@
       const rawTitle = st.title || '';
       const cleanSpot = cleanSpotSearchTerm(st, region);
       const mapUrl = getNaverMapUrl(cleanSpot, region);
-      return { idx: i + 1, rawTitle, cleanSpot, mapUrl };
+      const coords = resolveSpotCoords(st, cleanSpot);
+      return { idx: i + 1, step: st, rawTitle, cleanSpot, mapUrl, coords };
     });
 
-    const sName = spots[0].cleanSpot;
-    const eName = spots[spots.length - 1].cleanSpot;
-    const directionsUrl = getDirectionsUrl(sName, eName);
+    const directionsUrl = buildNaverMultiDirectionsUrl(spots, region);
 
     const cellsHtml = spots.map((sp, i) =>
       '<td style="width:' + Math.round(100 / spots.length) + '%;background-color:#FFFFFF;padding:12px 10px;border:1px solid #C2C8BF;vertical-align:top;text-align:center;">' +
@@ -3128,7 +3337,7 @@
         '<tr>' +
           '<td colspan="' + spots.length + '" style="background-color:#335337;color:#FFFFFF;padding:10px 14px;font-size:15px;font-weight:700;">' +
             '🗺️ ' + safeText(region ? (region + ' 추천 여행 동선 로드맵') : '추천 여행 동선 로드맵') + ' (코스 1 ➜ ' + spots.length + ') ' +
-            '<a href="' + directionsUrl + '" target="_blank" rel="noopener noreferrer" style="color:#A7F3D0;font-size:13px;text-decoration:underline;margin-left:10px;">▶ 네이버 자동차 길찾기 열기</a>' +
+            '<a href="' + directionsUrl + '" target="_blank" rel="noopener noreferrer" style="color:#A7F3D0;font-size:13px;text-decoration:underline;margin-left:10px;">▶ 네이버 전체 자동차 길찾기 열기</a>' +
           '</td>' +
         '</tr>' +
         '<tr>' +
@@ -3791,6 +4000,10 @@
         }
       });
     });
+
+    if (isTopic && (state.topic?.category === 'travel' || state.topic?.category === 'foodspot') && Array.isArray(p?.recipe?.steps) && p.recipe.steps.length >= 2) {
+      ensureRouteStepCoordinates(p.recipe.steps, state.topic.region || state.mainKeyword);
+    }
   }
 
   function syncViewMode() {
