@@ -1540,22 +1540,44 @@
   /* ── Live Web Search & Naver Trend Keyword Analysis ──────── */
   async function runLiveTrendResearch(apiKey, product, mainKeyword) {
     const isTopic = state.sourceMode === 'topic';
-    const topicMeta = TOPIC_CATEGORY_META[state.topic?.category] || TOPIC_CATEGORY_META.foodspot;
+    const topicCat = state.topic?.category || 'foodspot';
+    const topicMeta = TOPIC_CATEGORY_META[topicCat] || TOPIC_CATEGORY_META.foodspot;
+
+    const now = new Date();
+    const currentDateStr = `${now.getFullYear()}년 ${now.getMonth() + 1}월 ${now.getDate()}일`;
+    const currentMonthStr = `${now.getFullYear()}년 ${now.getMonth() + 1}월`;
+
+    const topicSearchFocus = topicCat === 'foodspot'
+      ? `[맛집 실시간 트렌드 및 최신 정보 수집]
+1. 해당 맛집/상호명의 '실제 대표 시그니처 메뉴명 & 가격', '시그니처 메뉴의 맛과 식감 디테일'
+2. '매장 인테리어 분위기, 웨이팅 시간대(캐치테이블/원격줄서기), 브레이크타임'
+3. '주차 가능 여부(전용주차장 또는 인근 공영주차장 도보 거리)'
+4. '방문객들이 극찬한 곁들임 찬/소스/꿀조합 및 식사 후 연계하기 좋은 인근 디저트 카페'`
+      : topicCat === 'travel'
+        ? `[국내여행 실시간 최신 축제/이벤트/코스 수집 - 기준: ${currentDateStr}]
+1. 검색된 지역(${state.topic.region || state.topic.title})의 [${currentMonthStr} 전후 최신 축제·문화 행사·팝업·야시장·꽃축제·계절 이벤트]
+2. 실제 당일치기 또는 1박 2일 알짜배기 시간대별 여행 동선(오전 명소 ➜ 점심 로컬 맛집 ➜ 오후 축제/체험 ➜ 감성 카페 ➜ 일몰/야경 스팟)
+3. 각 명소별 입장료, 주차 요금 및 주차 꿀팁, 아이·부모님 동반 시 이동 편의성
+4. 현지 주민들이 추천하는 찐 로컬 맛집과 꼭 먹어야 할 지역 특산 먹거리`
+        : `[생활/건강/정보 실시간 수집]: 실생활에 즉시 적용 가능한 체크리스트와 꿀팁`;
 
     const prompt = isTopic
       ? [
           '당신은 한국 네이버 블로그·네이버 데이터랩·네이버 스마트블록 SEO 전문 리서처입니다.',
-          `Google 검색을 활용해 아래 '${topicMeta.name}' 주제와 관련해 한국 사람들이 네이버에서 실제로 많이 검색하는 인기 키워드, 롱테일 검색어, 방문/실천 꿀팁 검색어를 조사하세요.`,
+          `Google 검색을 활용해 아래 '${topicMeta.name}' 주제와 관련해 한국 사람들이 네이버에서 실제로 많이 검색하는 인기 키워드, 롱테일 검색어, 최신 축제/행사, 방문/실천 꿀팁 검색어를 조사하세요.`,
+          `현재 기준 날짜: ${currentDateStr}`,
           `주제 카테고리: ${topicMeta.name}`,
-          `주제/장소: ${state.topic.title}`,
+          `주제/식당명/여행지: ${state.topic.title}`,
           `대표 키워드: ${mainKeyword}`,
           `지역/타겟: ${state.topic.region || ''}`,
           `핵심 포인트: ${state.topic.notes || ''}`,
           '',
+          topicSearchFocus,
+          '',
           '목표: 네이버 검색 상위노출(블로그·스마트블록·클립/숏폼)로 블로그 방문자를 극대화하는 유입형 키워드 발굴.',
           '반드시 코드블록 없이 아래 순수 JSON 스키마로만 응답하세요:',
           '{',
-          '  "summary": "현재 네이버/웹 검색 트렌드 요약 및 상위노출 공략 포인트 (한국어 2~3문장)",',
+          '  "summary": "현재 네이버/웹 검색 트렌드 요약, 최신 축제/맛집 포인트 및 상위노출 공략 포인트 (한국어 2~3문장)",',
           '  "hotKeywords": [',
           '    {"keyword": "인기 검색어 1 (실제 네이버 검색어 형태)", "intent": "맛집 탐색|일정 탐색|방문 정보|꿀팁 검색|연계 동선|타겟 검색"},',
           '    {"keyword": "인기 검색어 2", "intent": "방문 정보"}',
@@ -1620,75 +1642,110 @@
   /* ── Live Gemini Long-Form SEO Blog Generator ────────────── */
   async function callGeminiBlogGenerator(apiKey, product, style, mainKeyword, subKeywords, trendData) {
     const isTopic = state.sourceMode === 'topic';
-    const topicMeta = TOPIC_CATEGORY_META[state.topic?.category] || TOPIC_CATEGORY_META.foodspot;
+    const topicCat = state.topic?.category || 'foodspot';
+    const topicMeta = TOPIC_CATEGORY_META[topicCat] || TOPIC_CATEGORY_META.foodspot;
     const selectedTrends = (trendData?.hotKeywords || [])
       .filter(k => k.selected)
       .map(k => k.keyword);
     const fallback = generateActiveBlogPost();
 
+    const now = new Date();
+    const currentDateStr = `${now.getFullYear()}년 ${now.getMonth() + 1}월 ${now.getDate()}일`;
+    const currentMonthStr = `${now.getFullYear()}년 ${now.getMonth() + 1}월`;
+
+    const isTravel = topicCat === 'travel';
+    const isFood = topicCat === 'foodspot';
+    const targetRegion = (state.topic.region || state.topic.title || '').trim();
+
+    const topicSearchFocus = isFood
+      ? `네이버 플레이스/블로그 실제 맛집 정밀 탐색:
+1. 해당 맛집/상호명의 '실제 대표 시그니처 메뉴명 & 가격', '시그니처 메뉴의 맛과 식감 디테일'
+2. '매장 인테리어 분위기, 웨이팅 시간대(캐치테이블/원격줄서기), 브레이크타임'
+3. '주차 가능 여부(전용주차장 또는 인근 공영주차장 도보 거리)'
+4. '방문객들이 극찬한 곁들임 찬/소스/꿀조합 및 식사 후 연계하기 좋은 인근 디저트 카페'`
+      : isTravel
+        ? `[국내여행 실시간 검증 & 네이버 플레이스 고평점 동선 기획 - 기준: ${currentDateStr}]
+1. 대상 지역: [${targetRegion}] (※ 주의: 다른 인근 시/군 지역명 절대 혼입 금지. 오직 ${targetRegion} 지역만 집중!)
+2. [${currentMonthStr} 전후 최신 축제·문화 행사·팝업·야시장·계절 이벤트]
+3. [동선 기획]: 네이버 플레이스 평점 4.5 이상 및 방문자 리뷰가 가장 많은 '실제 검증된' 업체/명소 엄선:
+   - ① 대표 명소 / 오전 산책 (주차 및 입장 정보)
+   - ② 네이버 플레이스 리뷰 극찬 로컬 맛집 (실제 상호명, 대표 메뉴명, 가격대, 웨이팅 팁)
+   - ③ 계절 축제/이벤트 현장 또는 이색 액티비티 체험 (루지, 짚라인, 갯벌/한옥 체험 등 실제 업체명 & 꿀팁)
+   - ④ 뷰가 탁 트인 네이버 평점 높은 감성 로컬 카페 (실제 상호명, 시그니처 음료/디저트)
+   - ⑤ 방문자 만족도 높은 감성 오션뷰/마운틴뷰 숙소 (펜션, 호텔, 리조트 실제 상호명 & 예약 팁)
+4. 각 스팟별 네이버 지도 연계 주차 꿀팁 및 대중교통/자차 동선 낭비 없는 순서`
+        : `네이버 생활/건강/정보 기준: 실생활에 즉시 적용 가능한 체크리스트와 꿀팁`;
+
     const prompt = isTopic
       ? [
-          '당신은 한국 네이버 블로그 상위노출 전문 라이프스타일·맛집·여행 매거진 에디터입니다.',
-          `목적: '${topicMeta.name}' 주제의 고품질 유입형 장문 블로그 글을 작성해 네이버 검색 상위노출과 방문자 유입·저장을 극대화합니다.`,
+          '당신은 네이버 상위 0.1% 파워블로거이자 여행·맛집 전문 여행 작가/인플루언서입니다.',
+          `목적: '${topicMeta.name}' 주제의 생생하고 전문적인 내돈내산 스타일 롱폼 블로그 글을 작성해 네이버 검색(스마트블록, 뷰탭) 상위노출과 높은 체류시간/저장(스크랩)을 달성합니다.`,
+          `현재 기준 날짜: ${currentDateStr}`,
           '',
           '[독립 주제 정보]',
           `- 주제 카테고리: ${topicMeta.name}`,
-          `- 주제/장소: ${state.topic.title}`,
+          `- 주제/식당명/여행지: ${state.topic.title}`,
           `- 지역/타겟 독자: ${state.topic.region || '미입력'}`,
-          `- 꼭 넣을 핵심 포인트: ${state.topic.notes || '미입력'}`,
-          `- 문체 스타일: ${STYLE_LABELS[style] || style}`,
+          `- 필수 반영 포인트: ${state.topic.notes || '미입력'}`,
           `- 대표 SEO 키워드: ${mainKeyword}`,
           `- 반드시 자연스럽게 녹여낼 네이버 인기/트렌드 키워드: ${selectedTrends.join(', ') || (subKeywords || []).join(', ')}`,
-          `- 하단 브랜드 소프트 연결: ${state.topic.includeBrandCta ? '마무리(outro)에 광고 티 없이 자연스럽게 "집에서도 건강한 한 끼가 생각날 땐 밥상충전소" 한 문장만 부드럽게 연결' : '브랜드 홍보 언급 없이 100% 순수 정보성 마무리'}`,
+          `- 하단 브랜드 소프트 연결: ${state.topic.includeBrandCta ? '마무리(outro)에 광고 티 없이 자연스럽게 "즐거운 외출 후 집에서도 건강하고 든든한 한 끼가 생각날 땐 밥상충전소" 한 문장만 부드럽게 연결' : '브랜드 홍보 언급 없이 100% 순수 정보성 마무리'}`,
           '',
-          '[절대 준수 작성 규칙]',
-          '1. AI 번역투("~에 대해 알아보겠습니다", "결론적으로", "혁신적인", 과장된 느낌표 남발)를 완전히 배제하고 실제 한국 파워블로거가 직접 조사·경험해 쓴 자연스러운 한국어로 작성하세요.',
-          '2. Google 검색으로 실제 장소/코스/최신 정보를 확인해 공백 제외 1,800~2,800자 수준의 알찬 장문으로 작성하세요.',
-          '3. 제목 앞 18자 이내에 대표 SEO 키워드를 자연스럽게 배치하고, 제목 후보 3안도 함께 제안하세요.',
-          '4. 본문 전체에 대표 SEO 키워드를 5~8회, 선택된 인기/트렌드 키워드를 최소 5개 이상 자연스럽게 녹여 쓰세요.',
-          '5. recipe 객체 필드는 이 주제의 핵심 5단계 가이드/추천 코스(steps 5개 + 체크리스트 ingredients 3~4개 + 핵심 꿀팁 proTip)로 채우세요.',
-          '6. pairings 배열은 함께 즐기면 만족도가 2배가 되는 인근 코스·카페·시너지 조합 3~4가지로 채우세요.',
-          '7. 네이버 블로그 가독성을 위해 문장 끝(. ? !)마다 반드시 줄바꿈(\\n)을 넣고, 문단이 바뀔 때는 빈 줄(\\n\\n)을 넣으세요.',
+          '[실시간 웹서치 중점 조사 내용]',
+          topicSearchFocus,
+          '',
+          '[파워블로거 100% 준수 작성 규칙]',
+          '1. 딱딱한 가이드나 설명서 어조("~에 대해 알아보겠습니다", "1단계, 2단계")는 절대 금지! 진짜 내가 직접 그 지역/식당에 다녀와서 친구나 이웃에게 생생하게 들려주는 다정하고 신뢰감 넘치는 한국어 해요체 블로그 문체로 작성하세요.',
+          isTravel
+            ? `2. 국내여행 글 작성 시:
+   - [지역명 엄수]: 지정된 지역([${targetRegion}])과 무관한 다른 도시(예: 김포시 등)는 본문과 키워드에서 완전히 배제하세요.
+   - [네이버 플레이스 실존 검증 업체 소개]: 동선상 방문하는 식당, 카페, 숙소, 액티비티(루지 등)는 네이버 플레이스 방문자 후기가 많고 평점이 검증된 실제 상호명을 콕 집어 언급하고, 대표 메뉴와 생생한 이용 꿀팁을 소개하세요.
+   - [최신 축제/이벤트]: 현재 날짜(${currentMonthStr}) 기준 진행 중이거나 예정된 축제/이벤트를 일정의 하이라이트로 포함하세요.`
+            : '2. 맛집 탐방 글 작성 시, 실제 식당의 대표 시그니처 메뉴명, 가격대, 첫 입 먹었을 때의 식감과 풍미, 기본 밑반찬 퀄리티, 주차 팁과 웨이팅 피하는 시간대를 구체적인 실제 팩트로 풀어내세요.',
+          '3. Google 검색으로 실제 확인된 최신 정보(실존 상호명, 위치, 메뉴, 가격, 축제 일정, 주차)를 반영해 공백 제외 2,000~3,000자 수준의 풍성한 장문으로 작성하세요.',
+          '4. 제목 앞 18자 이내에 대표 SEO 키워드를 자연스럽게 배치하고, 클릭률이 폭발하는 매력적인 제목 후보 3안을 함께 제안하세요.',
+          '5. 본문 전체에 대표 SEO 키워드를 5~8회, 선택된 인기 키워드를 최소 5개 이상 문맥에 맞게 자연스럽게 녹여 쓰세요.',
+          '6. 네이버 블로그 가독성을 위해 문장 끝마다 반드시 줄바꿈(\\n)을 넣고, 문단이 바뀔 때는 빈 줄(\\n\\n)을 넣으세요.',
           '',
           '반드시 코드블록 없이 아래 순수 JSON 스키마로만 응답하세요:',
           '{',
-          `  "categoryLabel": "밥상충전소 매거진 · ${topicMeta.name}",`,
-          '  "title": "최적화된 네이버 SEO 메인 제목",',
+          `  "categoryLabel": "국내여행 · 맛집 매거진 · ${topicMeta.name}",`,
+          '  "title": "클릭률과 상위노출을 잡은 매력적인 메인 제목",',
           '  "titleCandidates": [',
-          '    {"tag": "검색 유입·총정리형", "title": "제목 1"},',
-          '    {"tag": "공감·실사용 후기형", "title": "제목 2"},',
-          '    {"tag": "실속·체크리스트형", "title": "제목 3"}',
+          '    {"tag": "검색 유입·코스 총정리형", "title": "제목 1"},',
+          '    {"tag": "생생 후기·내돈내산형", "title": "제목 2"},',
+          '    {"tag": "최신 축제·핵심 꿀팁형", "title": "제목 3"}',
           '  ],',
-          '  "intro": "독자 공감 도입부 2문단 (\\n\\n 구분, 총 200자 이상)",',
+          '  "intro": "진짜 방문한 듯 설레는 공감 도입부 2문단 (\\n\\n 구분, 총 250자 이상)",',
           '  "captions": ["사진1 캡션", "사진2 캡션", "사진3 캡션", "사진4 캡션", "사진5 캡션"],',
           '  "sections": [',
-          '    {"heading": "1. 소제목 (선정 기준·핵심 포인트)", "body": "충실한 2문단 본문 (300자 이상)"},',
-          '    {"heading": "2. 소제목 (매력·분위기·실전 디테일)", "body": "충실한 2문단 본문 (300자 이상)"}',
+          '    {"heading": "1. 소제목 (외관·분위기 또는 최신 축제/이벤트 소식)", "body": "구체적이고 생생한 2문단 본문 (350자 이상)"},',
+          '    {"heading": "2. 소제목 (시그니처 메뉴 솔직 맛평가 또는 핵심 명소 디테일)", "body": "구체적이고 생생한 2문단 본문 (350자 이상)"}',
           '  ],',
           '  "recipe": {',
-          '    "title": "핵심 5단계 가이드/추천 코스 제목",',
-          '    "meta": "추천 시간·대상·핵심 요약",',
-          '    "ingredients": ["사전 체크1", "사전 체크2", "사전 체크3"],',
+          '    "title": "실패 없는 추천 시간대별 코스 / 베스트 주문 가이드",',
+          '    "meta": "추천 대상 · 소요 시간 · 핵심 요약",',
+          '    "ingredients": ["체크포인트 1 (주차/예약)", "체크포인트 2 (축제/대표메뉴)", "체크포인트 3 (준비물/시간)"],',
           '    "steps": [',
-          '      {"title": "1단계 제목", "desc": "구체적인 순서/동선/꿀팁 2문장 이상"},',
-          '      {"title": "2단계 제목", "desc": "구체적인 설명"},',
-          '      {"title": "3단계 제목", "desc": "구체적인 설명"},',
-          '      {"title": "4단계 제목", "desc": "구체적인 설명"},',
-          '      {"title": "5단계 제목", "desc": "마무리 코스/정리 설명"}',
+          '      {"title": "1코스 / 1단계", "desc": "구체적인 시간, 장소, 생생한 후기 팁 2문장 이상"},',
+          '      {"title": "2코스 / 2단계", "desc": "구체적인 맛/분위기/현장 디테일"},',
+          '      {"title": "3코스 / 3단계", "desc": "구체적인 체험/축제/식사 팁"},',
+          '      {"title": "4코스 / 4단계", "desc": "인근 감성 카페나 휴식 코스"},',
+          '      {"title": "5코스 / 5단계", "desc": "일몰/야경 또는 귀가 전 필수 코스"}',
           '    ],',
-          '    "proTip": "실패하지 않는 핵심 꿀팁 1~2문장"',
+          '    "proTip": "파워블로거만의 현장 비밀 꿀팁 (웨이팅 단축, 포토존, 무료 주차 등)"',
           '  },',
           '  "pairings": [',
-          '    {"name": "① 추천 연계 코스/조합 1", "extraIngredients": ["포인트1", "포인트2"], "howTo": "구체적 노하우 2~3문장"},',
-          '    {"name": "② 추천 연계 코스/조합 2", "extraIngredients": ["포인트1", "포인트2"], "howTo": "구체적 노하우 2~3문장"},',
-          '    {"name": "③ 추천 연계 코스/조합 3", "extraIngredients": ["포인트1", "포인트2"], "howTo": "구체적 노하우 2~3문장"}',
+          '    {"name": "① 함께 들르면 좋은 인근 로컬 스팟 1", "extraIngredients": ["위치/거리", "대표 포인트"], "howTo": "구체적인 연계 노하우 2~3문장"},',
+          '    {"name": "② 함께 들르면 좋은 인근 로컬 스팟 2", "extraIngredients": ["위치/거리", "대표 포인트"], "howTo": "구체적인 연계 노하우 2~3문장"},',
+          '    {"name": "③ 함께 들르면 좋은 인근 로컬 스팟 3", "extraIngredients": ["위치/거리", "대표 포인트"], "howTo": "구체적인 연계 노하우 2~3문장"}',
           '  ],',
-          '  "storageTip": "주차·예약·이동·주의사항 핵심 정리 (2~3문장)",',
+          '  "storageTip": "주차 꿀팁 · 대중교통 · 네이버 예약 / 캐치테이블 필수 정보 (2~3문장)",',
           '  "faqs": [',
-          '    {"q": "방문자/독자가 자주 검색하는 질문 1", "a": "명확하고 친절한 답변 2문장"},',
-          '    {"q": "방문자/독자가 자주 검색하는 질문 2", "a": "명확하고 친절한 답변 2문장"}',
+          '    {"q": "이웃들이 가장 많이 묻는 질문 1 (웨이팅/아이동반 등)", "a": "친절하고 정확한 답변 2문장"},',
+          '    {"q": "이웃들이 가장 많이 묻는 질문 2 (주차/입장료/예약 등)", "a": "친절하고 정확한 답변 2문장"}',
           '  ],',
-          '  "outro": "따뜻한 마무리 및 요약 (2~3문장)",',
+          '  "outro": "따뜻한 마무리 총평 및 저장/이웃추가 유도 (2~3문장)",',
           '  "hashtags": ["태그1", "태그2", "태그3", "태그4", "태그5", "태그6", "태그7", "태그8", "태그9", "태그10"]',
           '}'
         ].join('\n')
@@ -1862,13 +1919,30 @@
     try {
       const saved = JSON.parse(localStorage.getItem(TOPIC_BLOG_DRAFT_KEY));
       if (saved && saved.topic && saved.post && saved.post.recipe) {
+        const loadedTopic = { ...topic, ...saved.topic };
+        const derivedKw = saved.mainKeyword || deriveTopicMainKeyword(loadedTopic);
+        
+        // Sanity Check: If saved subKeywords contain outdated other regions (e.g. contains '김포' while topic is '강화도'), purge them!
+        const regionWord = (loadedTopic.region || loadedTopic.title || '').trim();
+        let safeSubKeywords = Array.isArray(saved.subKeywords) ? saved.subKeywords : [];
+        if (regionWord && safeSubKeywords.length > 0) {
+          const regionKeywords = ['김포', '강화', '성수', '강릉', '제주', '부산', '속초', '여수', '포천'];
+          const otherRegions = regionKeywords.filter(r => !regionWord.includes(r));
+          const hasPollution = safeSubKeywords.some(kw => otherRegions.some(other => kw.includes(other)));
+          if (hasPollution) {
+            console.log('🧹 Purging outdated cross-region subKeywords from saved draft:', regionWord);
+            const freshIntel = buildTopicBuiltInIntel(loadedTopic, derivedKw);
+            safeSubKeywords = freshIntel.hotKeywords.filter(k => k.selected).map(k => k.keyword).slice(0, 8);
+          }
+        }
+
         return {
-          topic: { ...topic, ...saved.topic },
+          topic: loadedTopic,
           style: saved.style || 'review',
-          mainKeyword: saved.mainKeyword || deriveTopicMainKeyword(saved.topic),
-          subKeywords: Array.isArray(saved.subKeywords) ? saved.subKeywords : [],
+          mainKeyword: derivedKw,
+          subKeywords: safeSubKeywords,
           storeUrl: (!saved.storeUrl || saved.storeUrl === 'https://babsang.co.kr') ? 'https://ruahfnb848.flexg.shop/' : saved.storeUrl,
-          trendData: saved.trendData || { ...buildTopicBuiltInIntel(saved.topic, saved.mainKeyword), sources: [], grounded: false, updatedAt: '' },
+          trendData: saved.trendData || { ...buildTopicBuiltInIntel(loadedTopic, derivedKw), sources: [], grounded: false, updatedAt: '' },
           post: saved.post,
           dateStr: saved.dateStr || formatTodayDot()
         };
@@ -2645,6 +2719,19 @@
       ? 'px-sm py-0.5 rounded-full bg-light-success-container text-light-on-success-container font-label text-label-sm shrink-0'
       : 'px-sm py-0.5 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm shrink-0';
 
+    // Filter and sanitize subKeywords for current topic to ensure no lingering mismatched words
+    if (isTopic) {
+      const regionTarget = (state.topic?.region || state.topic?.title || '').trim();
+      if (regionTarget) {
+        const knownRegions = ['김포', '강화', '성수', '강릉', '제주', '부산', '속초', '여수', '포천', '춘천', '경주'];
+        const otherRegions = knownRegions.filter(r => !regionTarget.includes(r));
+        state.subKeywords = (state.subKeywords || []).filter(kw => !otherRegions.some(other => kw.includes(other)));
+        if (state.trendData && Array.isArray(state.trendData.hotKeywords)) {
+          state.trendData.hotKeywords = state.trendData.hotKeywords.filter(k => !otherRegions.some(other => (k.keyword || '').includes(other)));
+        }
+      }
+    }
+
     // Sub-keyword tags
     const subContainer = $('#subKeywordChips');
     subContainer.innerHTML = (state.subKeywords || []).map((kw, idx) => `
@@ -2909,18 +2996,22 @@
     if (isTopic) {
       existingUploaded = (state.topic.images || []).find(img => /^data:image\//i.test(img.src || '')) || null;
       if (topicCat === 'travel') {
+        const festivalPoint = state.post.recipe?.steps?.[2]?.title || `${cleanName} 축제 및 명소`;
+        const spot1 = state.post.recipe?.steps?.[0]?.title || '대표 명소';
+        const spot2 = state.post.recipe?.steps?.[1]?.title || '로컬 맛집';
         plan = [
-          { slot: 'hero', name: 'AI실사_대표풍경', prompt: `Wide scenic morning view of a beautiful Korean travel destination representing "${cleanName}"${regionHint}, clear sky, peaceful walking path.` },
-          { slot: 'freshness', name: 'AI실사_산책스팟', prompt: `Cozy afternoon sightseeing spot and scenic promenade in Korea matching "${cleanName}"${regionHint}, golden daylight.` },
-          { slot: 'recipe', name: 'AI실사_현지맛집', prompt: `Appetizing local Korean regional specialty meal served in ceramic bowls at a clean local restaurant${regionHint}, natural window light.` },
-          { slot: 'origin', name: 'AI실사_감성카페', prompt: `Aesthetic Korean cafe interior with scenic window view, freshly brewed coffee and seasonal dessert on a wooden table${regionHint}.` }
+          { slot: 'hero', name: 'AI실사_대표풍경', prompt: `Ultra-photorealistic travel photograph of "${cleanName}"${regionHint}, scenic panoramic landmark view with vibrant natural light, crystal clear atmosphere, editorial travel magazine cover style.` },
+          { slot: 'freshness', name: 'AI실사_지역축제행사', prompt: `Lively and colorful local Korean festival or seasonal event representing "${cleanName} ${festivalPoint}"${regionHint}, bustling celebratory ambiance, happy travelers, authentic event decorations.` },
+          { slot: 'recipe', name: 'AI실사_현지맛집먹거리', prompt: `Close-up authentic local delicacy and appetizing regional food spread in Korea representing "${spot2} in ${cleanName}", steaming delicious meal in local pottery, natural appetizing light.` },
+          { slot: 'origin', name: 'AI실사_감성카페휴식', prompt: `Trendy Korean scenic view cafe with floor-to-ceiling glass windows overlooking "${cleanName}" landscape, signature coffee, dessert on wooden table, warm sunlight.` }
         ];
       } else if (topicCat === 'foodspot') {
+        const sigMenu = state.post.recipe?.steps?.[2]?.title || state.post.recipe?.title || cleanName;
         plan = [
-          { slot: 'hero', name: 'AI실사_대표메뉴한상', prompt: `Generous Korean gourmet restaurant table spread for "${cleanName}"${regionHint}, neat side dishes and steaming main dish in handcrafted ceramics.` },
-          { slot: 'freshness', name: 'AI실사_시그니처클로즈업', prompt: `Close-up appetizing shot of the signature main dish for "${cleanName}", glossy fresh ingredients, warm restaurant daylight.` },
-          { slot: 'recipe', name: 'AI실사_매장분위기', prompt: `Warm modern Korean dining restaurant interior with wooden tables, sunlight through glass windows, clean welcoming ambiance${regionHint}.` },
-          { slot: 'origin', name: 'AI실사_인근카페디저트', prompt: `Artisanal coffee latte and plated dessert at a stylish nearby Korean cafe after a meal (${firstPairing}), sunlit table.` }
+          { slot: 'hero', name: 'AI실사_대표메뉴한상', prompt: `Appetizing real gourmet Korean restaurant feast featuring "${sigMenu}" at "${cleanName}"${regionHint}, generous steaming table spread, neat side dishes, warm natural dining ambiance, food photography.` },
+          { slot: 'freshness', name: 'AI실사_시그니처클로즈업', prompt: `Mouthwatering macro close-up shot of the signature dish "${sigMenu}" at "${cleanName}", glistening texture, rich steam, sizzling fresh ingredients, shallow depth of field.` },
+          { slot: 'recipe', name: 'AI실사_매장인테리어분위기', prompt: `Inviting modern Korean dining restaurant interior of "${cleanName}", warm ambient lighting, clean wooden tables, open kitchen vibe, welcoming atmosphere.` },
+          { slot: 'origin', name: 'AI실사_인근카페디저트', prompt: `Artisanal iced coffee latte and stylish seasonal bakery dessert at a trendy cafe near "${cleanName}", sunlit wooden table, cozy post-meal vibe.` }
         ];
       } else {
         plan = [
@@ -4639,6 +4730,19 @@
         state.topic.title = e.target.value;
         state.mainKeyword = deriveTopicMainKeyword(state.topic);
         $('#main-keyword').value = state.mainKeyword;
+        
+        // Auto-refresh keywords based on new topic title & purge old region pollution
+        const intel = buildTopicBuiltInIntel(state.topic, state.mainKeyword);
+        state.trendData = { summary: intel.summary, hotKeywords: intel.hotKeywords, sources: [], grounded: false, updatedAt: '' };
+        state.subKeywords = intel.hotKeywords.filter(k => k.selected).map(k => k.keyword).slice(0, 8);
+        state.post.hashtags = [
+          state.mainKeyword.replace(/\s+/g, ''),
+          ...(state.topic.region || '').split(/\s+/).map(r => r.replace(/\s+/g, '')),
+          ...intel.hotKeywords.slice(0, 6).map(k => k.keyword.replace(/\s+/g, ''))
+        ].filter(Boolean);
+
+        renderLeftPanel();
+        renderBlogPreview();
         renderSeoAndStats();
         scheduleBlogAutoSave();
       });
@@ -4646,6 +4750,10 @@
     if ($('#topic-region-input')) {
       $('#topic-region-input').addEventListener('input', e => {
         state.topic.region = e.target.value;
+        const intel = buildTopicBuiltInIntel(state.topic, state.mainKeyword);
+        state.trendData = { summary: intel.summary, hotKeywords: intel.hotKeywords, sources: [], grounded: false, updatedAt: '' };
+        state.subKeywords = intel.hotKeywords.filter(k => k.selected).map(k => k.keyword).slice(0, 8);
+        renderLeftPanel();
         scheduleBlogAutoSave();
       });
     }
@@ -4690,6 +4798,23 @@
       scheduleBlogAutoSave();
       renderSeoAndStats();
     });
+
+    // 1-Click Clear Sub-Keywords
+    const clearSubBtn = $('#clearSubKeywordsBtn');
+    if (clearSubBtn) {
+      clearSubBtn.addEventListener('click', () => {
+        state.subKeywords = [];
+        if (state.trendData && Array.isArray(state.trendData.hotKeywords)) {
+          state.trendData.hotKeywords.forEach(k => { k.selected = false; });
+        }
+        state.post.hashtags = [state.mainKeyword.replace(/\s+/g, '')];
+        renderLeftPanel();
+        renderBlogPreview();
+        renderSeoAndStats();
+        saveBlogDraft(true);
+        showToast('키워드를 모두 비웠습니다. [추천 인기 키워드 전체 적용]이나 [웹서치 분석]으로 새로 채울 수 있습니다.');
+      });
+    }
 
     // Sub-keyword add form (supports comma-separated paste from Naver DataLab!)
     $('#subKeywordForm').addEventListener('submit', e => {
@@ -4755,20 +4880,45 @@
             if (live.titleCandidates && live.titleCandidates.length) {
               state.post.titleCandidates = live.titleCandidates;
             }
-            live.hotKeywords.filter(k => k.selected).forEach(k => {
-              if (!state.subKeywords.includes(k.keyword)) state.subKeywords.push(k.keyword);
-              const compact = k.keyword.replace(/\s+/g, '');
-              if (!state.post.hashtags.includes(compact)) state.post.hashtags.push(compact);
-            });
+            if (state.sourceMode === 'topic') {
+              state.subKeywords = live.hotKeywords.filter(k => k.selected).map(k => k.keyword);
+              state.post.hashtags = [
+                state.mainKeyword.replace(/\s+/g, ''),
+                ...(state.topic.region || '').split(/\s+/).map(r => r.replace(/\s+/g, '')),
+                ...live.hotKeywords.slice(0, 8).map(k => k.keyword.replace(/\s+/g, ''))
+              ].filter(Boolean);
+            } else {
+              live.hotKeywords.filter(k => k.selected).forEach(k => {
+                if (!state.subKeywords.includes(k.keyword)) state.subKeywords.push(k.keyword);
+                const compact = k.keyword.replace(/\s+/g, '');
+                if (!state.post.hashtags.includes(compact)) state.post.hashtags.push(compact);
+              });
+            }
             showToast(`실시간 웹서치로 인기 검색 키워드 ${live.hotKeywords.length}개를 추출했습니다!`);
           } catch (err) {
             const intel = buildActiveBuiltInIntel();
             state.trendData = { summary: intel.summary, hotKeywords: intel.hotKeywords, sources: [], grounded: false, updatedAt: '' };
+            if (state.sourceMode === 'topic') {
+              state.subKeywords = intel.hotKeywords.filter(k => k.selected).map(k => k.keyword).slice(0, 8);
+              state.post.hashtags = [
+                state.mainKeyword.replace(/\s+/g, ''),
+                ...(state.topic.region || '').split(/\s+/).map(r => r.replace(/\s+/g, '')),
+                ...intel.hotKeywords.slice(0, 6).map(k => k.keyword.replace(/\s+/g, ''))
+              ].filter(Boolean);
+            }
             showToast(`웹서치 호출 실패로 기본 카테고리 트렌드를 적용했습니다. (${err.message})`);
           }
         } else {
           const intel = buildActiveBuiltInIntel();
           state.trendData = { summary: intel.summary, hotKeywords: intel.hotKeywords, sources: [], grounded: false, updatedAt: '' };
+          if (state.sourceMode === 'topic') {
+            state.subKeywords = intel.hotKeywords.filter(k => k.selected).map(k => k.keyword).slice(0, 8);
+            state.post.hashtags = [
+              state.mainKeyword.replace(/\s+/g, ''),
+              ...(state.topic.region || '').split(/\s+/).map(r => r.replace(/\s+/g, '')),
+              ...intel.hotKeywords.slice(0, 6).map(k => k.keyword.replace(/\s+/g, ''))
+            ].filter(Boolean);
+          }
           showToast('카테고리 인기 검색 키워드를 갱신했습니다. (실시간 웹서치는 좌측 Gemini API 키를 설정해 주세요)');
         }
         renderAll();
