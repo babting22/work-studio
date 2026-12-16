@@ -1,4 +1,23 @@
 (() => {
+  if ('scrollRestoration' in history) {
+    history.scrollRestoration = 'manual';
+  }
+  function resetScrollToTop() {
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+  }
+  resetScrollToTop();
+  window.addEventListener('beforeunload', () => {
+    window.scrollTo(0, 0);
+  });
+  window.addEventListener('pageshow', resetScrollToTop);
+  window.addEventListener('load', () => {
+    resetScrollToTop();
+    requestAnimationFrame(resetScrollToTop);
+    setTimeout(resetScrollToTop, 120);
+  });
+
   const SHARED_PRODUCT_KEY = 'ruah_shared_product_v1';
   const SHARED_TOPIC_KEY = 'ruah_shared_topic_v1';
   const BLOG_DRAFT_KEY = 'ruah_blog_draft_v2';
