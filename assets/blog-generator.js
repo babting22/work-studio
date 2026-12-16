@@ -3178,6 +3178,15 @@
       document.querySelectorAll('a[data-route-directions="1"]').forEach(a => {
         a.setAttribute('href', freshUrl);
       });
+      for (let i = 0; i < spots.length - 1; i++) {
+        const segUrl = buildNaverMultiDirectionsUrl([spots[i], spots[i + 1]], region);
+        document.querySelectorAll('[data-route-segment="' + i + '"]').forEach(el => {
+          el.setAttribute('href', segUrl);
+          if (el.namespaceURI === 'http://www.w3.org/2000/svg') {
+            el.setAttributeNS('http://www.w3.org/1999/xlink', 'xlink:href', segUrl);
+          }
+        });
+      }
       scheduleBlogAutoSave();
     }
   }
@@ -3186,23 +3195,45 @@
     if (!spots || !spots.length) return '';
     const N = spots.length;
     const W = 800;
-    const H = 200;
-    const paddingX = 80;
+    const H = 220;
+    const paddingX = 72;
     const stepX = N > 1 ? (W - paddingX * 2) / (N - 1) : 0;
-    const yOffsets = [70, 125, 75, 130, 80];
 
+    // Alternating top (y=74, card above) and bottom (y=146, card below) leaves
+    // the entire center band (y=93..127) clean for clickable segment route buttons
     const nodes = spots.map((sp, i) => {
       const x = Math.round(paddingX + i * stepX);
-      const y = yOffsets[i % yOffsets.length];
+      const y = (i % 2 === 0) ? 74 : 146;
       return Object.assign({}, sp, { x: x, y: y });
     });
 
-    let pathD = 'M ' + nodes[0].x + ' ' + nodes[0].y;
+    const segColors = ['#10B981', '#0EA5E9', '#6366F1', '#EC4899', '#F59E0B'];
+    let segmentsSvg = '';
     for (let i = 0; i < nodes.length - 1; i++) {
       const curr = nodes[i];
       const next = nodes[i + 1];
       const midX = Math.round((curr.x + next.x) / 2);
-      pathD += ' C ' + midX + ' ' + curr.y + ', ' + midX + ' ' + next.y + ', ' + next.x + ' ' + next.y;
+      const midY = Math.round((curr.y + next.y) / 2);
+      const segD = 'M ' + curr.x + ' ' + curr.y + ' C ' + midX + ' ' + curr.y + ', ' + midX + ' ' + next.y + ', ' + next.x + ' ' + next.y;
+      const segUrl = buildNaverMultiDirectionsUrl([curr, next], region);
+      const segColor = segColors[i % segColors.length];
+      const fromBadge = i === 0 ? '출발' : String(i);
+      const toBadge = (i + 1 === nodes.length - 1) ? '도착' : String(i + 1);
+      const tooltip = safeText(curr.cleanSpot + ' ➜ ' + next.cleanSpot + ' 네이버 자동차 길찾기');
+
+      segmentsSvg += `
+        <a href="${segUrl}" xlink:href="${segUrl}" data-route-segment="${i}" target="_blank" rel="noopener noreferrer" class="route-seg-link" style="cursor:pointer;">
+          <title>${tooltip}</title>
+          <path d="${segD}" fill="none" stroke="transparent" stroke-width="30" stroke-linecap="round" />
+          <path class="route-seg-glow" d="${segD}" fill="none" stroke="${segColor}" stroke-width="16" stroke-opacity="0.22" stroke-linecap="round" />
+          <path d="${segD}" fill="none" stroke="#334155" stroke-width="14" stroke-linecap="round" />
+          <path d="${segD}" fill="none" stroke="${segColor}" stroke-width="7" stroke-linecap="round" />
+          <path d="${segD}" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-dasharray="5,5" stroke-linecap="round" opacity="0.85" />
+          <g class="route-seg-pill-wrap">
+            <rect class="route-seg-pill" x="${midX - 35}" y="${midY - 12}" width="70" height="24" rx="12" fill="#0F172A" stroke="${segColor}" stroke-width="1.6" />
+            <text x="${midX}" y="${midY + 4}" text-anchor="middle" fill="#F8FAFC" font-size="10" font-weight="bold" font-family="'Noto Sans KR', sans-serif">🚗 길찾기</text>
+          </g>
+        </a>`;
     }
 
     let pinsSvg = '';
@@ -3210,46 +3241,43 @@
       const isStart = i === 0;
       const isEnd = i === nodes.length - 1;
       const pinColor = isStart ? '#10B981' : (isEnd ? '#F43F5E' : '#3B82F6');
-      const badgeLabel = isStart ? '출발' : (isEnd ? '도착' : String(i + 1));
-      const cardY = nd.y > 95 ? (nd.y - 50) : (nd.y + 22);
+      const badgeLabel = isStart ? '출발' : (isEnd ? '도착' : String(i));
+      const cardY = (i % 2 === 0) ? 14 : 174;
       const shortName = nd.cleanSpot.length > 8 ? (nd.cleanSpot.slice(0, 7) + '..') : nd.cleanSpot;
+      const pinTooltip = safeText(nd.cleanSpot + ' 네이버 지도 보기');
 
       pinsSvg += `
-        <g style="cursor:pointer;" onclick="window.open('${nd.mapUrl}', '_blank')">
+        <a href="${nd.mapUrl}" xlink:href="${nd.mapUrl}" target="_blank" rel="noopener noreferrer" style="cursor:pointer;">
+          <title>${pinTooltip}</title>
           <circle cx="${nd.x}" cy="${nd.y}" r="18" fill="${pinColor}" fill-opacity="0.25" />
           <circle cx="${nd.x}" cy="${nd.y}" r="12" fill="${pinColor}" stroke="#FFFFFF" stroke-width="2.5" />
           <text x="${nd.x}" y="${nd.y + 4}" text-anchor="middle" fill="#FFFFFF" font-size="10" font-weight="bold" font-family="'Noto Sans KR', sans-serif">${badgeLabel}</text>
-          <rect x="${nd.x - 55}" y="${cardY}" width="110" height="30" rx="6" fill="#1E293B" stroke="#475569" stroke-width="1" />
-          <text x="${nd.x}" y="${cardY + 14}" text-anchor="middle" fill="#F8FAFC" font-size="11" font-weight="bold" font-family="'Noto Sans KR', sans-serif">${shortName}</text>
-          <text x="${nd.x}" y="${cardY + 25}" text-anchor="middle" fill="#38BDF8" font-size="9" font-family="'Noto Sans KR', sans-serif">코스 ${nd.idx} 지도 ➜</text>
-        </g>`;
+          <rect x="${nd.x - 56}" y="${cardY}" width="112" height="32" rx="6" fill="#1E293B" stroke="#475569" stroke-width="1" />
+          <text x="${nd.x}" y="${cardY + 14}" text-anchor="middle" fill="#F8FAFC" font-size="11" font-weight="bold" font-family="'Noto Sans KR', sans-serif">${safeText(shortName)}</text>
+          <text x="${nd.x}" y="${cardY + 26}" text-anchor="middle" fill="#38BDF8" font-size="9" font-family="'Noto Sans KR', sans-serif">코스 ${nd.idx} 지도 ➜</text>
+        </a>`;
     });
 
     const directionsUrl = buildNaverMultiDirectionsUrl(spots, region);
 
     return `
-      <div style="width:100%;overflow-x:auto;border-radius:12px;background:linear-gradient(135deg, #0F172A 0%, #1E293B 100%);padding:14px 8px;margin:10px 0;box-shadow:0 4px 14px rgba(0,0,0,0.2);">
-        <div style="display:flex;align-items:center;justify-content:space-between;padding:0 8px 8px;border-bottom:1px solid #334155;margin-bottom:6px;">
+      <div style="width:100%;overflow-x:auto;border-radius:12px;background:linear-gradient(135deg, #0F172A 0%, #1E293B 100%);padding:14px 10px 10px;margin:10px 0;box-shadow:0 4px 14px rgba(0,0,0,0.2);">
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;padding:0 6px 8px;border-bottom:1px solid #334155;margin-bottom:4px;">
           <div style="display:flex;align-items:center;gap:6px;">
             <span style="font-size:14px;">🚗</span>
-            <span style="font-size:12px;font-weight:700;color:#F8FAFC;">코스 1 (${spots[0].cleanSpot}) ➜ 코스 ${spots.length} (${spots[spots.length - 1].cleanSpot}) 전체 자동차 경로</span>
+            <span style="font-size:12px;font-weight:700;color:#F8FAFC;">코스 1 (${safeText(spots[0].cleanSpot)}) ➜ 코스 ${spots.length} (${safeText(spots[spots.length - 1].cleanSpot)}) · 구간별 길찾기 클릭 가능</span>
           </div>
-          <a href="${directionsUrl}" data-route-directions="1" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:4px;background-color:#0284C7;color:#FFFFFF;font-size:11px;font-weight:700;text-decoration:none;">
+          <a href="${directionsUrl}" data-route-directions="1" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:5px;background-color:#0284C7;color:#FFFFFF;font-size:11px;font-weight:700;text-decoration:none;">
             🧭 네이버 전체 길찾기
           </a>
         </div>
-        <div style="min-width:680px;">
-          <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;">
-            <defs>
-              <linearGradient id="routeGradient" x1="0%" y1="0%" x2="100%" y2="0%">
-                <stop offset="0%" stop-color="#10B981" />
-                <stop offset="50%" stop-color="#3B82F6" />
-                <stop offset="100%" stop-color="#F43F5E" />
-              </linearGradient>
-            </defs>
-            <path d="${pathD}" fill="none" stroke="#334155" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" />
-            <path d="${pathD}" fill="none" stroke="url(#routeGradient)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" />
-            <path d="${pathD}" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-dasharray="6,6" stroke-linecap="round" opacity="0.85" />
+        <div style="width:100%;min-width:520px;">
+          <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;">
+            <style>
+              .route-seg-link:hover .route-seg-glow { stroke-opacity: 0.6; }
+              .route-seg-link:hover .route-seg-pill { fill: #0284C7; stroke: #FFFFFF; }
+            </style>
+            ${segmentsSvg}
             ${pinsSvg}
           </svg>
         </div>
@@ -3268,18 +3296,22 @@
 
     const directionsUrl = buildNaverMultiDirectionsUrl(spots, region);
 
-    const cardsHtml = spots.map((sp, i) =>
-      '<div class="flex-1 min-w-[130px] p-sm rounded-lg bg-light-surface-container-lowest border border-light-outline-variant shadow-xs flex flex-col gap-xs relative group hover:border-light-primary transition-all">' +
+    const cardsHtml = spots.map((sp, i) => {
+      const hasNext = i < spots.length - 1;
+      const segUrl = hasNext ? buildNaverMultiDirectionsUrl([sp, spots[i + 1]], region) : '';
+      return '<div class="flex-1 min-w-[130px] p-sm rounded-lg bg-light-surface-container-lowest border border-light-outline-variant shadow-xs flex flex-col gap-xs relative group hover:border-light-primary transition-all">' +
         '<div class="flex items-center justify-between gap-1">' +
           '<span class="px-1.5 py-0.5 rounded bg-light-primary text-light-on-primary font-mono text-[11px] font-bold">코스 ' + sp.idx + '</span>' +
-          (i < spots.length - 1 ? '<span class="text-[11px] font-medium text-light-on-surface-variant/70 hidden md:inline">➜ 다음</span>' : '<span class="text-[11px] font-bold text-light-primary">🏁 도착</span>') +
+          (hasNext
+            ? '<a href="' + segUrl + '" data-route-segment="' + i + '" target="_blank" rel="noopener noreferrer" title="' + safeText(sp.cleanSpot + ' ➜ ' + spots[i + 1].cleanSpot + ' 길찾기') + '" class="text-[11px] font-bold text-sky-700 hover:underline inline-flex items-center gap-0.5">🚗 길찾기 ➜</a>'
+            : '<span class="text-[11px] font-bold text-light-primary">🏁 도착</span>') +
         '</div>' +
         '<strong class="font-title text-[13px] text-light-on-surface line-clamp-2 leading-snug" title="' + safeText(sp.rawTitle) + '">' + safeText(sp.cleanSpot) + '</strong>' +
         '<a href="' + sp.mapUrl + '" target="_blank" rel="noopener noreferrer" class="mt-auto inline-flex items-center gap-1 text-[11px] font-bold text-light-primary hover:underline pt-1 border-t border-light-outline-variant/60">' +
           '<span class="material-symbols-outlined text-[13px]">map</span>지도·위치' +
         '</a>' +
-      '</div>'
-    ).join('');
+      '</div>';
+    }).join('');
 
     const svgVisualHtml = renderRouteSvgVisual(spots, region);
 
@@ -3289,7 +3321,7 @@
           '<span class="w-8 h-8 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center font-bold text-sm shadow-xs">🗺️</span>' +
           '<div>' +
             '<h5 class="font-title text-[15px] font-bold text-light-on-surface leading-tight">추천 여행 동선 로드맵 (코스 1 ➜ ' + spots.length + ')</h5>' +
-            '<span class="font-label text-[12px] text-light-on-surface-variant">경유지 포함 전체 자동차 길찾기 · 클릭 시 네이버 지도 바로 열림</span>' +
+            '<span class="font-label text-[12px] text-light-on-surface-variant">구간 선(🚗 길찾기) 클릭 시 해당 구간 네이버 자동차 길찾기 바로 열림</span>' +
           '</div>' +
         '</div>' +
         '<div class="flex items-center gap-1.5 flex-wrap">' +
@@ -3320,17 +3352,22 @@
 
     const directionsUrl = buildNaverMultiDirectionsUrl(spots, region);
 
-    const cellsHtml = spots.map((sp, i) =>
-      '<td style="width:' + Math.round(100 / spots.length) + '%;background-color:#FFFFFF;padding:12px 10px;border:1px solid #C2C8BF;vertical-align:top;text-align:center;">' +
+    const cellsHtml = spots.map((sp, i) => {
+      const hasNext = i < spots.length - 1;
+      const segUrl = hasNext ? buildNaverMultiDirectionsUrl([sp, spots[i + 1]], region) : '';
+      return '<td style="width:' + Math.round(100 / spots.length) + '%;background-color:#FFFFFF;padding:12px 10px;border:1px solid #C2C8BF;vertical-align:top;text-align:center;">' +
         '<span style="display:inline-block;padding:2px 8px;background-color:' + (i === 0 ? '#10B981' : (i === spots.length - 1 ? '#F43F5E' : '#335337')) + ';color:#FFFFFF;font-size:12px;font-weight:700;border-radius:4px;margin-bottom:6px;">코스 ' + sp.idx + '</span><br>' +
         '<b style="font-size:14px;color:#171D18;line-height:1.4;">' + safeText(sp.cleanSpot) + '</b><br>' +
         '<div style="margin-top:8px;">' +
           '<a href="' + sp.mapUrl + '" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:4px 8px;background-color:#EFF5ED;color:#00696B;font-size:12px;font-weight:700;text-decoration:none;border-radius:4px;border:1px solid #A0B29F;">' +
             '📍 위치 확인' +
           '</a>' +
+          (hasNext
+            ? '<div style="margin-top:6px;"><a href="' + segUrl + '" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:3px 7px;background-color:#E0F2FE;color:#0369A1;font-size:11px;font-weight:700;text-decoration:none;border-radius:4px;border:1px solid #7DD3FC;">🚗 다음 코스 길찾기</a></div>'
+            : '') +
         '</div>' +
-      '</td>'
-    ).join('');
+      '</td>';
+    }).join('');
 
     return '<table border="1" cellspacing="0" cellpadding="8" style="width:100%;border-collapse:collapse;border:2px solid #335337;margin:14px 0;">' +
       '<tbody>' +
