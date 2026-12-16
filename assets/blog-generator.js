@@ -2962,6 +2962,13 @@
     return 'https://map.naver.com/v5/search/' + encodeURIComponent(query);
   }
 
+  
+  function getDirectionsUrl(startSpot, endSpot) {
+    const s = encodeURIComponent((startSpot || '').trim());
+    const e = encodeURIComponent((endSpot || '').trim());
+    return 'https://map.naver.com/?slng=&slat=&stext=' + s + '&elng=&elat=&etext=' + e + '&menu=route&pathType=0';
+  }
+
   function renderRouteSvgVisual(spots, region) {
     if (!spots || !spots.length) return '';
     const N = spots.length;
@@ -3007,7 +3014,7 @@
 
     const sName = spots[0].cleanSpot;
     const eName = spots[spots.length - 1].cleanSpot;
-    const directionsUrl = 'https://map.naver.com/p/directions/-/-/' + encodeURIComponent(sName) + '/' + encodeURIComponent(eName) + '/-/car';
+    const directionsUrl = getDirectionsUrl(sName, eName);
 
     return `
       <div style="width:100%;overflow-x:auto;border-radius:12px;background:linear-gradient(135deg, #0F172A 0%, #1E293B 100%);padding:14px 8px;margin:10px 0;box-shadow:0 4px 14px rgba(0,0,0,0.2);">
@@ -3049,7 +3056,7 @@
 
     const sName = spots[0].cleanSpot;
     const eName = spots[spots.length - 1].cleanSpot;
-    const directionsUrl = 'https://map.naver.com/p/directions/-/-/' + encodeURIComponent(sName) + '/' + encodeURIComponent(eName) + '/-/car';
+    const directionsUrl = getDirectionsUrl(sName, eName);
 
     const cardsHtml = spots.map((sp, i) =>
       '<div class="flex-1 min-w-[130px] p-sm rounded-lg bg-light-surface-container-lowest border border-light-outline-variant shadow-xs flex flex-col gap-xs relative group hover:border-light-primary transition-all">' +
@@ -3102,7 +3109,7 @@
 
     const sName = spots[0].cleanSpot;
     const eName = spots[spots.length - 1].cleanSpot;
-    const directionsUrl = 'https://map.naver.com/p/directions/-/-/' + encodeURIComponent(sName) + '/' + encodeURIComponent(eName) + '/-/car';
+    const directionsUrl = getDirectionsUrl(sName, eName);
 
     const cellsHtml = spots.map((sp, i) =>
       '<td style="width:' + Math.round(100 / spots.length) + '%;background-color:#FFFFFF;padding:12px 10px;border:1px solid #C2C8BF;vertical-align:top;text-align:center;">' +
