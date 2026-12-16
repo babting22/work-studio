@@ -1307,28 +1307,61 @@
             '필수 챙김물: 편한 운동화, 얇은 겉옷(바닷가·산간 바람 대비), 보조배터리, 텀블러',
             '예산 절약 팁: 지역 통합패스 및 네이버 사전 예매 할인 체크'
           ],
-          steps: [
-            {
-              title: '오전 10시 · 대표 핵심 명소에서 여유롭게 첫 일정 시작',
-              desc: '여행지 하이라이트 명소는 오전 시간대에 가장 빛이 예쁘고 인파도 적습니다. 도착 직후 공영주차장에 차를 대고 천천히 산책하며 여행 첫 인증샷을 남겨 보세요.'
-            },
-            {
-              title: '오후 12시 · 동선상 가장 가까운 현지인 맛집 점심',
-              desc: '오전 명소에서 차로 10분 이내 거리의 대표 향토 음식이나 현지인 추천 식당으로 이동합니다. 피크 타임을 살짝 피해 11시 40분경 도착하면 웨이팅 스트레스 없이 든든하게 식사할 수 있어요.'
-            },
-            {
-              title: '오후 2시 · 뷰 맛집 카페에서 휴식 & 오후 감성 스팟',
-              desc: '점심 후에는 바다가 보이거나 자연 풍경이 탁 트인 로컬 카페에서 여유롭게 커피 한 잔을 즐겨보세요. 체력을 충전한 뒤 인근 소품거리나 체험 공간으로 이어가면 아이도 어른도 지치지 않습니다.'
-            },
-            {
-              title: '오후 5시 · 노을·일몰 포인트 감상 후 숙소 체크인',
-              desc: '해 질 녘 골든아워에 맞춰 전망대나 해변·호수 산책로에 들러보세요. 하루 중 가장 기억에 남는 풍경을 담고 숙소에 체크인해 잠시 쉬어가는 일정이 가장 이상적입니다.'
-            },
-            {
-              title: '다음 날 오전 · 지역 전통시장·특산물 구경 후 여유로운 귀가',
-              desc: '체크아웃 후에는 현지 전통시장이나 로컬 먹거리 거리에 들러 간식을 즐기고 신선한 지역 특산물을 챙겨보세요. 고속도로 정체가 심해지기 전 오후 일찍 출발하면 피로가 훨씬 덜합니다.'
-            }
-          ],
+          steps: (/강화/.test(region || kw)
+            ? [
+                {
+                  placeName: '교동도 대룡시장',
+                  title: '오전 10:00 · 교동도 대룡시장 레트로 골목 산책',
+                  desc: '60~70년대 옛 골목 풍경이 고스란히 남아있는 대룡시장에서 따뜻한 쌍화차와 추억의 먹거리를 즐기며 여유롭게 첫 일정을 시작합니다.'
+                },
+                {
+                  placeName: '원조 갯벌장어구이',
+                  title: '오후 12:30 · 초지진 근처 원조 갯벌장어구이 점심',
+                  desc: '강화도 갯벌에서 자라 쫄깃하고 담백한 풍미가 일품인 갯벌장어로 든든하게 영양을 보충합니다. 정갈한 시골 밑반찬과의 조합이 환상적이에요.'
+                },
+                {
+                  placeName: '강화씨사이드리조트 루지',
+                  title: '오후 2:30 · 강화씨사이드리조트 익스트림 루지 레이싱',
+                  desc: '아시아 최장 코스를 자랑하는 루지 트랙을 질주하며 서해 바다 전망과 시원한 바람을 만끽합니다. 아이도 어른도 시간 가는 줄 모르는 코스예요.'
+                },
+                {
+                  placeName: '조양방직',
+                  title: '오후 4:30 · 방직공장을 개조한 초대형 레트로 카페 조양방직',
+                  desc: '한국 근대 방직공장의 역사와 수천 점의 골동품 인테리어가 어우러진 조양방직에서 시그니처 베이커리와 커피를 즐기며 사진을 남깁니다.'
+                },
+                {
+                  placeName: '동막해변',
+                  title: '오후 6:30 · 동막해변 서해 낙조 감상 & 오션뷰 펜션 체크인',
+                  desc: '세계 5대 갯벌로 꼽히는 동막해변의 붉은 일몰을 감상한 뒤 바다가 한눈에 내려다보이는 숙소에 체크인해 하루를 포근하게 마무리합니다.'
+                }
+              ]
+            : [
+                {
+                  placeName: (region || kw) + ' 가볼만한곳',
+                  title: '오전 10:00 · ' + (region || kw) + ' 대표 명소 산책 및 첫 일정 시작',
+                  desc: (region || kw) + '에서 가장 상징적이고 뷰가 아름다운 명소에 도착해 맑은 공기를 마시며 여유롭게 사진을 남깁니다.'
+                },
+                {
+                  placeName: (region || kw) + ' 맛집',
+                  title: '오후 12:30 · 동선상 가장 가까운 ' + (region || kw) + ' 현지인 점심 맛집',
+                  desc: '네이버 플레이스 후기 평점이 검증된 로컬 대표 식당에서 지역 특산 식재료로 정성껏 차려낸 든든한 점심을 즐깁니다.'
+                },
+                {
+                  placeName: (region || kw) + ' 액티비티',
+                  title: '오후 2:30 · 가족·연인과 함께 즐기는 ' + (region || kw) + ' 이색 체험 & 액티비티',
+                  desc: '지역 축제 또는 체험장에서 지루할 틈 없이 활기찬 시간을 보내며 특별한 추억을 만듭니다.'
+                },
+                {
+                  placeName: (region || kw) + ' 카페',
+                  title: '오후 4:30 · 풍경이 탁 트인 ' + (region || kw) + ' 시그니처 뷰 카페',
+                  desc: '자연 경관이 한눈에 들어오는 로컬 감성 카페에서 시그니처 음료와 디저트를 맛보며 여행의 여유를 충전합니다.'
+                },
+                {
+                  placeName: (region || kw) + ' 숙소',
+                  title: '오후 6:30 · 붉은 노을 포인트 감상 & 숙소 체크인',
+                  desc: '아름다운 일몰을 감상한 후 아늑한 숙소로 이동해 편안한 힐링의 밤을 보냅니다.'
+                }
+              ]),
           proTip: '하루에 5~6곳을 무리하게 채우기보다 오전 명소 1곳 + 점심 + 오후 휴식 스팟 1~2곳 정도로 여유를 두어야 아이·부모님과 함께하는 여행 만족도가 훨씬 높아집니다.'
         },
         pairings: [
@@ -1699,7 +1732,8 @@
           isTravel
             ? `2. 국내여행 글 작성 시:
    - [지역명 엄수]: 지정된 지역([${targetRegion}])과 무관한 다른 도시(예: 김포시 등)는 본문과 키워드에서 완전히 배제하세요.
-   - [네이버 플레이스 실존 검증 업체 소개]: 동선상 방문하는 식당, 카페, 숙소, 액티비티(루지 등)는 네이버 플레이스 방문자 후기가 많고 평점이 검증된 실제 상호명을 콕 집어 언급하고, 대표 메뉴와 생생한 이용 꿀팁을 소개하세요.
+   - [네이버 플레이스 실존 검증 업체 소개]: 동선상 방문하는 식당, 카페, 숙소, 액티비티(루지 등)는 네이버 플레이스 방문자 후기가 많고 평점이 검증된 '실제 실존 상호명(예: 조양방직, 강화루지, 동막해변, 교동도 대룡시장)'을 콕 집어 언급하세요.
+   - [네이버 지도 검색 연동 필수]: 독자가 클릭 시 네이버 지도에서 바로 장소를 볼 수 있도록, recipe.steps의 각 항목에 "placeName"(실제 상호명/명소명 단어만 정확히) 필드를 반드시 분리하여 출력하세요. 절대로 "오션뷰 맛집 및 휴식", "대룡시장 탐방", "1단계" 같은 추상적 설명구나 동사형 어미를 placeName에 넣지 마세요!
    - [최신 축제/이벤트]: 현재 날짜(${currentMonthStr}) 기준 진행 중이거나 예정된 축제/이벤트를 일정의 하이라이트로 포함하세요.`
             : '2. 맛집 탐방 글 작성 시, 실제 식당의 대표 시그니처 메뉴명, 가격대, 첫 입 먹었을 때의 식감과 풍미, 기본 밑반찬 퀄리티, 주차 팁과 웨이팅 피하는 시간대를 구체적인 실제 팩트로 풀어내세요.',
           '3. Google 검색으로 실제 확인된 최신 정보(실존 상호명, 위치, 메뉴, 가격, 축제 일정, 주차)를 반영해 공백 제외 2,000~3,000자 수준의 풍성한 장문으로 작성하세요.',
@@ -1727,11 +1761,11 @@
           '    "meta": "추천 대상 · 소요 시간 · 핵심 요약",',
           '    "ingredients": ["체크포인트 1 (주차/예약)", "체크포인트 2 (축제/대표메뉴)", "체크포인트 3 (준비물/시간)"],',
           '    "steps": [',
-          '      {"title": "오전 10:00 · 대표 명소/관광지 상호명 (예: 강화 평화전망대)", "desc": "구체적인 위치, 추천 이유, 포토존, 주차 팁 2~3문장"},',
-          '      {"title": "오후 12:30 · 네이버 고평점 점심 맛집 상호명 (예: 원조 갯벌장어)", "desc": "실제 상호명, 대표 시그니처 메뉴명과 가격, 솔직 맛평가, 웨이팅 팁"},',
-          '      {"title": "오후 2:30 · 이색 액티비티 체험 또는 지역 축제 (예: 강화 루지)", "desc": "실제 업체명, 체험 소요시간, 할인 예매 팁, 현장 분위기"},',
-          '      {"title": "오후 4:30 · 뷰가 탁 트인 감성 로컬 카페 (예: 조양방직)", "desc": "실제 상호명, 시그니처 음료/디저트, 감성 인테리어와 좌석 팁"},',
-          '      {"title": "오후 6:30 · 일몰 감상 및 추천 숙소 체크인 (예: 동막해변 & 오션뷰 펜션)", "desc": "노을 감상 포인트 및 만족도 높은 숙소 상호명과 바비큐/휴식 팁"}',
+          '      {"placeName": "실제 상호명/명소명 (예: 강화 평화전망대)", "title": "오전 10:00 · 강화 평화전망대 관람", "desc": "구체적인 위치, 추천 이유, 포토존, 주차 팁 2~3문장"},',
+          '      {"placeName": "실제 음식점 상호명 (예: 원조 갯벌장어구이)", "title": "오후 12:30 · 원조 갯벌장어구이 점심", "desc": "실제 상호명, 대표 시그니처 메뉴명과 가격, 솔직 맛평가, 웨이팅 팁"},',
+          '      {"placeName": "실제 체험/액티비티 업체명 (예: 강화씨사이드리조트 루지)", "title": "오후 2:30 · 강화씨사이드리조트 루지 체험", "desc": "실제 업체명, 체험 소요시간, 할인 예매 팁, 현장 분위기"},',
+          '      {"placeName": "실제 카페 상호명 (예: 조양방직)", "title": "오후 4:30 · 조양방직 레트로 감성 카페", "desc": "실제 상호명, 시그니처 음료/디저트, 감성 인테리어와 좌석 팁"},',
+          '      {"placeName": "실제 해변/숙소 상호명 (예: 동막해변)", "title": "오후 6:30 · 동막해변 서해 낙조 감상", "desc": "노을 감상 포인트 및 만족도 높은 숙소 상호명과 바비큐/휴식 팁"}',
           '    ],',
           '    "proTip": "파워블로거만의 현장 비밀 꿀팁 (웨이팅 단축, 포토존, 무료 주차 등)"',
           '  },',
@@ -1841,7 +1875,14 @@
               ingredients: Array.isArray(parsed.recipe.ingredients) && parsed.recipe.ingredients.length
                 ? parsed.recipe.ingredients
                 : fallback.recipe.ingredients,
-              steps: parsed.recipe.steps,
+              steps: parsed.recipe.steps.map((st, sIdx) => {
+                const autoPlace = cleanSpotSearchTerm(st, targetRegion);
+                return {
+                  placeName: st.placeName ? cleanSpotSearchTerm(st.placeName, targetRegion) : autoPlace,
+                  title: st.title || (labels.stepPrefix + ' ' + (sIdx + 1)),
+                  desc: st.desc || ''
+                };
+              }),
               proTip: parsed.recipe.proTip || fallback.recipe.proTip
             }
           : fallback.recipe,
@@ -2813,10 +2854,20 @@
   
   /* ── Travel & Foodspot Route Map Visualizer Helpers ── */
   function cleanSpotSearchTerm(stepOrTitle, defaultRegion) {
+    const reg = (defaultRegion || '').trim();
+
+    // 1. If explicit placeName property exists
+    if (typeof stepOrTitle === 'object' && stepOrTitle !== null && stepOrTitle.placeName) {
+      let p = String(stepOrTitle.placeName).trim();
+      p = p.replace(/\s*(및|그리고|와|과)\s*(휴식|체험|산책|관람|식사|힐링|투어|포토타임).*$/g, '');
+      p = p.replace(/(탐방|관람|방문|체험|즐기기|코스|투어|일정|동선|휴식)$/g, '').trim();
+      if (p.length >= 2 && !p.includes('단계')) return p;
+    }
+
     const rawTitle = typeof stepOrTitle === 'string' ? stepOrTitle : (stepOrTitle?.title || '');
     const desc = typeof stepOrTitle === 'string' ? '' : (stepOrTitle?.desc || '');
 
-    // 1. Clean up title
+    // 2. Clean up title
     let s = String(rawTitle)
       .replace(/^[①②③④⑤\d.\s-]+/, '')
       .replace(/(오전|오후|아침|점심|저녁|낮|새벽|\d{1,2}시|\d{1,2}:\d{2}|DAY\s*\d|DAY\d|코스\s*\d|STEP\s*\d|COURSE\s*\d|\d단계|단계)/gi, '')
@@ -2824,13 +2875,16 @@
       .replace(/[·:,-]+$/, '')
       .trim();
 
-    // Check delimited parts
+    // Delimited parts
     const parts = s.split(/[·\-:]/).map(p => p.trim()).filter(Boolean);
     let candidate = parts[0] || '';
-    candidate = candidate.replace(/(관람|방문|체험|즐기기|코스|총정리|추천|산책|식사|투어)$/g, '').trim();
+    candidate = candidate
+      .replace(/\s*(및|그리고|와|과)\s*(휴식|체험|산책|관람|식사|힐링|투어|포토타임).*$/g, '')
+      .replace(/(탐방|관람|방문|체험|즐기기|코스|총정리|추천|산책|식사|투어|포토타임|인증샷)$/g, '')
+      .trim();
 
     const isGeneric = !candidate
-      || /^(단계|코스|시간대|일정|장소|스팟|맛집|카페|명소|식사|점심|저녁|아침|휴식|숙소|체크인|귀가|관광|출발|첫\s*일정|주말\s*나들이)$/.test(candidate)
+      || /^(단계|코스|시간대|일정|장소|스팟|식사|점심|저녁|아침|휴식|체크인|귀가|관광|출발|첫\s*일정|주말\s*나들이)$/.test(candidate)
       || candidate.length < 2
       || candidate.includes('단계');
 
@@ -2838,29 +2892,51 @@
       return candidate;
     }
 
-    // 2. If title was generic (e.g. '1단계'), look into desc for quotes or location keywords
-    if (desc) {
-      const quoteMatch = desc.match(/['"「『\[]([^'"」』\]]{2,20})['"」』\]]/);
-      if (quoteMatch && quoteMatch[1]) {
-        const q = quoteMatch[1].trim().replace(/(관람|방문|체험|즐기기|코스|총정리|추천)$/g, '').trim();
-        if (!q.includes('단계') && q.length >= 2) return q;
-      }
-
-      const spotMatch = desc.match(/([가-힣A-Za-z0-9]{2,12}(전망대|루지|방직|해변|해수욕장|사찰|온천|성당|시장|공원|수목원|마을|카페|식당|갈비|장어|국수|펜션|리조트|호텔|요새|돈대|박물관|미술관|생태공원|자연휴양림))/);
-      if (spotMatch && spotMatch[1]) {
-        return spotMatch[1].trim();
-      }
+    // 3. Look for quoted spot in title or desc
+    const fullText = rawTitle + ' ' + desc;
+    const quoteMatch = fullText.match(/['"「『\[]([^'"」』\]]{2,20})['"」』\]]/);
+    if (quoteMatch && quoteMatch[1]) {
+      let q = quoteMatch[1].trim()
+        .replace(/\s*(및|그리고|와|과)\s*(휴식|체험|산책|관람|식사|힐링|투어).*$/g, '')
+        .replace(/(탐방|관람|방문|체험|즐기기|코스|총정리|추천)$/g, '')
+        .trim();
+      if (!q.includes('단계') && q.length >= 2) return q;
     }
 
-    return defaultRegion || '추천 명소';
+    // 4. Known spot patterns in Korea
+    const spotMatch = fullText.match(/([가-힣A-Za-z0-9]{2,12}(전망대|루지|방직|대룡시장|어시장|수산시장|해변|해수욕장|사찰|온천|성당|시장|공원|수목원|마을|카페|식당|갈비|장어|국수|펜션|리조트|호텔|요새|돈대|박물관|미술관|생태공원|자연휴양림|레포츠))/);
+    if (spotMatch && spotMatch[1]) {
+      return spotMatch[1].trim();
+    }
+
+    return reg || '여행지';
   }
 
   function getNaverMapUrl(spotName, region) {
     const reg = (region || '').trim();
     let spot = (spotName || '').trim();
 
+    // Strip trailing narrative/activity words
+    spot = spot
+      .replace(/\s*(및|그리고|와|과)\s*(휴식|체험|산책|관람|식사|힐링|투어|포토타임).*$/g, '')
+      .replace(/(탐방|관람|방문|체험|즐기기|코스|총정리|추천|산책|식사|투어)$/g, '')
+      .trim();
+
+    // Specific landmark mappings
+    if (spot.includes('동막해변') && spot.includes('맛집')) {
+      spot = '동막해변 맛집';
+    } else if (spot.includes('교동도') && spot.includes('대룡시장')) {
+      spot = '교동도 대룡시장';
+    } else if (spot.includes('오션뷰 맛집') || spot === '맛집' || spot === '현지인 맛집') {
+      spot = '맛집';
+    } else if (spot.includes('감성 카페') || spot === '카페') {
+      spot = '카페';
+    } else if (spot.includes('숙소') || spot.includes('펜션 체크인')) {
+      spot = '숙소';
+    }
+
     if (!spot || spot === '단계' || spot.includes('단계') || spot.length < 2) {
-      spot = reg || '국내여행';
+      spot = reg || '여행지';
     }
 
     let query = spot;
@@ -2869,8 +2945,6 @@
     }
 
     query = query.replace(/\s*단계\s*$/g, '').trim();
-    if (!query) query = reg || '국내여행';
-
     return 'https://map.naver.com/v5/search/' + encodeURIComponent(query);
   }
 
