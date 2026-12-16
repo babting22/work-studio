@@ -248,7 +248,10 @@
 
               <!-- SEO Keywords -->
               <div class="flex flex-col gap-xs">
-                <label for="main-keyword" class="font-label text-label-md text-light-on-surface-variant">대표 검색 키워드 (SEO)</label>
+                <div class="flex items-center justify-between">
+                  <label for="main-keyword" class="font-label text-label-md text-light-on-surface-variant">대표 검색 키워드 (SEO)</label>
+                  <button type="button" id="clearSubKeywordsBtn" class="text-label-sm text-light-error hover:underline">키워드 전체 초기화</button>
+                </div>
                 <input id="main-keyword" type="text" placeholder="예: 유기농 떡국떡, 난각번호 1번 유정란" class="w-full px-md py-sm rounded bg-light-surface-container-low border border-light-outline-variant text-light-on-surface font-body text-body-md focus:outline-none focus:border-light-primary focus:ring-1 focus:ring-light-primary">
                 <div id="subKeywordChips" class="flex flex-wrap gap-xs pt-xs"></div>
                 <form id="subKeywordForm" class="flex gap-xs pt-xs">
