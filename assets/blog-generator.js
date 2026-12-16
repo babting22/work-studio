@@ -1736,7 +1736,10 @@
           '1. 딱딱한 가이드나 설명서 어조("~에 대해 알아보겠습니다", "1단계, 2단계")는 절대 금지! 진짜 내가 직접 그 지역/식당에 다녀와서 친구나 이웃에게 생생하게 들려주는 다정하고 신뢰감 넘치는 한국어 해요체 블로그 문체로 작성하세요.',
           isTravel
             ? `2. 국내여행 글 작성 시 (★파워블로거 핵심 원칙):
-   - [단일 실존 업체 콕 집어 지정]: 액티비티, 맛집, 카페 등 모든 스팟은 네이버 플레이스에서 방문자 후기가 가장 많고 평점이 높은 '실존하는 단 하나의 대표 상호명'을 확정 추천하세요. "다양한 맛집들이 있으니 골라보세요" 같은 무책임한 표현 절대 금지!
+   - [단일 실존 업체 콕 집어 지정 (★가상 상호명 절대 금지)]:
+     * 네이버 플레이스에서 방문자 후기가 가장 많고 평점이 검증된 '실존하는 단 하나의 정식 등록 상호명'(예: 강화씨사이드리조트, 조양방직, 전등사, 강화더리미장어마을 등)을 명확히 확정 지정하세요.
+     * "다양한 맛집들이 있으니 골라보세요" 같은 무책임한 표현 절대 금지!
+     * [환각·합성 상호명 절대 금지]: "국화저수지알토속마늘장어"처럼 지명, 식재료, 수식어를 임의로 짜깁기한 가상의 상호명을 지어내지 마세요. 네이버 지도에 실제로 검색되는 정식 상호명만 사용해야 합니다.
    - [지리적 최단 순차 동선 (지그재그 금지)]: 코스 1 ➜ 2 ➜ 3 ➜ 4 ➜ 5는 차량 이동 순서대로 지리적으로 가장 가까운 인근 스팟끼리 자연스럽게 연결되어야 합니다. 마니산 갔다가 바다 갔다가 다시 산으로 가는 역주행 낭비 동선은 절대 금지합니다.
    - [지역명 엄수]: 지정된 지역([${targetRegion}])과 무관한 다른 도시(예: 김포시 등)는 본문과 키워드에서 완전히 배제하세요.
    - [네이버 지도 검색 연동 필수]: 독자가 클릭 시 네이버 지도에서 해당 업체를 바로 볼 수 있도록, recipe.steps의 각 항목에 "placeName"(실제 상호명/명소명 단어만 정확히, 예: "강화씨사이드리조트 루지", "원조 갯벌장어구이", "조양방직") 필드를 반드시 분리하여 출력하세요. 절대로 "오션뷰 맛집 및 휴식", "대룡시장 탐방", "1단계" 같은 추상적 설명구나 동사형 어미를 placeName에 넣지 마세요!
@@ -2910,7 +2913,7 @@
     }
 
     // 4. Known spot patterns in Korea
-    const spotMatch = fullText.match(/([가-힣A-Za-z0-9]{2,12}(전망대|루지|방직|대룡시장|어시장|수산시장|해변|해수욕장|사찰|온천|성당|시장|공원|수목원|마을|카페|식당|갈비|장어|국수|펜션|리조트|호텔|요새|돈대|박물관|미술관|생태공원|자연휴양림|레포츠))/);
+    const spotMatch = fullText.match(/([가-힣A-Za-z0-9]{2,14}(전망대|루지|방직|대룡시장|어시장|수산시장|해변|해수욕장|사찰|온천|성당|시장|공원|수목원|마을|카페|식당|갈비|장어|국수|펜션|리조트|호텔|요새|돈대|박물관|미술관|생태공원|자연휴양림|레포츠))/);
     if (spotMatch && spotMatch[1]) {
       return spotMatch[1].trim();
     }
@@ -2934,19 +2937,24 @@
     } else if (spot.includes('교동도') && spot.includes('대룡시장')) {
       spot = '교동도 대룡시장';
     } else if (spot.includes('오션뷰 맛집') || spot === '맛집' || spot === '현지인 맛집') {
-      spot = '맛집';
+      spot = reg ? (reg + ' 맛집') : '맛집';
     } else if (spot.includes('감성 카페') || spot === '카페') {
-      spot = '카페';
+      spot = reg ? (reg + ' 카페') : '카페';
     } else if (spot.includes('숙소') || spot.includes('펜션 체크인')) {
-      spot = '숙소';
+      spot = reg ? (reg + ' 숙소') : '숙소';
     }
 
     if (!spot || spot === '단계' || spot.includes('단계') || spot.length < 2) {
       spot = reg || '여행지';
     }
 
+    // Redundant region strip:
+    // If spot is already a specific landmark (e.g. '조양방직', '강화더리미장어마을', '전등사', '동막해변'),
+    // searching '조양방직' directly opens the single official business card on Naver Map,
+    // whereas '강화도 조양방직' lists multiple competing businesses around Ganghwa!
+    const isGenericKeyword = /^(맛집|카페|숙소|여행지|가볼만한곳|액티비티|펜션|호텔|체험)$/.test(spot);
     let query = spot;
-    if (reg && !spot.includes(reg)) {
+    if (reg && !spot.includes(reg) && isGenericKeyword) {
       query = reg + ' ' + spot;
     }
 
@@ -2954,7 +2962,7 @@
     return 'https://map.naver.com/v5/search/' + encodeURIComponent(query);
   }
 
-    function renderRouteSvgVisual(spots, region) {
+  function renderRouteSvgVisual(spots, region) {
     if (!spots || !spots.length) return '';
     const N = spots.length;
     const W = 800;
@@ -2997,9 +3005,9 @@
         </g>`;
     });
 
-    const sName = (region ? region + ' ' : '') + spots[0].cleanSpot;
-    const eName = (region ? region + ' ' : '') + spots[spots.length - 1].cleanSpot;
-    const directionsUrl = 'https://map.naver.com/v5/directions/-/-/' + encodeURIComponent(sName) + '/' + encodeURIComponent(eName) + '/car';
+    const sName = spots[0].cleanSpot;
+    const eName = spots[spots.length - 1].cleanSpot;
+    const directionsUrl = 'https://map.naver.com/p/directions/-/-/' + encodeURIComponent(sName) + '/' + encodeURIComponent(eName) + '/-/car';
 
     return `
       <div style="width:100%;overflow-x:auto;border-radius:12px;background:linear-gradient(135deg, #0F172A 0%, #1E293B 100%);padding:14px 8px;margin:10px 0;box-shadow:0 4px 14px rgba(0,0,0,0.2);">
@@ -3039,9 +3047,9 @@
       return { idx: i + 1, rawTitle, cleanSpot, mapUrl };
     });
 
-    const sName = (region ? region + ' ' : '') + spots[0].cleanSpot;
-    const eName = (region ? region + ' ' : '') + spots[spots.length - 1].cleanSpot;
-    const directionsUrl = 'https://map.naver.com/v5/directions/-/-/' + encodeURIComponent(sName) + '/' + encodeURIComponent(eName) + '/car';
+    const sName = spots[0].cleanSpot;
+    const eName = spots[spots.length - 1].cleanSpot;
+    const directionsUrl = 'https://map.naver.com/p/directions/-/-/' + encodeURIComponent(sName) + '/' + encodeURIComponent(eName) + '/-/car';
 
     const cardsHtml = spots.map((sp, i) =>
       '<div class="flex-1 min-w-[130px] p-sm rounded-lg bg-light-surface-container-lowest border border-light-outline-variant shadow-xs flex flex-col gap-xs relative group hover:border-light-primary transition-all">' +
@@ -3092,9 +3100,9 @@
       return { idx: i + 1, rawTitle, cleanSpot, mapUrl };
     });
 
-    const sName = (region ? region + ' ' : '') + spots[0].cleanSpot;
-    const eName = (region ? region + ' ' : '') + spots[spots.length - 1].cleanSpot;
-    const directionsUrl = 'https://map.naver.com/v5/directions/-/-/' + encodeURIComponent(sName) + '/' + encodeURIComponent(eName) + '/car';
+    const sName = spots[0].cleanSpot;
+    const eName = spots[spots.length - 1].cleanSpot;
+    const directionsUrl = 'https://map.naver.com/p/directions/-/-/' + encodeURIComponent(sName) + '/' + encodeURIComponent(eName) + '/-/car';
 
     const cellsHtml = spots.map((sp, i) =>
       '<td style="width:' + Math.round(100 / spots.length) + '%;background-color:#FFFFFF;padding:12px 10px;border:1px solid #C2C8BF;vertical-align:top;text-align:center;">' +
