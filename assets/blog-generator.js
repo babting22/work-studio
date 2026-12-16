@@ -1727,11 +1727,11 @@
           '    "meta": "추천 대상 · 소요 시간 · 핵심 요약",',
           '    "ingredients": ["체크포인트 1 (주차/예약)", "체크포인트 2 (축제/대표메뉴)", "체크포인트 3 (준비물/시간)"],',
           '    "steps": [',
-          '      {"title": "1코스 / 1단계", "desc": "구체적인 시간, 장소, 생생한 후기 팁 2문장 이상"},',
-          '      {"title": "2코스 / 2단계", "desc": "구체적인 맛/분위기/현장 디테일"},',
-          '      {"title": "3코스 / 3단계", "desc": "구체적인 체험/축제/식사 팁"},',
-          '      {"title": "4코스 / 4단계", "desc": "인근 감성 카페나 휴식 코스"},',
-          '      {"title": "5코스 / 5단계", "desc": "일몰/야경 또는 귀가 전 필수 코스"}',
+          '      {"title": "오전 10:00 · 대표 명소/관광지 상호명 (예: 강화 평화전망대)", "desc": "구체적인 위치, 추천 이유, 포토존, 주차 팁 2~3문장"},',
+          '      {"title": "오후 12:30 · 네이버 고평점 점심 맛집 상호명 (예: 원조 갯벌장어)", "desc": "실제 상호명, 대표 시그니처 메뉴명과 가격, 솔직 맛평가, 웨이팅 팁"},',
+          '      {"title": "오후 2:30 · 이색 액티비티 체험 또는 지역 축제 (예: 강화 루지)", "desc": "실제 업체명, 체험 소요시간, 할인 예매 팁, 현장 분위기"},',
+          '      {"title": "오후 4:30 · 뷰가 탁 트인 감성 로컬 카페 (예: 조양방직)", "desc": "실제 상호명, 시그니처 음료/디저트, 감성 인테리어와 좌석 팁"},',
+          '      {"title": "오후 6:30 · 일몰 감상 및 추천 숙소 체크인 (예: 동막해변 & 오션뷰 펜션)", "desc": "노을 감상 포인트 및 만족도 높은 숙소 상호명과 바비큐/휴식 팁"}',
           '    ],',
           '    "proTip": "파워블로거만의 현장 비밀 꿀팁 (웨이팅 단축, 포토존, 무료 주차 등)"',
           '  },',
@@ -2188,7 +2188,7 @@
     if (p.recipe) {
       lines.push(`■ 3. ${p.recipe.title}`);
       if (isTopic && (state.topic?.category === "travel" || state.topic?.category === "foodspot") && (p.recipe.steps || []).length) {
-        const routeSpots = (p.recipe.steps || []).map((st, i) => (i + 1) + "코스: " + cleanSpotSearchTerm(st.title, state.topic.region) + " (" + getNaverMapUrl(cleanSpotSearchTerm(st.title, state.topic.region), state.topic.region) + ")").join(" ➜ ");
+        const routeSpots = (p.recipe.steps || []).map((st, i) => (i + 1) + "코스: " + cleanSpotSearchTerm(st, state.topic.region) + " (" + getNaverMapUrl(cleanSpotSearchTerm(st, state.topic.region), state.topic.region) + ")").join(" ➜ ");
         lines.push(`[🗺️ 추천 여행 동선 로드맵] ${routeSpots}`);
         lines.push("");
       }
@@ -2812,22 +2812,65 @@
 
   
   /* ── Travel & Foodspot Route Map Visualizer Helpers ── */
-  function cleanSpotSearchTerm(title, defaultRegion) {
-    if (!title) return defaultRegion || '';
-    let s = String(title)
+  function cleanSpotSearchTerm(stepOrTitle, defaultRegion) {
+    const rawTitle = typeof stepOrTitle === 'string' ? stepOrTitle : (stepOrTitle?.title || '');
+    const desc = typeof stepOrTitle === 'string' ? '' : (stepOrTitle?.desc || '');
+
+    // 1. Clean up title
+    let s = String(rawTitle)
       .replace(/^[①②③④⑤\d.\s-]+/, '')
-      .replace(/(오전|오후|아침|점심|저녁|낮|새벽|\d{1,2}시|\d{1,2}:\d{2}|DAY\s*\d|DAY\d|코스\s*\d|STEP\s*\d|COURSE\s*\d)/gi, '')
+      .replace(/(오전|오후|아침|점심|저녁|낮|새벽|\d{1,2}시|\d{1,2}:\d{2}|DAY\s*\d|DAY\d|코스\s*\d|STEP\s*\d|COURSE\s*\d|\d단계|단계)/gi, '')
       .replace(/^[·\s:,-]+/, '')
       .replace(/[·:,-]+$/, '')
       .trim();
+
+    // Check delimited parts
     const parts = s.split(/[·\-:]/).map(p => p.trim()).filter(Boolean);
-    if (parts.length > 0) s = parts[0];
-    s = s.replace(/(관람|방문|체험|즐기기|코스|총정리|추천)$/g, '').trim();
-    return s || title;
+    let candidate = parts[0] || '';
+    candidate = candidate.replace(/(관람|방문|체험|즐기기|코스|총정리|추천|산책|식사|투어)$/g, '').trim();
+
+    const isGeneric = !candidate
+      || /^(단계|코스|시간대|일정|장소|스팟|맛집|카페|명소|식사|점심|저녁|아침|휴식|숙소|체크인|귀가|관광|출발|첫\s*일정|주말\s*나들이)$/.test(candidate)
+      || candidate.length < 2
+      || candidate.includes('단계');
+
+    if (!isGeneric) {
+      return candidate;
+    }
+
+    // 2. If title was generic (e.g. '1단계'), look into desc for quotes or location keywords
+    if (desc) {
+      const quoteMatch = desc.match(/['"「『\[]([^'"」』\]]{2,20})['"」』\]]/);
+      if (quoteMatch && quoteMatch[1]) {
+        const q = quoteMatch[1].trim().replace(/(관람|방문|체험|즐기기|코스|총정리|추천)$/g, '').trim();
+        if (!q.includes('단계') && q.length >= 2) return q;
+      }
+
+      const spotMatch = desc.match(/([가-힣A-Za-z0-9]{2,12}(전망대|루지|방직|해변|해수욕장|사찰|온천|성당|시장|공원|수목원|마을|카페|식당|갈비|장어|국수|펜션|리조트|호텔|요새|돈대|박물관|미술관|생태공원|자연휴양림))/);
+      if (spotMatch && spotMatch[1]) {
+        return spotMatch[1].trim();
+      }
+    }
+
+    return defaultRegion || '추천 명소';
   }
 
   function getNaverMapUrl(spotName, region) {
-    const query = spotName ? (region && !spotName.includes(region) ? (region + ' ' + spotName) : spotName) : (region || '국내여행');
+    const reg = (region || '').trim();
+    let spot = (spotName || '').trim();
+
+    if (!spot || spot === '단계' || spot.includes('단계') || spot.length < 2) {
+      spot = reg || '국내여행';
+    }
+
+    let query = spot;
+    if (reg && !spot.includes(reg)) {
+      query = reg + ' ' + spot;
+    }
+
+    query = query.replace(/\s*단계\s*$/g, '').trim();
+    if (!query) query = reg || '국내여행';
+
     return 'https://map.naver.com/v5/search/' + encodeURIComponent(query);
   }
 
@@ -2835,7 +2878,7 @@
     if (!Array.isArray(steps) || !steps.length) return '';
     const spots = steps.map((st, i) => {
       const rawTitle = st.title || '';
-      const cleanSpot = cleanSpotSearchTerm(rawTitle, region);
+      const cleanSpot = cleanSpotSearchTerm(st, region);
       const mapUrl = getNaverMapUrl(cleanSpot, region);
       return { idx: i + 1, rawTitle, cleanSpot, mapUrl };
     });
@@ -2862,7 +2905,7 @@
             '<span class="font-label text-[12px] text-light-on-surface-variant">동선 낭비 없는 추천 순서 · 클릭 시 네이버 지도 바로 연결</span>' +
           '</div>' +
         '</div>' +
-        '<a href="https://map.naver.com/v5/search/' + encodeURIComponent(region || '국내여행') + '" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-md bg-light-surface border border-light-outline-variant text-[12px] font-bold text-light-primary hover:bg-light-surface-container-high transition-colors inline-flex items-center gap-1">' +
+        '<a href="' + getNaverMapUrl('', region) + '" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-md bg-light-surface border border-light-outline-variant text-[12px] font-bold text-light-primary hover:bg-light-surface-container-high transition-colors inline-flex items-center gap-1">' +
           '<span class="material-symbols-outlined text-[14px]">near_me</span>' + safeText(region || '전체 지역') + ' 지도 보기' +
         '</a>' +
       '</div>' +
@@ -2876,7 +2919,7 @@
     if (!Array.isArray(steps) || !steps.length) return '';
     const spots = steps.map((st, i) => {
       const rawTitle = st.title || '';
-      const cleanSpot = cleanSpotSearchTerm(rawTitle, region);
+      const cleanSpot = cleanSpotSearchTerm(st, region);
       const mapUrl = getNaverMapUrl(cleanSpot, region);
       return { idx: i + 1, rawTitle, cleanSpot, mapUrl };
     });
