@@ -76,9 +76,9 @@
     },
     travel: {
       name: '국내 여행',
-      defaultTitle: '강릉 1박 2일 가족 여행 코스 & 현지인 맛집 총정리',
-      defaultRegion: '강원도 강릉 · 아이 동반 가족/커플',
-      defaultNotes: '안목해변 커피거리, 경포대, 중앙시장 먹거리, 주차·동선 꿀팁',
+      defaultTitle: '강화도 1박 2일 가족 여행 코스 & 현지인 맛집 총정리',
+      defaultRegion: '인천 강화도 · 가족/커플',
+      defaultNotes: '대표 명소, 현지인 맛집, 뷰 좋은 카페, 주차·동선 꿀팁',
       sec3Eyebrow: 'TIME-TABLE 추천 여행 코스',
       sec3ListTitle: '여행 전 필수 준비물 · 체크',
       stepPrefix: 'COURSE',
@@ -1524,7 +1524,9 @@
     const meta = TOPIC_CATEGORY_META[cat] || TOPIC_CATEGORY_META.foodspot;
     const titleText = (topic?.title || meta.defaultTitle).trim();
     const region = (topic?.region || meta.defaultRegion).trim();
-    const notes = (topic?.notes || meta.defaultNotes).trim();
+    const rawNotes = (topic?.notes || meta.defaultNotes).trim();
+    const isStaleGangneungNote = /안목해변|경포대/.test(rawNotes) && !/강릉/.test(region + ' ' + kw);
+    const notes = isStaleGangneungNote ? '대표 명소, 현지인 맛집, 뷰 좋은 카페, 주차·동선 꿀팁' : rawNotes;
     const kw = (mainKeyword || '').trim() || deriveTopicMainKeyword(topic);
     const intel = buildTopicBuiltInIntel(topic, kw);
 
@@ -6558,12 +6560,17 @@
         if (!Array.isArray(metaRaw.reviewQueue)) metaRaw.reviewQueue = [];
         if (!Array.isArray(metaRaw.agentLogs)) metaRaw.agentLogs = [];
 
+        const isTopicMode = state.sourceMode === 'topic';
         let target = reviewIdParam ? metaRaw.reviewQueue.find(r => r.id === reviewIdParam) : null;
         if (!target && curName) {
           const norm = s => String(s || '').toLowerCase().replace(/\s+/g, '');
-          target = metaRaw.reviewQueue.find(r => norm(r.productName) === norm(curName) || norm(r.productName).includes(norm(curName)));
+          target = metaRaw.reviewQueue.find(r => {
+            if (isTopicMode && r.sourceMode !== 'topic' && r.productBrand !== '독립 주제') return false;
+            return norm(r.productName) === norm(curName) || norm(r.productName).includes(norm(curName));
+          });
         }
-        if (!target && metaRaw.reviewQueue.length) {
+        // Only fall back to an existing pending_review item in product mode — NEVER hijack a product (egg) ZIP item for an independent topic!
+        if (!target && !isTopicMode && metaRaw.reviewQueue.length) {
           target = metaRaw.reviewQueue.find(r => r.status === 'pending_review') || metaRaw.reviewQueue[0];
         }
 
@@ -6581,7 +6588,9 @@
           target = {
             id: `rev_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
             productName: curName,
-            productBrand: state.sourceMode === 'topic' ? '독립 주제' : (state.linkedProduct?.productBrand || ''),
+            productBrand: isTopicMode ? '독립 주제' : (state.linkedProduct?.productBrand || ''),
+            sourceMode: state.sourceMode,
+            topicCategory: isTopicMode ? (state.topic?.category || 'travel') : '',
             createdAt: nowIso,
             createdLabel: nowLbl,
             privacy: 'public',
@@ -6599,9 +6608,17 @@
           target.editedBlogDraft = JSON.parse(JSON.stringify(state.post || {}));
           target.editedBlogDraft.naverCategory = targetNaverCat;
           target.editedBlogDraft.sourceMode = state.sourceMode;
+          target.editedBlogDraft.topicCategory = isTopicMode ? (state.topic?.category || 'travel') : '';
+          target.editedBlogDraft.includeBrandCta = !isTopicMode || Boolean(state.topic?.includeBrandCta);
+          target.sourceMode = state.sourceMode;
+          target.topicCategory = isTopicMode ? (state.topic?.category || 'travel') : '';
           target.naverCategory = targetNaverCat;
-          if (state.sourceMode === 'topic' && Array.isArray(state.topic?.images) && state.topic.images.length) {
-            target.editedBlogImages = state.topic.images.slice(0, 5);
+          if (isTopicMode) {
+            // Strictly clear any stale product ZIP path so old product (egg) studio cards NEVER leak into topic blog posts!
+            target.files = {};
+            if (Array.isArray(state.topic?.images) && state.topic.images.length) {
+              target.editedBlogImages = state.topic.images.slice(0, 5);
+            }
           }
           if (tagsStr) target.publishTags = tagsStr;
           target.naverBlogMode = target.naverBlogMode || 'publish';
