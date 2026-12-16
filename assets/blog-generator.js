@@ -3133,12 +3133,20 @@
   }
 
   function inferStepCategory(step) {
-    const text = ((step?.title || '') + ' ' + (step?.desc || '') + ' ' + (step?.placeName || ''));
-    if (/(점심|저녁|식사|맛집|장어|회|국수|갈비|한정식|시장|먹거리|식당)/.test(text)) return 'food';
-    if (/(카페|커피|디저트|베이커리|브런치)/.test(text)) return 'cafe';
-    if (/(루지|액티비티|체험|레포츠|온천|스파|테마파크)/.test(text)) return 'activity';
-    if (/(일몰|낙조|노을|숙소|체크인|펜션|해변|해수욕장)/.test(text)) return 'sunset';
-    return 'spot';
+    // Check placeName FIRST so transition phrases in title (e.g. "루지에서 해안도로 타고 동막해변 일몰") never misclassify the destination!
+    const placeOnly = String(step?.placeName || '').trim();
+    const matchCat = (s) => {
+      if (/(해변|해수욕장|일몰|낙조|노을|숙소|체크인|펜션|호텔)/.test(s)) return 'sunset';
+      if (/(카페|방직|커피|디저트|베이커리|브런치)/.test(s)) return 'cafe';
+      if (/(장어|맛집|식당|갈비|국수|횟집|회센터|어시장|풍물시장|대룡시장|시장|먹거리|점심|저녁|식사)/.test(s)) return 'food';
+      if (/(루지|씨사이드|액티비티|체험|레포츠|온천|스파|테마파크|우주센터|곤돌라|케이블카)/.test(s)) return 'activity';
+      if (/(사찰|전등사|보문사|전망대|돈대|광성보|초지진|고려궁지|마니산|정원|공원|성당|유적|박물관)/.test(s)) return 'spot';
+      return '';
+    };
+    const fromPlace = matchCat(placeOnly);
+    if (fromPlace) return fromPlace;
+    const fromAll = matchCat((step?.title || '') + ' ' + (step?.desc || ''));
+    return fromAll || 'spot';
   }
 
   function pickFallbackVerifiedSpot(steps, idx, region) {
@@ -3976,7 +3984,7 @@
 
   function isCleanSafePhotoTitle(title) {
     const t = String(title || '');
-    return !/(north\s*korea|dprk|pyongyang|kim\s*jong|coin|banknote|currency|\bwon\b|stamp|flag|coat\s*of\s*arms|map\b|logo|icon|diagram|chart|floor\s*plan|pdf|scan|poster|screenshot|mugshot)/i.test(t);
+    return !/(north\s*korea|dprk|pyongyang|kim\s*jong|san\s*francisco|california|powell|market\s*street|trolley|tram|streetcar|london|paris|europe|new\s*york|coin|banknote|currency|\bwon\b|stamp|flag|coat\s*of\s*arms|map\b|logo|icon|diagram|chart|floor\s*plan|pdf|scan|poster|screenshot|mugshot|portrait|\bman\b|\bwoman\b|old\s*man|people|person)/i.test(t);
   }
 
   async function remoteImageToDataUrl(imgUrl) {
@@ -4069,7 +4077,8 @@
       const candidates = [];
       for (const item of items) {
         if (!isCommercialSafeLicense(item.license)) continue;
-        if (!isCleanSafePhotoTitle(item.title || '')) continue;
+        const tagStr = Array.isArray(item.tags) ? item.tags.map(t => t?.name || '').join(' ') : '';
+        if (!isCleanSafePhotoTitle((item.title || '') + ' ' + tagStr)) continue;
         const imgUrl = item.thumbnail || item.url;
         if (!imgUrl || usedUrls.has(imgUrl)) continue;
         const licLabel = formatSafeLicenseLabel(item.license);
@@ -4102,7 +4111,6 @@
     if (spotName && spotName.length >= 2) wmQueries.push(spotName);
     if (/장어|더리미/.test(spotName)) wmQueries.push('장어구이');
     if (/풍물시장|대룡시장|시장/.test(spotName)) wmQueries.push('전통시장');
-    if (/강화/.test(region || spotName) && cat === 'spot') wmQueries.push('Ganghwa Island');
 
     for (const q of wmQueries) {
       const hit = await searchWikimediaSafePhoto(q, usedUrls);
@@ -4113,15 +4121,15 @@
       }
     }
 
-    // 2. Fallback to Openverse official CC0 / CC-BY commercial-safe wide photographs
+    // 2. Fallback to Openverse official CC0 / CC-BY visually clean, close-up/nature-only photographs (NO foreign streets/trams!)
     const ovQueriesByCat = {
-      cafe: ['coffee cafe', 'latte bakery', 'cafe interior'],
-      food: ['grilled fish', 'asian dinner', 'noodle soup'],
-      activity: ['cable car', 'mountain gondola', 'hiking trail'],
-      sunset: ['beach sunset', 'ocean sunset', 'coastal sunset'],
-      spot: ['korean temple', 'scenic coast', 'mountain view']
+      cafe: ['latte coffee cup', 'pastry coffee', 'espresso cup'],
+      food: ['grilled seafood', 'asian dinner', 'noodle bowl'],
+      activity: ['mountain gondola', 'hiking mountain', 'forest trail'],
+      sunset: ['ocean sunset beach', 'sea sunset', 'coastal sunset'],
+      spot: ['korean temple', 'mountain coast', 'forest trail']
     };
-    const ovQueries = ovQueriesByCat[cat] || ['scenic korea', 'coffee cafe', 'beach sunset'];
+    const ovQueries = ovQueriesByCat[cat] || ['mountain coast', 'latte coffee cup', 'ocean sunset beach'];
     for (const q of ovQueries) {
       const hit = await searchOpenverseSafePhoto(q, usedUrls);
       if (hit) {
@@ -4131,8 +4139,8 @@
       }
     }
 
-    // Final broad Wikimedia fallback
-    const lastHit = await searchWikimediaSafePhoto('Ganghwa Island', usedUrls) || await searchOpenverseSafePhoto('ocean sunset', usedUrls);
+    // Final broad safe fallback
+    const lastHit = await searchOpenverseSafePhoto('ocean sunset beach', usedUrls);
     if (lastHit) {
       usedUrls.add(lastHit.url);
       const dataUrl = await remoteImageToDataUrl(lastHit.url);
@@ -4354,6 +4362,7 @@
               id: `blog-safe-${step.slot}-${Date.now()}-${i}`,
               name: step.name,
               src: safeHit.src,
+              origUrl: safeHit.url,
               slot: step.slot,
               courseIndex: Number.isInteger(step.courseIndex) ? step.courseIndex : undefined,
               placeName: step.placeName || '',
@@ -4580,6 +4589,7 @@
                   <div class="relative rounded-md overflow-hidden border border-light-outline-variant bg-light-surface-container-low">
                     <img src="${safeText(coursePhoto.src)}" alt="${safeText(coursePlace)}" class="w-full max-h-[340px] object-cover block">
                     <span class="absolute top-2 left-2 px-2 py-0.5 rounded bg-black/65 text-white font-label text-[11px] font-bold">📸 코스 ${idx + 1} · ${safeText(coursePlace)}</span>
+                    <button type="button" data-swap-course-photo="${idx}" class="absolute top-2 right-2 px-2 py-0.5 rounded bg-black/70 hover:bg-black/90 text-white font-label text-[11px] font-bold cursor-pointer">🔄 다른 사진</button>
                     ${coursePhoto.license ? `<span class="absolute bottom-2 right-2 px-2 py-0.5 rounded bg-emerald-700/85 text-white font-label text-[10px] font-bold">🛡️ ${safeText(coursePhoto.license)} 상업적 안전</span>` : ''}
                   </div>
                   ${coursePhoto.creditText ? `<figcaption class="font-label text-[11px] text-light-on-surface-variant px-1">📷 ${safeText(coursePhoto.creditText)}</figcaption>` : ''}
@@ -4791,6 +4801,54 @@
           }
         });
       }
+
+      canvas.querySelectorAll('[data-swap-course-photo]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const idx = Number(btn.dataset.swapCoursePhoto);
+          const st = p.recipe.steps[idx];
+          if (!st) return;
+          btn.disabled = true;
+          btn.textContent = '🔍 교체 중…';
+          try {
+            const imgs = Array.isArray(state.topic.images) ? state.topic.images : [];
+            const used = new Set(imgs.map(im => im?.origUrl || im?.src).filter(Boolean));
+            const spotName = cleanSpotSearchTerm(st, state.topic.region || state.mainKeyword);
+            const hit = await fetchCopyrightSafeCoursePhoto({ placeName: spotName, stepObj: st }, state.topic.region || state.mainKeyword, state.topic.category, used);
+            if (hit && hit.src) {
+              const slotKeys = ['hero', 'freshness', 'recipe', 'origin', 'delivery'];
+              const safeSpot = spotName.replace(/[\\/:*?"<>|\s]+/g, '').slice(0, 14) || ('스팟' + (idx + 1));
+              const nextImg = {
+                id: `blog-safe-swap-${Date.now()}-${idx}`,
+                name: `코스${idx + 1}_${safeSpot}`,
+                src: hit.src,
+                origUrl: hit.url,
+                slot: slotKeys[idx] || ('course' + (idx + 1)),
+                courseIndex: idx,
+                placeName: spotName,
+                license: hit.license,
+                creator: hit.creator,
+                sourceName: hit.sourceName,
+                creditText: hit.creditText,
+                isAiGenerated: true
+              };
+              const targetIdx = imgs.findIndex(im => im?.courseIndex === idx);
+              if (targetIdx >= 0) imgs[targetIdx] = nextImg;
+              else imgs[idx] = nextImg;
+              state.topic.images = imgs;
+              if (!Array.isArray(state.post.captions)) state.post.captions = [];
+              state.post.captions[idx] = `코스 ${idx + 1} · ${spotName} (${hit.creditText})`;
+              renderAll();
+              saveBlogDraft(true);
+              showToast(`코스 ${idx + 1} (${spotName}) 사진을 다른 저작권 안전 실사로 교체했습니다!`);
+            } else {
+              showToast('추가로 교체할 무료 사진을 찾지 못했습니다.');
+            }
+          } finally {
+            btn.disabled = false;
+            btn.textContent = '🔄 다른 사진';
+          }
+        });
+      });
     }
   }
 
