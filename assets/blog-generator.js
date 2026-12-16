@@ -3953,9 +3953,198 @@
     throw new Error(lastErr || '이미지 생성 모델 호출 실패');
   }
 
+  /* ── 100% Commercial Copyright-Safe Free Photo Engine (Wikimedia Commons + Openverse CC0/CC-BY) ── */
+  function isCommercialSafeLicense(lic) {
+    const s = String(lic || '').trim();
+    if (!s) return false;
+    // Strictly block NonCommercial (NC), NoDerivatives (ND), Fair Use, Copyrighted
+    if (/(^|[^a-z])(nc|nd)([^a-z]|$)|non-?commercial|no-?deriv|fair\s*use|copyrighted|all\s*rights|restricted/i.test(s)) {
+      return false;
+    }
+    return /^(cc0|pdm|public\s*domain|pd\b|by(-sa)?$|cc[\s-]*by([\s-]*sa)?(\s+\d(\.\d)?)?|공공누리\s*제?1유형|kogl\s*type\s*1)/i.test(s);
+  }
+
+  function formatSafeLicenseLabel(lic) {
+    const s = String(lic || '').trim();
+    const low = s.toLowerCase();
+    if (low === 'cc0') return 'CC0';
+    if (low === 'pdm' || low.includes('public domain') || low === 'pd') return 'Public Domain (CC0)';
+    if (low === 'by') return 'CC BY';
+    if (low === 'by-sa') return 'CC BY-SA';
+    return s;
+  }
+
+  function isCleanSafePhotoTitle(title) {
+    const t = String(title || '');
+    return !/(north\s*korea|dprk|pyongyang|kim\s*jong|coin|banknote|currency|\bwon\b|stamp|flag|coat\s*of\s*arms|map\b|logo|icon|diagram|chart|floor\s*plan|pdf|scan|poster|screenshot|mugshot)/i.test(t);
+  }
+
+  async function remoteImageToDataUrl(imgUrl) {
+    try {
+      const res = await fetch(imgUrl, { mode: 'cors' });
+      if (!res.ok) return imgUrl;
+      const blob = await res.blob();
+      if (!blob || blob.size < 1000) return imgUrl;
+      const objUrl = URL.createObjectURL(blob);
+      try {
+        const img = await new Promise((resolve, reject) => {
+          const el = new Image();
+          el.onload = () => resolve(el);
+          el.onerror = reject;
+          el.src = objUrl;
+        });
+        const maxW = 1080;
+        const scale = img.naturalWidth > maxW ? (maxW / img.naturalWidth) : 1;
+        const w = Math.max(1, Math.round(img.naturalWidth * scale));
+        const h = Math.max(1, Math.round(img.naturalHeight * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+        return canvas.toDataURL('image/jpeg', 0.84);
+      } finally {
+        URL.revokeObjectURL(objUrl);
+      }
+    } catch {
+      return imgUrl;
+    }
+  }
+
+  async function searchWikimediaSafePhoto(query, usedUrls) {
+    try {
+      const url = 'https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrnamespace=6&gsrlimit=10&gsrsearch=' +
+        encodeURIComponent(query) +
+        '&prop=imageinfo&iiprop=url|size|mime|extmetadata&iiurlwidth=1200';
+      const res = await fetch(url);
+      if (!res.ok) return null;
+      const data = await res.json();
+      const pages = Object.values(data?.query?.pages || {});
+      const candidates = [];
+      for (const p of pages) {
+        const info = p.imageinfo?.[0];
+        if (!info || info.mime !== 'image/jpeg') continue;
+        if ((info.width || 0) < 600 || (info.height || 0) < 350) continue;
+        if (info.width < info.height * 0.8) continue;
+        if (!isCleanSafePhotoTitle(p.title || '')) continue;
+        const meta = info.extmetadata || {};
+        const rawLic = meta.LicenseShortName?.value || '';
+        if (!isCommercialSafeLicense(rawLic)) continue;
+        const imgUrl = info.thumburl || info.url;
+        if (!imgUrl || usedUrls.has(imgUrl)) continue;
+        const licLabel = formatSafeLicenseLabel(rawLic);
+        const rawArtist = String(meta.Artist?.value || 'Wikimedia Commons')
+          .replace(/<[^>]+>/g, '')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 36) || 'Wikimedia Commons';
+        const isCc0 = /cc0|public\s*domain/i.test(licLabel);
+        candidates.push({
+          url: imgUrl,
+          license: licLabel,
+          creator: rawArtist,
+          sourceName: 'Wikimedia Commons',
+          isCc0,
+          creditText: isCc0
+            ? '무료 상업적 이용 가능 (Wikimedia Commons · CC0)'
+            : `출처: ${rawArtist} (${licLabel} · Wikimedia Commons)`
+        });
+      }
+      candidates.sort((a, b) => (b.isCc0 ? 1 : 0) - (a.isCc0 ? 1 : 0));
+      return candidates[0] || null;
+    } catch {
+      return null;
+    }
+  }
+
+  async function searchOpenverseSafePhoto(query, usedUrls) {
+    try {
+      const url = 'https://api.openverse.org/v1/images/?q=' +
+        encodeURIComponent(query) +
+        '&license=cc0,pdm,by,by-sa&category=photograph&aspect_ratio=wide&page_size=10';
+      const res = await fetch(url);
+      if (!res.ok) return null;
+      const data = await res.json();
+      const items = Array.isArray(data?.results) ? data.results : [];
+      const candidates = [];
+      for (const item of items) {
+        if (!isCommercialSafeLicense(item.license)) continue;
+        if (!isCleanSafePhotoTitle(item.title || '')) continue;
+        const imgUrl = item.thumbnail || item.url;
+        if (!imgUrl || usedUrls.has(imgUrl)) continue;
+        const licLabel = formatSafeLicenseLabel(item.license);
+        const creator = String(item.creator || 'Openverse').trim().slice(0, 36) || 'Openverse';
+        const isCc0 = /cc0|public\s*domain/i.test(licLabel);
+        candidates.push({
+          url: imgUrl,
+          license: licLabel,
+          creator,
+          sourceName: 'Openverse',
+          isCc0,
+          creditText: isCc0
+            ? `무료 상업적 이용 가능 (${licLabel} · Openverse)`
+            : `출처: ${creator} (${licLabel} · Openverse)`
+        });
+      }
+      candidates.sort((a, b) => (b.isCc0 ? 1 : 0) - (a.isCc0 ? 1 : 0));
+      return candidates[0] || null;
+    } catch {
+      return null;
+    }
+  }
+
+  async function fetchCopyrightSafeCoursePhoto(stepMeta, region, topicCat, usedUrls) {
+    const spotName = String(stepMeta.placeName || '').trim();
+    const cat = stepMeta.stepObj ? inferStepCategory(stepMeta.stepObj) : (topicCat === 'foodspot' ? 'food' : 'spot');
+
+    // 1. Try Wikimedia Commons first for exact real Korean landmarks & traditional foods
+    const wmQueries = [];
+    if (spotName && spotName.length >= 2) wmQueries.push(spotName);
+    if (/장어|더리미/.test(spotName)) wmQueries.push('장어구이');
+    if (/풍물시장|대룡시장|시장/.test(spotName)) wmQueries.push('전통시장');
+    if (/강화/.test(region || spotName) && cat === 'spot') wmQueries.push('Ganghwa Island');
+
+    for (const q of wmQueries) {
+      const hit = await searchWikimediaSafePhoto(q, usedUrls);
+      if (hit) {
+        usedUrls.add(hit.url);
+        const dataUrl = await remoteImageToDataUrl(hit.url);
+        return Object.assign({}, hit, { src: dataUrl });
+      }
+    }
+
+    // 2. Fallback to Openverse official CC0 / CC-BY commercial-safe wide photographs
+    const ovQueriesByCat = {
+      cafe: ['coffee cafe', 'latte bakery', 'cafe interior'],
+      food: ['grilled fish', 'asian dinner', 'noodle soup'],
+      activity: ['cable car', 'mountain gondola', 'hiking trail'],
+      sunset: ['beach sunset', 'ocean sunset', 'coastal sunset'],
+      spot: ['korean temple', 'scenic coast', 'mountain view']
+    };
+    const ovQueries = ovQueriesByCat[cat] || ['scenic korea', 'coffee cafe', 'beach sunset'];
+    for (const q of ovQueries) {
+      const hit = await searchOpenverseSafePhoto(q, usedUrls);
+      if (hit) {
+        usedUrls.add(hit.url);
+        const dataUrl = await remoteImageToDataUrl(hit.url);
+        return Object.assign({}, hit, { src: dataUrl });
+      }
+    }
+
+    // Final broad Wikimedia fallback
+    const lastHit = await searchWikimediaSafePhoto('Ganghwa Island', usedUrls) || await searchOpenverseSafePhoto('ocean sunset', usedUrls);
+    if (lastHit) {
+      usedUrls.add(lastHit.url);
+      const dataUrl = await remoteImageToDataUrl(lastHit.url);
+      return Object.assign({}, lastHit, { src: dataUrl });
+    }
+    return null;
+  }
+
   async function generateBlogPhotosWithGemini() {
     const apiKey = (localStorage.getItem(API_KEY_STORAGE) || '').trim();
-    if (!apiKey) {
+    const isTopicInitial = state.sourceMode === 'topic';
+    if (!apiKey && !isTopicInitial) {
       showToast('AI 실사 사진 생성을 위해 좌측 [Gemini API 키 설정]에 키를 먼저 입력해 주세요.');
       const apiBtn = document.getElementById('sidebar-api-btn');
       if (apiBtn) apiBtn.click();
@@ -4038,6 +4227,7 @@
             slot: slotKeys[idx] || ('course' + (idx + 1)),
             courseIndex: idx,
             placeName: spotName,
+            stepObj: st,
             name: `코스${idx + 1}_${safeSpot}`,
             caption: `코스 ${idx + 1} · ${spotName}`,
             prompt: buildCoursePhotoPrompt(st, idx)
@@ -4113,32 +4303,72 @@
     const generated = keepUserHero ? [{ ...existingUploaded, slot: 'hero' }] : [];
     const targetPlan = keepUserHero ? plan.slice(1) : plan;
     let okCount = 0;
+    let usedFreeSafeFallback = !apiKey && isTopic;
+    const usedSafeUrls = new Set();
 
     try {
       for (let i = 0; i < targetPlan.length; i++) {
         const step = targetPlan[i];
-        label.textContent = isCourseSyncedPlan
-          ? `코스 ${(step.courseIndex ?? i) + 1} (${step.placeName}) 생성 중 (${i + 1}/${targetPlan.length})…`
-          : `생성 중 (${i + 1}/${targetPlan.length})…`;
-        try {
-          const dataUrl = await callGeminiSingleBlogPhoto(apiKey, step.prompt, i === 0 && !isTopic ? refSrc : null);
-          generated.push({
-            id: `blog-ai-${step.slot}-${Date.now()}-${i}`,
-            name: step.name,
-            src: dataUrl,
-            slot: step.slot,
-            courseIndex: Number.isInteger(step.courseIndex) ? step.courseIndex : undefined,
-            placeName: step.placeName || '',
-            isAiGenerated: true
-          });
-          if (isCourseSyncedPlan && step.caption) {
-            if (!Array.isArray(state.post.captions)) state.post.captions = [];
-            state.post.captions[step.courseIndex ?? i] = step.caption;
+        label.textContent = usedFreeSafeFallback
+          ? `저작권 안전 실사 검색 (${i + 1}/${targetPlan.length})…`
+          : (isCourseSyncedPlan
+              ? `코스 ${(step.courseIndex ?? i) + 1} (${step.placeName}) 생성 중 (${i + 1}/${targetPlan.length})…`
+              : `생성 중 (${i + 1}/${targetPlan.length})…`);
+
+        if (!usedFreeSafeFallback) {
+          try {
+            const dataUrl = await callGeminiSingleBlogPhoto(apiKey, step.prompt, i === 0 && !isTopic ? refSrc : null);
+            generated.push({
+              id: `blog-ai-${step.slot}-${Date.now()}-${i}`,
+              name: step.name,
+              src: dataUrl,
+              slot: step.slot,
+              courseIndex: Number.isInteger(step.courseIndex) ? step.courseIndex : undefined,
+              placeName: step.placeName || '',
+              isAiGenerated: true
+            });
+            if (isCourseSyncedPlan && step.caption) {
+              if (!Array.isArray(state.post.captions)) state.post.captions = [];
+              state.post.captions[step.courseIndex ?? i] = step.caption;
+            }
+            okCount++;
+            continue;
+          } catch (err) {
+            const errMsg = String(err?.message || '');
+            const isBillingOrQuota = /402|429|403|credit|depleted|quota|billing/i.test(errMsg);
+            if (isTopic && isBillingOrQuota) {
+              usedFreeSafeFallback = true;
+              label.textContent = `무료 저작권 안전 실사 전환 (${i + 1}/${targetPlan.length})…`;
+            } else {
+              showToast(`AI 사진 생성 오류: ${errMsg}`);
+              if (i === 0) break;
+              continue;
+            }
           }
-          okCount++;
-        } catch (err) {
-          showToast(`AI 사진 생성 오류: ${err.message}`);
-          if (i === 0) break;
+        }
+
+        if (usedFreeSafeFallback && isTopic) {
+          const safeHit = await fetchCopyrightSafeCoursePhoto(step, regionRaw || cleanName, topicCat, usedSafeUrls);
+          if (safeHit && safeHit.src) {
+            generated.push({
+              id: `blog-safe-${step.slot}-${Date.now()}-${i}`,
+              name: step.name,
+              src: safeHit.src,
+              slot: step.slot,
+              courseIndex: Number.isInteger(step.courseIndex) ? step.courseIndex : undefined,
+              placeName: step.placeName || '',
+              license: safeHit.license,
+              creator: safeHit.creator,
+              sourceName: safeHit.sourceName,
+              creditText: safeHit.creditText,
+              isAiGenerated: true
+            });
+            if (isCourseSyncedPlan && step.caption) {
+              if (!Array.isArray(state.post.captions)) state.post.captions = [];
+              state.post.captions[step.courseIndex ?? i] = `${step.caption} (${safeHit.creditText})`;
+            }
+            okCount++;
+          }
         }
       }
 
@@ -4150,9 +4380,13 @@
         }
         renderAll();
         saveBlogDraft(true);
-        showToast(isCourseSyncedPlan
-          ? `코스 1~${okCount} 맞춤 실사 이미지 ${okCount}장을 생성해 각 코스에 자동 배치했습니다!`
-          : `블로그용 실사 이미지 ${okCount}장을 생성하고 동기화했습니다! 이제 크롬 확장으로 네이버에 바로 삽입할 수 있습니다.`);
+        showToast(usedFreeSafeFallback
+          ? `✅ 저작권 안전 무료 실사(CC0·CC BY 상업적 이용 가능) ${okCount}장을 찾아 코스별 배치 & 출처 표기까지 완료했습니다!`
+          : (isCourseSyncedPlan
+              ? `코스 1~${okCount} 맞춤 실사 이미지 ${okCount}장을 생성해 각 코스에 자동 배치했습니다!`
+              : `블로그용 실사 이미지 ${okCount}장을 생성하고 동기화했습니다! 이제 크롬 확장으로 네이버에 바로 삽입할 수 있습니다.`));
+      } else if (usedFreeSafeFallback) {
+        showToast('무료 저작권 안전 실사 검색에 일시적 네트워크 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.');
       }
     } finally {
       btn.disabled = false;
@@ -4346,7 +4580,9 @@
                   <div class="relative rounded-md overflow-hidden border border-light-outline-variant bg-light-surface-container-low">
                     <img src="${safeText(coursePhoto.src)}" alt="${safeText(coursePlace)}" class="w-full max-h-[340px] object-cover block">
                     <span class="absolute top-2 left-2 px-2 py-0.5 rounded bg-black/65 text-white font-label text-[11px] font-bold">📸 코스 ${idx + 1} · ${safeText(coursePlace)}</span>
+                    ${coursePhoto.license ? `<span class="absolute bottom-2 right-2 px-2 py-0.5 rounded bg-emerald-700/85 text-white font-label text-[10px] font-bold">🛡️ ${safeText(coursePhoto.license)} 상업적 안전</span>` : ''}
                   </div>
+                  ${coursePhoto.creditText ? `<figcaption class="font-label text-[11px] text-light-on-surface-variant px-1">📷 ${safeText(coursePhoto.creditText)}</figcaption>` : ''}
                 </figure>
               ` : ''}
             </li>`;
