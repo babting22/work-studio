@@ -4029,48 +4029,77 @@
     const directionsUrl = buildNaverMultiDirectionsUrl(spots, region);
     const interactiveUrl = buildInteractiveRoadmapPageUrl(spots, region, state?.post?.recipe?.title || state?.post?.title || '');
 
+    const spotSpan = (spots.length % 2 === 0) ? 1 : 2;
+    const totalCols = spots.length * spotSpan;
+    const halfSpan = totalCols / 2;
+
     const cellsHtml = spots.map((sp, i) => {
-      const badgeBg = i === 0 ? '#10B981' : (i === spots.length - 1 ? '#F43F5E' : '#2563EB');
-      return '<td style="width:' + Math.round(100 / spots.length) + '%;background-color:#FFFFFF;padding:12px 8px;border:1px solid #CBD5E1;vertical-align:top;text-align:center;">' +
-        '<span style="display:inline-block;padding:2px 8px;background-color:' + badgeBg + ';color:#FFFFFF;font-size:11px;font-weight:700;border-radius:10px;margin-bottom:6px;">' + sp.badgeLabel + ' · 코스 ' + sp.idx + '</span><br>' +
-        '<b style="font-size:13.5px;color:#0F172A;line-height:1.4;">' + safeText(sp.cleanSpot) + '</b><br>' +
-        '<div style="margin-top:8px;">' +
-          '<a href="' + sp.mapUrl + '" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:4px 8px;background-color:#EFF5ED;color:#00696B;font-size:11.5px;font-weight:700;text-decoration:none;border-radius:5px;border:1px solid #94A3B8;">' +
-            '📍 네이버 지도' +
-          '</a>' +
-        '</div>' +
+      const badgeColor = i === 0 ? '#059669' : (i === spots.length - 1 ? '#E11D48' : '#2563EB');
+      return '<td colspan="' + spotSpan + '" style="width:' + (100 / spots.length).toFixed(2) + '%;background-color:#FFFFFF;padding:14px 8px;border:1px solid #DDE6DE;vertical-align:top;text-align:center;line-height:1.55;">' +
+        '<span style="font-size:11px;font-weight:700;color:' + badgeColor + ';">● ' + sp.badgeLabel + ' · 코스 ' + sp.idx + '</span><br>' +
+        '<b style="font-size:13.5px;color:#111827;">' + safeText(sp.cleanSpot) + '</b><br>' +
+        '<a href="' + sp.mapUrl + '" target="_blank" rel="noopener noreferrer" style="font-size:11.5px;font-weight:700;">📍 네이버 지도</a>' +
       '</td>';
     }).join('');
 
-    const segButtonsHtml = spots.slice(0, -1).map((sp, i) => {
+    const segments = spots.slice(0, -1).map((sp, i) => {
       const next = spots[i + 1];
-      const segUrl = buildNaverMultiDirectionsUrl([sp, next], region);
-      const fromShort = i === 0 ? '출발' : String(i);
-      const toShort = (i + 1 === spots.length - 1) ? '도착' : String(i + 1);
-      return '<a href="' + segUrl + '" target="_blank" rel="noopener noreferrer" style="display:inline-block;margin:3px 4px;padding:5px 10px;background-color:#0284C7;color:#FFFFFF;font-size:12px;font-weight:700;text-decoration:none;border-radius:14px;">' +
-        '🚗 ' + fromShort + ' ➜ ' + toShort + ' (' + safeText(sp.cleanSpot) + ' → ' + safeText(next.cleanSpot) + ') 길찾기' +
-      '</a>';
-    }).join(' ');
+      return {
+        fromShort: i === 0 ? '출발' : String(i),
+        toShort: (i + 1 === spots.length - 1) ? '도착' : String(i + 1),
+        fromSpot: sp.cleanSpot,
+        toSpot: next.cleanSpot,
+        url: buildNaverMultiDirectionsUrl([sp, next], region)
+      };
+    });
 
-    return '<table border="1" cellspacing="0" cellpadding="8" style="width:100%;border-collapse:collapse;border:2px solid #0F172A;margin:14px 0;">' +
+    let segRowsHtml = '';
+    for (let i = 0; i < segments.length; i += 2) {
+      const left = segments[i];
+      const right = segments[i + 1];
+      if (right) {
+        segRowsHtml += '<tr>' +
+          '<td colspan="' + halfSpan + '" style="width:50%;background-color:#F8FAFC;padding:11px 12px;border:1px solid #DDE6DE;text-align:center;line-height:1.6;">' +
+            '<span style="font-size:11px;font-weight:700;color:#475569;">🚗 구간 ' + (i + 1) + ' · ' + left.fromShort + ' ➜ ' + left.toShort + '</span><br>' +
+            '<a href="' + left.url + '" target="_blank" rel="noopener noreferrer" style="font-size:12.5px;font-weight:700;">' + safeText(left.fromSpot) + ' → ' + safeText(left.toSpot) + ' 길찾기</a>' +
+          '</td>' +
+          '<td colspan="' + halfSpan + '" style="width:50%;background-color:#F8FAFC;padding:11px 12px;border:1px solid #DDE6DE;text-align:center;line-height:1.6;">' +
+            '<span style="font-size:11px;font-weight:700;color:#475569;">🚗 구간 ' + (i + 2) + ' · ' + right.fromShort + ' ➜ ' + right.toShort + '</span><br>' +
+            '<a href="' + right.url + '" target="_blank" rel="noopener noreferrer" style="font-size:12.5px;font-weight:700;">' + safeText(right.fromSpot) + ' → ' + safeText(right.toSpot) + ' 길찾기</a>' +
+          '</td>' +
+        '</tr>';
+      } else {
+        segRowsHtml += '<tr>' +
+          '<td colspan="' + totalCols + '" style="background-color:#F8FAFC;padding:11px 12px;border:1px solid #DDE6DE;text-align:center;line-height:1.6;">' +
+            '<span style="font-size:11px;font-weight:700;color:#475569;">🚗 구간 ' + (i + 1) + ' · ' + left.fromShort + ' ➜ ' + left.toShort + '</span><br>' +
+            '<a href="' + left.url + '" target="_blank" rel="noopener noreferrer" style="font-size:12.5px;font-weight:700;">' + safeText(left.fromSpot) + ' → ' + safeText(left.toSpot) + ' 길찾기</a>' +
+          '</td>' +
+        '</tr>';
+      }
+    }
+
+    return '<table border="1" cellspacing="0" cellpadding="8" style="width:100%;border-collapse:collapse;border:1px solid #C2C8BF;margin:16px 0;">' +
       '<tbody>' +
         '<tr>' +
-          '<td colspan="' + spots.length + '" style="background-color:#0F172A;color:#FFFFFF;padding:12px 14px;font-size:15px;font-weight:700;">' +
-            '🗺️ ' + safeText(region ? (region + ' 추천 여행 동선 로드맵') : '추천 여행 동선 로드맵') + ' (코스 1 ➜ ' + spots.length + ') &nbsp; ' +
-            (interactiveUrl ? '<a href="' + interactiveUrl + '" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:4px 10px;background-color:#2563EB;color:#FFFFFF;font-size:12.5px;font-weight:700;text-decoration:none;border-radius:6px;margin-right:6px;">🗺️ 인터랙티브 동선 로드맵 열기</a>' : '') +
-            '<a href="' + directionsUrl + '" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:4px 10px;background-color:#10B981;color:#FFFFFF;font-size:12.5px;font-weight:700;text-decoration:none;border-radius:6px;">🧭 네이버 전체 자동차 길찾기 열기</a>' +
+          '<td colspan="' + totalCols + '" style="background-color:#264631;color:#FFFFFF;padding:14px 16px;text-align:center;font-size:15px;font-weight:700;border:1px solid #264631;">' +
+            '🗺️ ' + safeText(region ? (region + ' 추천 여행 동선 로드맵') : '추천 여행 동선 로드맵') + ' · 코스 1 ➜ ' + spots.length +
           '</td>' +
         '</tr>' +
         '<tr>' +
-          cellsHtml +
+          '<td colspan="' + (interactiveUrl ? halfSpan : totalCols) + '" style="width:' + (interactiveUrl ? '50%' : '100%') + ';background-color:#ECFDF5;padding:12px 10px;border:1px solid #DDE6DE;text-align:center;line-height:1.6;">' +
+            '<span style="font-size:11.5px;font-weight:700;color:#065F46;">🧭 원클릭 전체 코스 안내</span><br>' +
+            '<a href="' + directionsUrl + '" target="_blank" rel="noopener noreferrer" style="font-size:13px;font-weight:700;">네이버 전체 자동차 길찾기 열기 ➜</a>' +
+          '</td>' +
+          (interactiveUrl
+            ? '<td colspan="' + halfSpan + '" style="width:50%;background-color:#EFF6FF;padding:12px 10px;border:1px solid #DDE6DE;text-align:center;line-height:1.6;">' +
+                '<span style="font-size:11.5px;font-weight:700;color:#1E40AF;">🗺️ 스튜디오 인터랙티브 지도</span><br>' +
+                '<a href="' + interactiveUrl + '" target="_blank" rel="noopener noreferrer" style="font-size:13px;font-weight:700;">실시간 동선 로드맵 화면 열기 ➜</a>' +
+              '</td>'
+            : '') +
         '</tr>' +
-        (segButtonsHtml
-          ? '<tr>' +
-              '<td colspan="' + spots.length + '" style="background-color:#F0F9FF;padding:10px 12px;border:1px solid #BAE6FD;text-align:center;line-height:1.8;">' +
-                '<div style="font-size:12px;font-weight:700;color:#0369A1;margin-bottom:4px;">구간별 네이버 자동차 길찾기 (원하는 구간을 클릭하세요)</div>' +
-                segButtonsHtml +
-              '</td>' +
-            '</tr>'
+        '<tr>' + cellsHtml + '</tr>' +
+        (segRowsHtml
+          ? '<tr><td colspan="' + totalCols + '" style="background-color:#F1F5F9;padding:8px 12px;border:1px solid #DDE6DE;text-align:center;font-size:12px;font-weight:700;color:#334155;">구간별 네이버 자동차 길찾기 — 원하는 이동 구간을 눌러 바로 출발하세요</td></tr>' + segRowsHtml
           : '') +
       '</tbody>' +
     '</table>';
