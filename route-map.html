@@ -352,16 +352,20 @@
       let pinSvg = '';
       nodes.forEach((nd, i) => {
         const cardY = (i % 2 === 0) ? 12 : 176;
-        const shortName = nd.name.length > 9 ? (nd.name.slice(0, 8) + '..') : nd.name;
+        const cardW = 144;
+        const cardX = Math.max(4, Math.min(W - cardW - 4, nd.x - Math.round(cardW / 2)));
+        const cardCx = cardX + Math.round(cardW / 2);
+        const shortName = nd.name.length > 12 ? (nd.name.slice(0, 11) + '..') : nd.name;
+        const nameFs = shortName.length >= 9 ? 10.5 : 11.5;
         pinSvg += `
           <a href="${esc(nd.mapUrl)}" xlink:href="${esc(nd.mapUrl)}" target="_blank" rel="noopener noreferrer" class="pin-link">
             <title>${esc(nd.name)} 네이버 지도 보기</title>
             <circle cx="${nd.x}" cy="${nd.y}" r="19" fill="${nd.color}" fill-opacity="0.26" />
             <circle cx="${nd.x}" cy="${nd.y}" r="13" fill="${nd.color}" stroke="#FFFFFF" stroke-width="2.5" />
             <text x="${nd.x}" y="${nd.y + 4}" text-anchor="middle" fill="#FFFFFF" font-size="10.5" font-weight="700">${esc(nd.badge)}</text>
-            <rect class="pin-card" x="${nd.x - 62}" y="${cardY}" width="124" height="36" rx="7" fill="#1E293B" stroke="#475569" stroke-width="1.2" />
-            <text x="${nd.x}" y="${cardY + 15}" text-anchor="middle" fill="#F8FAFC" font-size="11.5" font-weight="700">${esc(shortName)}</text>
-            <text x="${nd.x}" y="${cardY + 29}" text-anchor="middle" fill="#38BDF8" font-size="9.5" font-weight="600">코스 ${nd.idx} 지도 ➜</text>
+            <rect class="pin-card" x="${cardX}" y="${cardY}" width="${cardW}" height="36" rx="7" fill="#1E293B" stroke="#475569" stroke-width="1.2" />
+            <text x="${cardCx}" y="${cardY + 15}" text-anchor="middle" fill="#F8FAFC" font-size="${nameFs}" font-weight="700">${esc(shortName)}</text>
+            <text x="${cardCx}" y="${cardY + 29}" text-anchor="middle" fill="#38BDF8" font-size="9.5" font-weight="600">코스 ${nd.idx} 지도 ➜</text>
           </a>`;
       });
 
