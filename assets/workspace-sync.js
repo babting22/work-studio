@@ -379,7 +379,15 @@
     try {
       const parsed = JSON.parse(rawJson);
 
-      // Step 1: Strip backup originalSrc fields from uploaded images (keep composited/current src)
+      // Step 1: Strip backup originalSrc fields & heavy base64 images inside reviewQueue so workspace_meta NEVER exceeds 1 MiB
+      if (Array.isArray(parsed.reviewQueue)) {
+        parsed.reviewQueue = parsed.reviewQueue.map(item => {
+          if (!item || typeof item !== 'object') return item;
+          const copy = { ...item };
+          if (copy.editedBlogImages) delete copy.editedBlogImages;
+          return copy;
+        });
+      }
       if (Array.isArray(parsed.images)) {
         parsed.images = parsed.images.map(img => {
           const copy = { ...img };
@@ -404,6 +412,20 @@
             parsed.sections[secKey] = { ...parsed.sections[secKey], generatedImage: '' };
           }
         }
+        next = JSON.stringify(parsed);
+        if (utf8ByteLength(next) <= MAX_CLOUD_BYTES) return next;
+      }
+
+      // Step 2.5: For topic_blog_draft, if topic.images dataUrls exceed 910 KB, replace src with origUrl where available
+      if (parsed.topic && Array.isArray(parsed.topic.images)) {
+        parsed.topic.images = parsed.topic.images.map(img => {
+          if (!img || typeof img !== 'object') return img;
+          const copy = { ...img };
+          if (copy.origUrl && /^https?:\/\//i.test(copy.origUrl)) {
+            copy.src = copy.origUrl;
+          }
+          return copy;
+        });
         next = JSON.stringify(parsed);
         if (utf8ByteLength(next) <= MAX_CLOUD_BYTES) return next;
       }
