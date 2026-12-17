@@ -86,6 +86,7 @@
   let fbApp = null;
   let fbDb = null;
   let fbAuth = null;
+  let bootPromise = null;
   let unsubscribeSnapshot = null;
   let isApplyingRemote = false;
   let syncState = 'local'; // 'local' | 'connecting' | 'synced' | 'error'
@@ -94,6 +95,7 @@
   let failAttempts = 0;
   let lockedUntil = 0;
   const pushTimers = new Map();
+  const inFlightPushes = new Set();
   const remoteStampMap = new Map();
 
   /* ── Config Helpers ──────────────────────────────────────── */
@@ -553,10 +555,37 @@
     writeLocalStamp(SYNC_KEY_MAP[storageKey], new Date().toISOString());
     if (!fbDb || isApplyingRemote) return;
     if (pushTimers.has(storageKey)) clearTimeout(pushTimers.get(storageKey));
+    const delayMs = storageKey === 'ruah_workspace_meta_v1' ? 200 : 900;
     pushTimers.set(storageKey, setTimeout(() => {
       pushTimers.delete(storageKey);
-      pushStorageKeyToCloud(storageKey, rawValue);
-    }, 900));
+      inFlightPushes.add(storageKey);
+      Promise.resolve(pushStorageKeyToCloud(storageKey, rawValue)).finally(() => {
+        inFlightPushes.delete(storageKey);
+      });
+    }, delayMs));
+  }
+
+  async function pushKeyNow(storageKey) {
+    if (!SYNC_KEY_MAP[storageKey]) return { ok: false, error: '동기화 대상 키가 아닙니다.' };
+    if (!fbDb && bootPromise) {
+      try {
+        await Promise.race([bootPromise, new Promise(r => setTimeout(r, 6000))]);
+      } catch { /* ignore */ }
+    }
+    if (!fbDb) return { ok: false, error: 'Firebase 클라우드 연결이 아직 완료되지 않았습니다. 잠시 후 다시 눌러주세요.' };
+    if (pushTimers.has(storageKey)) {
+      clearTimeout(pushTimers.get(storageKey));
+      pushTimers.delete(storageKey);
+    }
+    const rawValue = localStorage.getItem(storageKey);
+    if (!rawValue) return { ok: false, error: '저장할 로컬 데이터가 없습니다.' };
+    inFlightPushes.add(storageKey);
+    try {
+      const ok = await pushStorageKeyToCloud(storageKey, rawValue);
+      return ok ? { ok: true } : { ok: false, error: syncMessage || '클라우드 저장 실패' };
+    } finally {
+      inFlightPushes.delete(storageKey);
+    }
   }
 
   function flushPendingCloudPushes() {
@@ -775,6 +804,7 @@
               const data = doc.data();
               const storageKey = DOC_TO_STORAGE_KEY[doc.id];
               if (!storageKey || !data || typeof data.payload !== 'string') return;
+              if (pushTimers.has(storageKey) || inFlightPushes.has(storageKey)) return;
               if (String(data.updatedBy || '').includes(clientSessionId.slice(-4))) return;
 
               const current = localStorage.getItem(storageKey);
@@ -1190,12 +1220,13 @@
   if (!isUnlocked()) {
     showLockScreen();
   } else {
-    bootCloudSync();
+    bootPromise = bootCloudSync();
   }
 
   window.RuahWorkspaceSync = {
     lockNow,
     openCloudModal,
+    pushKeyNow,
     pushAllLocalToCloud,
     pullAllFromCloud
   };
