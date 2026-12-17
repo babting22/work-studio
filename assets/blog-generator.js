@@ -3756,6 +3756,23 @@
     '</div>';
   }
 
+  function buildInteractiveRoadmapPageUrl(spots, region, title) {
+    if (!Array.isArray(spots) || !spots.length) return '';
+    const reg = String(region || '').trim();
+    const routeTitle = String(title || (reg ? (reg + ' 추천 여행 동선 로드맵') : '추천 여행 동선 로드맵')).trim().slice(0, 60);
+    const stopsParam = spots
+      .map(sp => {
+        const lat = sp.coords?.lat ?? sp.lat ?? '';
+        const lng = sp.coords?.lng ?? sp.lng ?? '';
+        return String(sp.cleanSpot || '').replace(/[|,]/g, ' ').trim() + ',' + lat + ',' + lng;
+      })
+      .join('|');
+    return 'https://babting22.github.io/work-studio/route-map.html?r=' +
+      encodeURIComponent(reg) +
+      '&t=' + encodeURIComponent(routeTitle) +
+      '&s=' + encodeURIComponent(stopsParam);
+  }
+
   function buildStructuredRouteMapData(steps, region) {
     if (!Array.isArray(steps) || !steps.length) return null;
     const rawSpots = steps.map((st, i) => {
@@ -3768,6 +3785,7 @@
     });
     const spots = evaluateRouteVerification(rawSpots);
     const fullDirectionsUrl = buildNaverMultiDirectionsUrl(spots, region);
+    const interactiveUrl = buildInteractiveRoadmapPageUrl(spots, region, state?.post?.recipe?.title || state?.post?.title || '');
     const segments = [];
     for (let i = 0; i < spots.length - 1; i++) {
       segments.push({
@@ -3783,6 +3801,7 @@
     return {
       region: String(region || '').trim(),
       fullDirectionsUrl,
+      interactiveUrl,
       spots: spots.map(sp => ({
         idx: sp.idx,
         badgeLabel: sp.badgeLabel,
@@ -3810,6 +3829,7 @@
     });
 
     const directionsUrl = buildNaverMultiDirectionsUrl(spots, region);
+    const interactiveUrl = buildInteractiveRoadmapPageUrl(spots, region, state?.post?.recipe?.title || state?.post?.title || '');
 
     const cellsHtml = spots.map((sp, i) => {
       const badgeBg = i === 0 ? '#10B981' : (i === spots.length - 1 ? '#F43F5E' : '#2563EB');
@@ -3839,6 +3859,7 @@
         '<tr>' +
           '<td colspan="' + spots.length + '" style="background-color:#0F172A;color:#FFFFFF;padding:12px 14px;font-size:15px;font-weight:700;">' +
             '🗺️ ' + safeText(region ? (region + ' 추천 여행 동선 로드맵') : '추천 여행 동선 로드맵') + ' (코스 1 ➜ ' + spots.length + ') &nbsp; ' +
+            (interactiveUrl ? '<a href="' + interactiveUrl + '" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:4px 10px;background-color:#2563EB;color:#FFFFFF;font-size:12.5px;font-weight:700;text-decoration:none;border-radius:6px;margin-right:6px;">🗺️ 인터랙티브 동선 로드맵 열기</a>' : '') +
             '<a href="' + directionsUrl + '" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:4px 10px;background-color:#10B981;color:#FFFFFF;font-size:12.5px;font-weight:700;text-decoration:none;border-radius:6px;">🧭 네이버 전체 자동차 길찾기 열기</a>' +
           '</td>' +
         '</tr>' +
