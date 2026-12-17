@@ -4060,7 +4060,7 @@
           el.onerror = reject;
           el.src = objUrl;
         });
-        const maxW = 1080;
+        const maxW = 840;
         const scale = img.naturalWidth > maxW ? (maxW / img.naturalWidth) : 1;
         const w = Math.max(1, Math.round(img.naturalWidth * scale));
         const h = Math.max(1, Math.round(img.naturalHeight * scale));
@@ -4069,7 +4069,7 @@
         canvas.height = h;
         const ctx = canvas.getContext('2d');
         ctx.drawImage(img, 0, 0, w, h);
-        return canvas.toDataURL('image/jpeg', 0.84);
+        return canvas.toDataURL('image/jpeg', 0.74);
       } finally {
         URL.revokeObjectURL(objUrl);
       }
@@ -6784,6 +6784,10 @@
         const metaRaw = JSON.parse(localStorage.getItem('ruah_workspace_meta_v1') || '{}') || {};
         if (!Array.isArray(metaRaw.reviewQueue)) metaRaw.reviewQueue = [];
         if (!Array.isArray(metaRaw.agentLogs)) metaRaw.agentLogs = [];
+        // Heal any previously bloated base64 editedBlogImages in reviewQueue so workspace_meta stays tiny (< 100 KB for Firestore 1 MiB limit!)
+        metaRaw.reviewQueue.forEach(item => {
+          if (item && item.editedBlogImages) delete item.editedBlogImages;
+        });
 
         let target = reviewIdParam ? metaRaw.reviewQueue.find(r => r.id === reviewIdParam) : null;
         if (!target && curName) {
@@ -6845,8 +6849,17 @@
           if (isTopicMode) {
             // Strictly clear any stale product ZIP path so old product (egg) studio cards NEVER leak into topic blog posts!
             target.files = {};
+            delete target.editedBlogImages;
+            // Store ONLY tiny lightweight image URL/metadata refs in workspace_meta (actual image data lives in topic_blog_draft doc!)
             if (Array.isArray(state.topic?.images) && state.topic.images.length) {
-              target.editedBlogImages = state.topic.images.slice(0, 5);
+              target.editedBlogImageRefs = state.topic.images.slice(0, 5).map((im, idx) => ({
+                name: im.name || `코스${idx + 1}_사진`,
+                origUrl: /^https?:\/\//i.test(im.origUrl || '') ? im.origUrl : (/^https?:\/\//i.test(im.src || '') ? im.src : ''),
+                courseIndex: Number.isInteger(im.courseIndex) ? im.courseIndex : idx,
+                placeName: im.placeName || '',
+                license: im.license || '',
+                creditText: im.creditText || ''
+              }));
             }
           }
           if (tagsStr) target.publishTags = tagsStr;
