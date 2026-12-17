@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>추천 여행 동선 인터랙티브 로드맵 — 밥상충전소</title>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Noto Sans KR", "Malgun Gothic", -apple-system, BlinkMacSystemFont, sans-serif;
+      background: linear-gradient(180deg, #0B1220 0%, #111827 55%, #0F172A 100%);
+      color: #F8FAFC;
+      min-height: 100vh;
+      padding: 20px 14px 48px;
+      -webkit-font-smoothing: antialiased;
+    }
+    .wrap {
+      max-width: 940px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .hero-card {
+      background: linear-gradient(135deg, #0F172A 0%, #1E293B 100%);
+      border: 1.5px solid #334155;
+      border-radius: 18px;
+      padding: 20px;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.4);
+    }
+    .hero-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid #334155;
+      margin-bottom: 12px;
+    }
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #34D399;
+      margin-bottom: 4px;
+    }
+    h1 {
+      font-size: clamp(18px, 3vw, 24px);
+      font-weight: 800;
+      color: #FFFFFF;
+      line-height: 1.3;
+    }
+    .sub {
+      font-size: 13px;
+      color: #94A3B8;
+      margin-top: 4px;
+    }
+    .cta-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 10px 16px;
+      border-radius: 10px;
+      background: #10B981;
+      color: #FFFFFF;
+      font-size: 13.5px;
+      font-weight: 800;
+      text-decoration: none;
+      box-shadow: 0 4px 14px rgba(16, 185, 129, 0.35);
+      transition: transform 120ms, background 120ms;
+    }
+    .btn-primary:hover { background: #059669; transform: translateY(-1px); }
+    .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: #1E293B;
+      border: 1px solid #475569;
+      color: #E2E8F0;
+      font-size: 13px;
+      font-weight: 700;
+      text-decoration: none;
+      transition: background 120ms;
+    }
+    .btn-secondary:hover { background: #334155; }
+    .svg-scroll {
+      width: 100%;
+      overflow-x: auto;
+      padding: 4px 0 8px;
+    }
+    .svg-inner {
+      min-width: 620px;
+    }
+    .route-seg-link { cursor: pointer; }
+    .route-seg-link:hover .route-seg-glow { stroke-opacity: 0.65; }
+    .route-seg-link:hover .route-seg-pill { fill: #0284C7; stroke: #FFFFFF; }
+    .pin-link { cursor: pointer; }
+    .pin-link:hover .pin-card { stroke: #38BDF8; fill: #0F172A; }
+    .hint-bar {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-size: 12px;
+      color: #94A3B8;
+      margin-top: 6px;
+    }
+    .hint-chip {
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      color: #7DD3FC;
+      font-weight: 700;
+    }
+    .list-card {
+      background: #111C2E;
+      border: 1px solid #26344B;
+      border-radius: 18px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .list-title {
+      font-size: 15px;
+      font-weight: 800;
+      color: #F1F5F9;
+      margin-bottom: 4px;
+    }
+    .stop-row {
+      background: #1E293B;
+      border: 1px solid #334155;
+      border-radius: 12px;
+      padding: 13px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .stop-left {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      min-width: 0;
+    }
+    .stop-badge {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 800;
+      color: #FFFFFF;
+      white-space: nowrap;
+    }
+    .stop-name {
+      font-size: 15.5px;
+      font-weight: 800;
+      color: #FFFFFF;
+    }
+    .stop-sub {
+      font-size: 12px;
+      color: #94A3B8;
+      margin-top: 2px;
+    }
+    .btn-map {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 7px 12px;
+      border-radius: 8px;
+      background: #0F172A;
+      border: 1px solid #38BDF8;
+      color: #7DD3FC;
+      font-size: 12.5px;
+      font-weight: 700;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+    .btn-map:hover { background: #0284C7; color: #FFFFFF; }
+    .leg-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2px 0;
+    }
+    .btn-leg {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 14px;
+      border-radius: 999px;
+      background: rgba(2, 132, 199, 0.22);
+      border: 1px solid #38BDF8;
+      color: #E0F2FE;
+      font-size: 12.5px;
+      font-weight: 700;
+      text-decoration: none;
+      transition: background 120ms;
+    }
+    .btn-leg:hover { background: #0284C7; color: #FFFFFF; }
+    .footer-brand {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding: 14px 18px;
+      border-radius: 14px;
+      background: rgba(51, 83, 55, 0.28);
+      border: 1px solid rgba(134, 239, 172, 0.25);
+      font-size: 13px;
+      color: #CBD5E1;
+    }
+    .footer-brand a {
+      padding: 7px 13px;
+      border-radius: 8px;
+      background: #335337;
+      color: #FFFFFF;
+      font-weight: 700;
+      font-size: 12.5px;
+      text-decoration: none;
+    }
+    .footer-brand a:hover { background: #26402A; }
+  </style>
+</head>
+<body>
+  <div class="wrap" id="app"></div>
+
+  <script>
+    (function () {
+      function esc(s) {
+        return String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+      }
+      function isValidCoord(lat, lng) {
+        const la = Number(lat), ln = Number(lng);
+        return Number.isFinite(la) && Number.isFinite(ln) && la >= 33.0 && la <= 38.9 && ln >= 124.5 && ln <= 132.0;
+      }
+      function wgs84ToMercator(lat, lng) {
+        const R = 6378137.0;
+        const x = (lng * Math.PI / 180) * R;
+        const y = Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI / 180) / 2)) * R;
+        return { x: Number(x.toFixed(2)), y: Number(y.toFixed(2)) };
+      }
+      function cleanLabel(name) {
+        return String(name || '장소').replace(/[,:/\\?#&]+/g, ' ').replace(/\s+/g, ' ').trim() || '장소';
+      }
+      function getMapSearchUrl(name, region) {
+        const isGeneric = /^(맛집|카페|숙소|여행지)$/.test(name);
+        const q = (isGeneric && region && !name.includes(region)) ? (region + ' ' + name) : name;
+        return 'https://map.naver.com/p/search/' + encodeURIComponent(q);
+      }
+      function getDirectionsUrl(stops, region) {
+        const geo = stops
+          .filter(sp => isValidCoord(sp.lat, sp.lng))
+          .map(sp => {
+            const m = wgs84ToMercator(sp.lat, sp.lng);
+            return { name: cleanLabel(sp.name), x: m.x, y: m.y };
+          });
+        if (geo.length >= 2) {
+          const st = geo[0];
+          const en = geo[geo.length - 1];
+          const vias = geo.slice(1, -1).slice(0, 5);
+          const sSeg = st.x + ',' + st.y + ',' + encodeURIComponent(st.name);
+          const eSeg = en.x + ',' + en.y + ',' + encodeURIComponent(en.name);
+          const vSeg = vias.length ? vias.map(v => v.x + ',' + v.y + ',' + encodeURIComponent(v.name)).join(':') : '-';
+          return 'https://map.naver.com/p/directions/' + sSeg + '/' + eSeg + '/' + vSeg + '/car';
+        }
+        return getMapSearchUrl(stops[stops.length - 1]?.name || region || '여행지', region);
+      }
+
+      const params = new URLSearchParams(window.location.search);
+      const region = (params.get('r') || '강화도').trim();
+      const titleParam = (params.get('t') || (region + ' 추천 여행 동선 로드맵')).trim();
+      const rawStops = (params.get('s') || '').trim();
+
+      let stops = [];
+      if (rawStops) {
+        stops = rawStops.split('|').map(chunk => {
+          const parts = chunk.split(',');
+          const name = (parts[0] || '').trim();
+          const lat = parts[1] !== undefined && parts[1] !== '' ? Number(parts[1]) : null;
+          const lng = parts[2] !== undefined && parts[2] !== '' ? Number(parts[2]) : null;
+          return name ? { name, lat, lng } : null;
+        }).filter(Boolean);
+      }
+
+      if (stops.length < 2) {
+        stops = [
+          { name: '조양방직', lat: 37.74180, lng: 126.48920 },
+          { name: '강화 더리미장어마을', lat: 37.72410, lng: 126.51309 },
+          { name: '전등사', lat: 37.63197, lng: 126.48465 },
+          { name: '강화씨사이드리조트', lat: 37.61429, lng: 126.49789 },
+          { name: '동막해변', lat: 37.59213, lng: 126.45900 }
+        ];
+      }
+
+      document.title = titleParam + ' — 네이버 길찾기 동선 로드맵';
+
+      const enriched = stops.map((sp, i) => ({
+        ...sp,
+        idx: i + 1,
+        badge: i === 0 ? '출발' : (i === stops.length - 1 ? '도착' : String(i)),
+        fullBadge: i === 0 ? '출발 · 코스 1' : (i === stops.length - 1 ? ('도착 · 코스 ' + (i + 1)) : ('경유 ' + i + ' · 코스 ' + (i + 1))),
+        color: i === 0 ? '#10B981' : (i === stops.length - 1 ? '#F43F5E' : '#3B82F6'),
+        mapUrl: getMapSearchUrl(sp.name, region)
+      }));
+
+      const fullDirUrl = getDirectionsUrl(enriched, region);
+      const W = 800, H = 225, padX = 74;
+      const stepX = enriched.length > 1 ? (W - padX * 2) / (enriched.length - 1) : 0;
+      const nodes = enriched.map((sp, i) => ({
+        ...sp,
+        x: Math.round(padX + i * stepX),
+        y: (i % 2 === 0) ? 76 : 148
+      }));
+
+      const segColors = ['#10B981', '#0EA5E9', '#6366F1', '#EC4899', '#F59E0B'];
+      let segSvg = '';
+      for (let i = 0; i < nodes.length - 1; i++) {
+        const c = nodes[i], n = nodes[i + 1];
+        const mx = Math.round((c.x + n.x) / 2);
+        const my = Math.round((c.y + n.y) / 2);
+        const d = `M ${c.x} ${c.y} C ${mx} ${c.y}, ${mx} ${n.y}, ${n.x} ${n.y}`;
+        const col = segColors[i % segColors.length];
+        const legUrl = getDirectionsUrl([c, n], region);
+        segSvg += `
+          <a href="${esc(legUrl)}" xlink:href="${esc(legUrl)}" target="_blank" rel="noopener noreferrer" class="route-seg-link">
+            <title>${esc(c.name)} ➜ ${esc(n.name)} 네이버 자동차 길찾기</title>
+            <path d="${d}" fill="none" stroke="transparent" stroke-width="32" stroke-linecap="round" />
+            <path class="route-seg-glow" d="${d}" fill="none" stroke="${col}" stroke-width="17" stroke-opacity="0.25" stroke-linecap="round" />
+            <path d="${d}" fill="none" stroke="#334155" stroke-width="14" stroke-linecap="round" />
+            <path d="${d}" fill="none" stroke="${col}" stroke-width="7.5" stroke-linecap="round" />
+            <path d="${d}" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-dasharray="5,5" stroke-linecap="round" opacity="0.88" />
+            <rect class="route-seg-pill" x="${mx - 36}" y="${my - 12}" width="72" height="24" rx="12" fill="#0F172A" stroke="${col}" stroke-width="1.6" />
+            <text x="${mx}" y="${my + 4}" text-anchor="middle" fill="#F8FAFC" font-size="10.5" font-weight="700">🚗 길찾기</text>
+          </a>`;
+      }
+
+      let pinSvg = '';
+      nodes.forEach((nd, i) => {
+        const cardY = (i % 2 === 0) ? 12 : 176;
+        const shortName = nd.name.length > 9 ? (nd.name.slice(0, 8) + '..') : nd.name;
+        pinSvg += `
+          <a href="${esc(nd.mapUrl)}" xlink:href="${esc(nd.mapUrl)}" target="_blank" rel="noopener noreferrer" class="pin-link">
+            <title>${esc(nd.name)} 네이버 지도 보기</title>
+            <circle cx="${nd.x}" cy="${nd.y}" r="19" fill="${nd.color}" fill-opacity="0.26" />
+            <circle cx="${nd.x}" cy="${nd.y}" r="13" fill="${nd.color}" stroke="#FFFFFF" stroke-width="2.5" />
+            <text x="${nd.x}" y="${nd.y + 4}" text-anchor="middle" fill="#FFFFFF" font-size="10.5" font-weight="700">${esc(nd.badge)}</text>
+            <rect class="pin-card" x="${nd.x - 62}" y="${cardY}" width="124" height="36" rx="7" fill="#1E293B" stroke="#475569" stroke-width="1.2" />
+            <text x="${nd.x}" y="${cardY + 15}" text-anchor="middle" fill="#F8FAFC" font-size="11.5" font-weight="700">${esc(shortName)}</text>
+            <text x="${nd.x}" y="${cardY + 29}" text-anchor="middle" fill="#38BDF8" font-size="9.5" font-weight="600">코스 ${nd.idx} 지도 ➜</text>
+          </a>`;
+      });
+
+      let listHtml = '';
+      enriched.forEach((sp, i) => {
+        listHtml += `
+          <div class="stop-row">
+            <div class="stop-left">
+              <span class="stop-badge" style="background:${sp.color};">${esc(sp.fullBadge)}</span>
+              <div>
+                <div class="stop-name">${esc(sp.name)}</div>
+                <div class="stop-sub">클릭 시 네이버 지도에서 단일 매장 위치·영업시간 바로 확인</div>
+              </div>
+            </div>
+            <a class="btn-map" href="${esc(sp.mapUrl)}" target="_blank" rel="noopener noreferrer">📍 네이버 지도 보기</a>
+          </div>`;
+        if (i < enriched.length - 1) {
+          const next = enriched[i + 1];
+          const legUrl = getDirectionsUrl([sp, next], region);
+          listHtml += `
+            <div class="leg-row">
+              <a class="btn-leg" href="${esc(legUrl)}" target="_blank" rel="noopener noreferrer">
+                🚗 ${esc(sp.badge)} ➜ ${esc(next.badge)} (${esc(sp.name)} → ${esc(next.name)}) 네이버 자동차 길찾기
+              </a>
+            </div>`;
+        }
+      });
+
+      document.getElementById('app').innerHTML = `
+        <section class="hero-card">
+          <div class="hero-top">
+            <div>
+              <div class="eyebrow">🗺️ 인터랙티브 여행 동선 로드맵 · 네이버 지도 실시간 연동</div>
+              <h1>${esc(titleParam)}</h1>
+              <div class="sub">코스 1 (${esc(enriched[0].name)}) ➜ 코스 ${enriched.length} (${esc(enriched[enriched.length - 1].name)}) 최단 원웨이 자동차 동선</div>
+            </div>
+            <div class="cta-group">
+              <a class="btn-primary" href="${esc(fullDirUrl)}" target="_blank" rel="noopener noreferrer">🧭 네이버 전체 자동차 길찾기</a>
+              <a class="btn-secondary" href="${esc(getMapSearchUrl(region || enriched[0].name, ''))}" target="_blank" rel="noopener noreferrer">📍 ${esc(region)} 전체 지도</a>
+            </div>
+          </div>
+          <div class="svg-scroll">
+            <div class="svg-inner">
+              <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;">
+                ${segSvg}
+                ${pinSvg}
+              </svg>
+            </div>
+          </div>
+          <div class="hint-bar">
+            <span class="hint-chip">🚗 구간 선 클릭 = 해당 구간 네이버 자동차 길찾기</span>
+            <span class="hint-chip">📍 장소 핀 클릭 = 해당 장소 네이버 지도</span>
+          </div>
+        </section>
+
+        <section class="list-card">
+          <div class="list-title">📋 코스별 네이버 지도 & 구간 길찾기 바로가기</div>
+          ${listHtml}
+        </section>
+
+        <footer class="footer-brand">
+          <span>🌿 <b>밥상충전소</b> 여행·맛집 매거진에서 제공하는 실시간 네이버 지도 연동 동선 가이드입니다.</span>
+          <a href="https://ruahfnb848.flexg.shop/" target="_blank" rel="noopener noreferrer">밥상충전소 구경하기 ➜</a>
+        </footer>
+      `;
+    })();
+  </script>
+</body>
+</html>
