@@ -395,7 +395,7 @@
 
     // Wire approve & publish button
     list.querySelectorAll('[data-rev-approve]').forEach(btn => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', async () => {
         const card = list.querySelector(`[data-review-card="${btn.dataset.revApprove}"]`);
         const m = readMeta();
         const target = m.reviewQueue.find(x => x.id === btn.dataset.revApprove);
@@ -414,6 +414,11 @@
           showToast('발행할 채널을 최소 1개 이상 선택해 주세요.');
           return;
         }
+
+        const prevStatus = target.status;
+        btn.disabled = true;
+        const btnLabelSpan = btn.querySelector('span:last-child');
+        if (btnLabelSpan) btnLabelSpan.textContent = '클라우드 전송 중…';
 
         target.status = 'approved';
         target.approvedAt = new Date().toISOString();
@@ -444,7 +449,18 @@
         ].slice(0, 80);
 
         saveMeta(m);
-        showToast(`✅ ${noTag}"${target.productName}" 승인 완료! PC 자동 워커가 선택한 ${target.selectedChannels.length}개 채널 업로드를 즉시 시작합니다.`);
+        if (window.RuahWorkspaceSync?.pushKeyNow) {
+          const pushRes = await window.RuahWorkspaceSync.pushKeyNow(META_KEY);
+          if (!pushRes || !pushRes.ok) {
+            const rollback = readMeta();
+            const rt = rollback.reviewQueue.find(x => x.id === target.id);
+            if (rt) rt.status = prevStatus;
+            saveMeta(rollback);
+            showToast(`⚠️ 클라우드 발행 요청 전송 실패: ${pushRes?.error || '잠시 후 다시 눌러주세요.'}`);
+            return;
+          }
+        }
+        showToast(`✅ ${noTag}"${target.productName}" 승인 완료! PC 자동 워커가 5초 내 업로드를 시작합니다.`);
       });
     });
 
@@ -477,6 +493,9 @@
           ...(m.agentLogs || [])
         ].slice(0, 80);
         saveMeta(m);
+        if (window.RuahWorkspaceSync?.pushKeyNow) {
+          window.RuahWorkspaceSync.pushKeyNow(META_KEY).catch(() => {});
+        }
         showToast(`🗑️ ${noTag}"${victim.productName}" 검수 항목을 삭제했습니다.`);
       });
     });
