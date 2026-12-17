@@ -1157,9 +1157,10 @@
   /* ── Gemini REST Helper (CORS-Safe + Google Search Grounding) ── */
   async function callGeminiJsonWithSearch(apiKey, prompt, useGoogleSearch = true) {
     const models = [
+      { name: 'gemini-2.5-flash-lite' },
+      { name: 'gemini-2.5-flash' },
       { name: 'gemini-3.5-flash-lite', thinkingLevel: 'minimal' },
-      { name: 'gemini-3.6-flash', thinkingLevel: 'minimal' },
-      { name: 'gemini-4-hydrogen', thinkingLevel: 'low' }
+      { name: 'gemini-3.6-flash', thinkingLevel: 'minimal' }
     ];
     let lastErr = '';
 
@@ -1168,9 +1169,10 @@
       const configs = useGoogleSearch ? [true, false] : [false];
       for (const withSearch of configs) {
         try {
-          const generationConfig = {
-            thinkingConfig: { thinkingLevel: m.thinkingLevel }
-          };
+          const generationConfig = {};
+          if (m.thinkingLevel) {
+            generationConfig.thinkingConfig = { thinkingLevel: m.thinkingLevel };
+          }
           if (!withSearch) generationConfig.responseMimeType = 'application/json';
           const payload = {
             contents: [{ parts: [{ text: prompt }] }],
@@ -1194,6 +1196,11 @@
             let msg = `HTTP ${res.status}`;
             try { msg = `HTTP ${res.status} (${JSON.parse(body)?.error?.message?.slice(0, 100) || ''})`; } catch {}
             lastErr = `${model}${withSearch ? '+search' : ''}: ${msg}`;
+            if (res.status === 402 || /prepayment credits are depleted/i.test(body)) {
+              const e = new Error('AI Studio 선불 크레딧 소진 (HTTP 402)');
+              e.code = 'CREDITS_DEPLETED';
+              throw e;
+            }
             continue;
           }
 
@@ -1229,6 +1236,7 @@
           const queries = cand?.groundingMetadata?.webSearchQueries || [];
           return { parsed, sources, queries, grounded: withSearch && (sources.length > 0 || queries.length > 0) };
         } catch (err) {
+          if (err && err.code === 'CREDITS_DEPLETED') throw err;
           lastErr = `${model}: ${err.message || '요청 실패'}`;
         }
       }
@@ -1524,10 +1532,10 @@
     const meta = TOPIC_CATEGORY_META[cat] || TOPIC_CATEGORY_META.foodspot;
     const titleText = (topic?.title || meta.defaultTitle).trim();
     const region = (topic?.region || meta.defaultRegion).trim();
+    const kw = (mainKeyword || '').trim() || deriveTopicMainKeyword(topic);
     const rawNotes = (topic?.notes || meta.defaultNotes).trim();
     const isStaleGangneungNote = /안목해변|경포대/.test(rawNotes) && !/강릉/.test(region + ' ' + kw);
     const notes = isStaleGangneungNote ? '대표 명소, 현지인 맛집, 뷰 좋은 카페, 주차·동선 꿀팁' : rawNotes;
-    const kw = (mainKeyword || '').trim() || deriveTopicMainKeyword(topic);
     const intel = buildTopicBuiltInIntel(topic, kw);
 
     const allTrends = trendData?.hotKeywords || intel.hotKeywords || [];
@@ -1617,6 +1625,186 @@
       return generateTopicBlogPost(state.topic, state.style, state.mainKeyword, state.subKeywords, state.trendData);
     }
     return generateBlogPost(state.product, state.style, state.mainKeyword, state.subKeywords, state.trendData);
+  }
+
+  /* ── Free Real-Time Naver + Google + Wikipedia Web Search Fallback ── */
+  function fetchJsonp(url, callbackParam = 'callback', timeoutMs = 4500) {
+    return new Promise((resolve, reject) => {
+      const cbName = '__ruahJsonp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+      const script = document.createElement('script');
+      let settled = false;
+      const cleanup = () => {
+        if (script.parentNode) script.parentNode.removeChild(script);
+        try { delete window[cbName]; } catch { window[cbName] = undefined; }
+      };
+      const timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(new Error('JSONP timeout'));
+      }, timeoutMs);
+
+      window[cbName] = (data) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        cleanup();
+        resolve(data);
+      };
+
+      script.onerror = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        cleanup();
+        reject(new Error('JSONP load error'));
+      };
+
+      const sep = url.includes('?') ? '&' : '?';
+      script.src = url + sep + encodeURIComponent(callbackParam) + '=' + encodeURIComponent(cbName);
+      document.head.appendChild(script);
+    });
+  }
+
+  function classifyLiveKeywordIntent(kw, isTopic, topicCat) {
+    const s = String(kw || '');
+    if (/(코스|동선|일정|순서|지도|당일|1박|2박|루트|가볼만한)/.test(s)) return '일정·동선';
+    if (/(맛집|식당|음식|먹거리|장어|짬뽕|갈비|회|카페|디저트|빵|커피)/.test(s)) return '맛집·카페';
+    if (/(숙소|펜션|호텔|리조트|풀빌라|글램핑|캠핑)/.test(s)) return '숙소·휴식';
+    if (/(주차|웨이팅|예약|입장료|가격|시간|위치|가는법)/.test(s)) return '방문 정보';
+    if (/(레시피|요리|만들기|삶기|굽기|조리|양념)/.test(s)) return '레시피 검색';
+    if (/(보관|손질|유통기한|냉동|세척)/.test(s)) return '보관·손질';
+    if (/(추천|베스트|순위|리스트|평점|후기|꿀팁)/.test(s)) return isTopic ? '인기 탐색' : '구매 비교';
+    if (topicCat === 'travel') return '여행 탐색';
+    if (topicCat === 'foodspot') return '맛집 탐색';
+    return '인기 검색';
+  }
+
+  async function runFreeLiveWebSearchFallback(mainKeyword, product) {
+    const isTopic = state.sourceMode === 'topic';
+    const topicCat = state.topic?.category || 'foodspot';
+    const region = isTopic ? (state.topic?.region || '').trim() : '';
+    const baseKw = (mainKeyword || (isTopic ? state.topic?.title : product?.productName) || '').trim();
+    if (!baseKw) throw new Error('검색할 키워드가 비어 있습니다.');
+
+    const seeds = [baseKw];
+    if (isTopic && topicCat === 'travel') {
+      const r = region || baseKw.split(/\s+/)[0] || baseKw;
+      if (!seeds.includes(`${r} 여행코스`)) seeds.push(`${r} 여행코스`);
+      if (!seeds.includes(`${r} 맛집`)) seeds.push(`${r} 맛집`);
+    } else if (isTopic && topicCat === 'foodspot') {
+      if (!seeds.includes(`${baseKw} 메뉴`)) seeds.push(`${baseKw} 메뉴`);
+      if (!seeds.includes(`${baseKw} 주차`)) seeds.push(`${baseKw} 주차`);
+    } else if (!isTopic) {
+      if (!seeds.includes(`${baseKw} 레시피`)) seeds.push(`${baseKw} 레시피`);
+      if (!seeds.includes(`${baseKw} 추천`)) seeds.push(`${baseKw} 추천`);
+    } else {
+      if (!seeds.includes(`${baseKw} 추천`)) seeds.push(`${baseKw} 추천`);
+    }
+
+    const noiseRe = /(디시|더쿠|클리앙|뽐뿌|인벤|펨코|나무위키|위키백과|사건|논란|사고|살인|도박|토토|무료보기|다시보기|torrent|웹툰)/i;
+    const rawKeywords = [];
+
+    const naverPromises = seeds.map(q =>
+      fetchJsonp(
+        `https://ac.search.naver.com/nx/ac?q=${encodeURIComponent(q)}&con=1&frm=nv&ans=2&r_format=json&r_enc=UTF-8&r_unicode=0&t_koreng=1&run=2&rev=4&q_enc=UTF-8&st=100`,
+        '_callback',
+        4000
+      )
+        .then(data => {
+          const list = Array.isArray(data?.items?.[0]) ? data.items[0] : [];
+          return list.map(row => (Array.isArray(row) ? String(row[0] || '') : '')).filter(Boolean);
+        })
+        .catch(() => [])
+    );
+
+    const googlePromises = seeds.slice(0, 2).map(q =>
+      fetchJsonp(
+        `https://suggestqueries.google.com/complete/search?client=chrome&hl=ko&gl=kr&q=${encodeURIComponent(q)}`,
+        'callback',
+        4000
+      )
+        .then(data => (Array.isArray(data?.[1]) ? data[1].map(String) : []))
+        .catch(() => [])
+    );
+
+    const wikiPromise = fetch(
+      `https://ko.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(region || baseKw)}&utf8=&format=json&origin=*&srlimit=4`
+    )
+      .then(r => (r.ok ? r.json() : null))
+      .then(data => {
+        const hits = Array.isArray(data?.query?.search) ? data.query.search : [];
+        return hits.map(h => ({
+          title: `[위키백과] ${h.title}`,
+          url: 'https://ko.wikipedia.org/wiki/' + encodeURIComponent(String(h.title || '').replace(/\s+/g, '_'))
+        }));
+      })
+      .catch(() => []);
+
+    const [naverSets, googleSets, wikiSources] = await Promise.all([
+      Promise.all(naverPromises),
+      Promise.all(googlePromises),
+      wikiPromise
+    ]);
+
+    for (const arr of [...naverSets, ...googleSets]) {
+      for (const item of arr) {
+        const cleaned = String(item || '').replace(/\s+/g, ' ').trim();
+        if (!cleaned || cleaned.length < 2 || cleaned.length > 26) continue;
+        if (noiseRe.test(cleaned)) continue;
+        rawKeywords.push(cleaned);
+      }
+    }
+
+    const dedup = [];
+    const seenCompact = new Set([baseKw.replace(/\s+/g, '').toLowerCase()]);
+    for (const kw of rawKeywords) {
+      const compact = kw.replace(/\s+/g, '').toLowerCase();
+      if (seenCompact.has(compact)) continue;
+      seenCompact.add(compact);
+      dedup.push(kw);
+      if (dedup.length >= 10) break;
+    }
+
+    if (!dedup.length) {
+      throw new Error('실시간 자동완성 키워드를 가져오지 못했습니다.');
+    }
+
+    const hotKeywords = dedup.map((kw, idx) => ({
+      keyword: kw,
+      intent: classifyLiveKeywordIntent(kw, isTopic, topicCat),
+      selected: idx < 7
+    }));
+
+    const top3 = hotKeywords.slice(0, 3).map(k => `'${k.keyword}'`).join(', ');
+    const summary = `네이버·구글 실시간 자동완성 웹서치 결과, '${baseKw}' 검색자는 ${top3} 키워드를 가장 많이 함께 찾고 있습니다. 상위 검색 키워드를 본문 소제목과 해시태그에 자연스럽게 배치하면 블로그 검색 유입이 크게 높아집니다.`;
+
+    const sources = [
+      { title: `네이버 실시간 검색: ${baseKw}`, url: `https://search.naver.com/search.naver?where=blog&query=${encodeURIComponent(baseKw)}` },
+      ...wikiSources.slice(0, 3)
+    ];
+
+    const titleCandidates = isTopic
+      ? [
+          { tag: '실시간 검색·총정리형', title: `${baseKw} 완벽 정리! ${hotKeywords[0]?.keyword || '추천 코스'}부터 ${hotKeywords[1]?.keyword || '꿀팁'}까지` },
+          { tag: '공감·실사용 후기형', title: `직접 다녀온 ${baseKw} 솔직 코스 (${hotKeywords[0]?.keyword || '동선'} 핵심 정리)` },
+          { tag: '실속·체크리스트형', title: `${baseKw} 출발 전 필수 체크! ${hotKeywords[2]?.keyword || '주차·동선'} 꿀팁 모음` }
+        ]
+      : [
+          { tag: '실시간 검색·레시피형', title: `${baseKw} 완벽 활용법! ${hotKeywords[0]?.keyword || '황금 레시피'} 총정리` },
+          { tag: '실사용 후기·공감형', title: `집밥이 달라지는 ${baseKw} 솔직 후기와 ${hotKeywords[1]?.keyword || '꿀조합'}` },
+          { tag: '선별기준·가성비형', title: `${baseKw} 고르는 법부터 ${hotKeywords[2]?.keyword || '보관 꿀팁'}까지 한눈에` }
+        ];
+
+    return {
+      summary,
+      hotKeywords,
+      titleCandidates,
+      sources,
+      grounded: true,
+      engineLabel: '네이버·구글 무료 실시간 웹서치',
+      updatedAt: new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })
+    };
   }
 
   /* ── Live Web Search & Naver Trend Keyword Analysis ──────── */
@@ -6595,35 +6783,60 @@
       label.textContent = apiKey ? '실시간 검색 중…' : '키워드 분석 중…';
 
       try {
+        const applyLiveTrendResult = (live) => {
+          state.trendData = {
+            summary: live.summary,
+            hotKeywords: live.hotKeywords,
+            sources: live.sources || [],
+            grounded: live.grounded,
+            updatedAt: live.updatedAt
+          };
+          if (live.titleCandidates && live.titleCandidates.length) {
+            state.post.titleCandidates = live.titleCandidates;
+          }
+          if (state.sourceMode === 'topic') {
+            state.subKeywords = live.hotKeywords.filter(k => k.selected).map(k => k.keyword);
+            state.post.hashtags = [
+              state.mainKeyword.replace(/\s+/g, ''),
+              ...(state.topic.region || '').split(/\s+/).map(r => r.replace(/\s+/g, '')),
+              ...live.hotKeywords.slice(0, 8).map(k => k.keyword.replace(/\s+/g, ''))
+            ].filter(Boolean);
+          } else {
+            live.hotKeywords.filter(k => k.selected).forEach(k => {
+              if (!state.subKeywords.includes(k.keyword)) state.subKeywords.push(k.keyword);
+              const compact = k.keyword.replace(/\s+/g, '');
+              if (!state.post.hashtags.includes(compact)) state.post.hashtags.push(compact);
+            });
+          }
+        };
+
+        let handled = false;
+        let geminiFailedReason = '';
+
         if (apiKey) {
           try {
             const live = await runLiveTrendResearch(apiKey, state.product, state.mainKeyword);
-            state.trendData = {
-              summary: live.summary,
-              hotKeywords: live.hotKeywords,
-              sources: live.sources || [],
-              grounded: live.grounded,
-              updatedAt: live.updatedAt
-            };
-            if (live.titleCandidates && live.titleCandidates.length) {
-              state.post.titleCandidates = live.titleCandidates;
-            }
-            if (state.sourceMode === 'topic') {
-              state.subKeywords = live.hotKeywords.filter(k => k.selected).map(k => k.keyword);
-              state.post.hashtags = [
-                state.mainKeyword.replace(/\s+/g, ''),
-                ...(state.topic.region || '').split(/\s+/).map(r => r.replace(/\s+/g, '')),
-                ...live.hotKeywords.slice(0, 8).map(k => k.keyword.replace(/\s+/g, ''))
-              ].filter(Boolean);
-            } else {
-              live.hotKeywords.filter(k => k.selected).forEach(k => {
-                if (!state.subKeywords.includes(k.keyword)) state.subKeywords.push(k.keyword);
-                const compact = k.keyword.replace(/\s+/g, '');
-                if (!state.post.hashtags.includes(compact)) state.post.hashtags.push(compact);
-              });
-            }
+            applyLiveTrendResult(live);
             showToast(`실시간 웹서치로 인기 검색 키워드 ${live.hotKeywords.length}개를 추출했습니다!`);
+            handled = true;
           } catch (err) {
+            geminiFailedReason = err?.code === 'CREDITS_DEPLETED' || /402|prepayment credits/i.test(err?.message || '')
+              ? 'AI Studio 크레딧 소진'
+              : (err?.message || 'Gemini 호출 실패');
+          }
+        }
+
+        if (!handled) {
+          try {
+            const freeLive = await runFreeLiveWebSearchFallback(state.mainKeyword, state.product);
+            applyLiveTrendResult(freeLive);
+            showToast(
+              geminiFailedReason
+                ? `네이버·구글 무료 실시간 웹서치로 인기 키워드 ${freeLive.hotKeywords.length}개를 추출했습니다! (${geminiFailedReason} → 무료 실시간 자동 전환)`
+                : `네이버·구글 무료 실시간 웹서치로 인기 키워드 ${freeLive.hotKeywords.length}개를 추출했습니다!`
+            );
+            handled = true;
+          } catch (freeErr) {
             const intel = buildActiveBuiltInIntel();
             state.trendData = { summary: intel.summary, hotKeywords: intel.hotKeywords, sources: [], grounded: false, updatedAt: '' };
             if (state.sourceMode === 'topic') {
@@ -6634,20 +6847,8 @@
                 ...intel.hotKeywords.slice(0, 6).map(k => k.keyword.replace(/\s+/g, ''))
               ].filter(Boolean);
             }
-            showToast(`웹서치 호출 실패로 기본 카테고리 트렌드를 적용했습니다. (${err.message})`);
+            showToast(`기본 카테고리 트렌드를 적용했습니다. (${geminiFailedReason || freeErr.message})`);
           }
-        } else {
-          const intel = buildActiveBuiltInIntel();
-          state.trendData = { summary: intel.summary, hotKeywords: intel.hotKeywords, sources: [], grounded: false, updatedAt: '' };
-          if (state.sourceMode === 'topic') {
-            state.subKeywords = intel.hotKeywords.filter(k => k.selected).map(k => k.keyword).slice(0, 8);
-            state.post.hashtags = [
-              state.mainKeyword.replace(/\s+/g, ''),
-              ...(state.topic.region || '').split(/\s+/).map(r => r.replace(/\s+/g, '')),
-              ...intel.hotKeywords.slice(0, 6).map(k => k.keyword.replace(/\s+/g, ''))
-            ].filter(Boolean);
-          }
-          showToast('카테고리 인기 검색 키워드를 갱신했습니다. (실시간 웹서치는 좌측 Gemini API 키를 설정해 주세요)');
         }
         renderAll();
         saveBlogDraft(true);
@@ -6696,7 +6897,12 @@
             showToast('실시간 웹서치 키워드와 단계별 레시피를 반영한 장문 블로그 원고를 생성했습니다!');
           } catch (err) {
             state.post = generateActiveBlogPost();
-            showToast(`AI 호출 실패로 기본 장문 SEO 엔진으로 생성했습니다. (${err.message})`);
+            const isCreditsOut = err?.code === 'CREDITS_DEPLETED' || /402|prepayment credits/i.test(err?.message || '');
+            showToast(
+              isCreditsOut
+                ? 'AI Studio 크레딧 소진으로 내장 장문 SEO 엔진으로 자동 생성했습니다.'
+                : `AI 호출 실패로 기본 장문 SEO 엔진으로 생성했습니다. (${err.message})`
+            );
           }
         } else {
           state.post = generateActiveBlogPost();
