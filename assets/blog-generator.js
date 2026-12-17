@@ -3756,6 +3756,48 @@
     '</div>';
   }
 
+  function buildStructuredRouteMapData(steps, region) {
+    if (!Array.isArray(steps) || !steps.length) return null;
+    const rawSpots = steps.map((st, i) => {
+      const rawTitle = st.title || '';
+      const cleanSpot = cleanSpotSearchTerm(st, region);
+      const mapUrl = getNaverMapUrl(cleanSpot, region);
+      const coords = resolveSpotCoords(st, cleanSpot);
+      const badgeLabel = i === 0 ? '출발' : (i === steps.length - 1 ? '도착' : String(i));
+      return { idx: i + 1, badgeLabel, step: st, rawTitle, cleanSpot, mapUrl, coords };
+    });
+    const spots = evaluateRouteVerification(rawSpots);
+    const fullDirectionsUrl = buildNaverMultiDirectionsUrl(spots, region);
+    const segments = [];
+    for (let i = 0; i < spots.length - 1; i++) {
+      segments.push({
+        fromIdx: i + 1,
+        toIdx: i + 2,
+        fromBadge: spots[i].badgeLabel,
+        toBadge: spots[i + 1].badgeLabel,
+        fromSpot: spots[i].cleanSpot,
+        toSpot: spots[i + 1].cleanSpot,
+        directionsUrl: buildNaverMultiDirectionsUrl([spots[i], spots[i + 1]], region)
+      });
+    }
+    return {
+      region: String(region || '').trim(),
+      fullDirectionsUrl,
+      spots: spots.map(sp => ({
+        idx: sp.idx,
+        badgeLabel: sp.badgeLabel,
+        cleanSpot: sp.cleanSpot,
+        title: sp.rawTitle,
+        mapUrl: sp.mapUrl,
+        lat: sp.coords?.lat ?? null,
+        lng: sp.coords?.lng ?? null,
+        verified: Boolean(sp.verified)
+      })),
+      segments,
+      smartEditorTableHtml: renderVisualRouteMapSmartEditorTable(steps, region)
+    };
+  }
+
   function renderVisualRouteMapSmartEditorTable(steps, region) {
     if (!Array.isArray(steps) || !steps.length) return '';
     const spots = steps.map((st, i) => {
@@ -3763,39 +3805,54 @@
       const cleanSpot = cleanSpotSearchTerm(st, region);
       const mapUrl = getNaverMapUrl(cleanSpot, region);
       const coords = resolveSpotCoords(st, cleanSpot);
-      return { idx: i + 1, step: st, rawTitle, cleanSpot, mapUrl, coords };
+      const badgeLabel = i === 0 ? '출발' : (i === steps.length - 1 ? '도착' : ('경유 ' + i));
+      return { idx: i + 1, badgeLabel, step: st, rawTitle, cleanSpot, mapUrl, coords };
     });
 
     const directionsUrl = buildNaverMultiDirectionsUrl(spots, region);
 
     const cellsHtml = spots.map((sp, i) => {
-      const hasNext = i < spots.length - 1;
-      const segUrl = hasNext ? buildNaverMultiDirectionsUrl([sp, spots[i + 1]], region) : '';
-      return '<td style="width:' + Math.round(100 / spots.length) + '%;background-color:#FFFFFF;padding:12px 10px;border:1px solid #C2C8BF;vertical-align:top;text-align:center;">' +
-        '<span style="display:inline-block;padding:2px 8px;background-color:' + (i === 0 ? '#10B981' : (i === spots.length - 1 ? '#F43F5E' : '#335337')) + ';color:#FFFFFF;font-size:12px;font-weight:700;border-radius:4px;margin-bottom:6px;">코스 ' + sp.idx + '</span><br>' +
-        '<b style="font-size:14px;color:#171D18;line-height:1.4;">' + safeText(sp.cleanSpot) + '</b><br>' +
+      const badgeBg = i === 0 ? '#10B981' : (i === spots.length - 1 ? '#F43F5E' : '#2563EB');
+      return '<td style="width:' + Math.round(100 / spots.length) + '%;background-color:#FFFFFF;padding:12px 8px;border:1px solid #CBD5E1;vertical-align:top;text-align:center;">' +
+        '<span style="display:inline-block;padding:2px 8px;background-color:' + badgeBg + ';color:#FFFFFF;font-size:11px;font-weight:700;border-radius:10px;margin-bottom:6px;">' + sp.badgeLabel + ' · 코스 ' + sp.idx + '</span><br>' +
+        '<b style="font-size:13.5px;color:#0F172A;line-height:1.4;">' + safeText(sp.cleanSpot) + '</b><br>' +
         '<div style="margin-top:8px;">' +
-          '<a href="' + sp.mapUrl + '" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:4px 8px;background-color:#EFF5ED;color:#00696B;font-size:12px;font-weight:700;text-decoration:none;border-radius:4px;border:1px solid #A0B29F;">' +
-            '📍 위치 확인' +
+          '<a href="' + sp.mapUrl + '" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:4px 8px;background-color:#EFF5ED;color:#00696B;font-size:11.5px;font-weight:700;text-decoration:none;border-radius:5px;border:1px solid #94A3B8;">' +
+            '📍 네이버 지도' +
           '</a>' +
-          (hasNext
-            ? '<div style="margin-top:6px;"><a href="' + segUrl + '" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:3px 7px;background-color:#E0F2FE;color:#0369A1;font-size:11px;font-weight:700;text-decoration:none;border-radius:4px;border:1px solid #7DD3FC;">🚗 다음 코스 길찾기</a></div>'
-            : '') +
         '</div>' +
       '</td>';
     }).join('');
 
-    return '<table border="1" cellspacing="0" cellpadding="8" style="width:100%;border-collapse:collapse;border:2px solid #335337;margin:14px 0;">' +
+    const segButtonsHtml = spots.slice(0, -1).map((sp, i) => {
+      const next = spots[i + 1];
+      const segUrl = buildNaverMultiDirectionsUrl([sp, next], region);
+      const fromShort = i === 0 ? '출발' : String(i);
+      const toShort = (i + 1 === spots.length - 1) ? '도착' : String(i + 1);
+      return '<a href="' + segUrl + '" target="_blank" rel="noopener noreferrer" style="display:inline-block;margin:3px 4px;padding:5px 10px;background-color:#0284C7;color:#FFFFFF;font-size:12px;font-weight:700;text-decoration:none;border-radius:14px;">' +
+        '🚗 ' + fromShort + ' ➜ ' + toShort + ' (' + safeText(sp.cleanSpot) + ' → ' + safeText(next.cleanSpot) + ') 길찾기' +
+      '</a>';
+    }).join(' ');
+
+    return '<table border="1" cellspacing="0" cellpadding="8" style="width:100%;border-collapse:collapse;border:2px solid #0F172A;margin:14px 0;">' +
       '<tbody>' +
         '<tr>' +
-          '<td colspan="' + spots.length + '" style="background-color:#335337;color:#FFFFFF;padding:10px 14px;font-size:15px;font-weight:700;">' +
-            '🗺️ ' + safeText(region ? (region + ' 추천 여행 동선 로드맵') : '추천 여행 동선 로드맵') + ' (코스 1 ➜ ' + spots.length + ') ' +
-            '<a href="' + directionsUrl + '" target="_blank" rel="noopener noreferrer" style="color:#A7F3D0;font-size:13px;text-decoration:underline;margin-left:10px;">▶ 네이버 전체 자동차 길찾기 열기</a>' +
+          '<td colspan="' + spots.length + '" style="background-color:#0F172A;color:#FFFFFF;padding:12px 14px;font-size:15px;font-weight:700;">' +
+            '🗺️ ' + safeText(region ? (region + ' 추천 여행 동선 로드맵') : '추천 여행 동선 로드맵') + ' (코스 1 ➜ ' + spots.length + ') &nbsp; ' +
+            '<a href="' + directionsUrl + '" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:4px 10px;background-color:#10B981;color:#FFFFFF;font-size:12.5px;font-weight:700;text-decoration:none;border-radius:6px;">🧭 네이버 전체 자동차 길찾기 열기</a>' +
           '</td>' +
         '</tr>' +
         '<tr>' +
           cellsHtml +
         '</tr>' +
+        (segButtonsHtml
+          ? '<tr>' +
+              '<td colspan="' + spots.length + '" style="background-color:#F0F9FF;padding:10px 12px;border:1px solid #BAE6FD;text-align:center;line-height:1.8;">' +
+                '<div style="font-size:12px;font-weight:700;color:#0369A1;margin-bottom:4px;">구간별 네이버 자동차 길찾기 (원하는 구간을 클릭하세요)</div>' +
+                segButtonsHtml +
+              '</td>' +
+            '</tr>'
+          : '') +
       '</tbody>' +
     '</table>';
   }
@@ -4959,6 +5016,10 @@
       htmlParts.push('<hr>');
       htmlParts.push(sectionQuote(`3. ${p.recipe.title}`));
       if (isTopic && (state.topic?.category === "travel" || state.topic?.category === "foodspot") && (p.recipe.steps || []).length) {
+        if (cardMode) {
+          htmlParts.push(studioCardMarkerTable('00-스튜디오카드_동선로드맵.png', '한눈에 보는 추천 여행 동선 로드맵 비주얼 카드'));
+          htmlParts.push(spacer);
+        }
         htmlParts.push(renderVisualRouteMapSmartEditorTable(p.recipe.steps, state.topic.region || state.mainKeyword));
         htmlParts.push(spacer);
       }
@@ -5419,7 +5480,7 @@
       if (isTravelOrFood && (rec.steps || []).length > 0) {
         const routeSpots = (rec.steps || []).map((s, i) => ({
           idx: i + 1,
-          name: cleanSpotSearchTerm(s.title, state.topic?.region)
+          name: cleanSpotSearchTerm(s, state.topic?.region || state.mainKeyword)
         }));
         const barH = 78;
         if (!measureOnly) {
@@ -5871,6 +5932,156 @@
     if (modal) modal.classList.add('hidden');
   }
 
+  async function renderRouteRoadmapCardPng() {
+    const isTravelOrFood = state.sourceMode === 'topic' && (state.topic?.category === 'travel' || state.topic?.category === 'foodspot');
+    const steps = state.post?.recipe?.steps || [];
+    if (!isTravelOrFood || steps.length < 2) return null;
+
+    const region = state.topic?.region || state.mainKeyword || '';
+    const spots = steps.map((st, i) => ({
+      idx: i + 1,
+      badge: i === 0 ? '출발' : (i === steps.length - 1 ? '도착' : String(i)),
+      name: cleanSpotSearchTerm(st, region)
+    }));
+
+    const W = 900;
+    const H = 310;
+    const canvas = document.createElement('canvas');
+    const dpr = 2;
+    canvas.width = W * dpr;
+    canvas.height = H * dpr;
+    const ctx = canvas.getContext('2d');
+    ctx.scale(dpr, dpr);
+    const fontFamily = '"Noto Sans KR", "Malgun Gothic", sans-serif';
+
+    // Dark-slate gradient card background matching Studio SVG roadmap
+    const bgGrad = ctx.createLinearGradient(0, 0, W, H);
+    bgGrad.addColorStop(0, '#0F172A');
+    bgGrad.addColorStop(1, '#1E293B');
+    drawCardRoundRect(ctx, 0, 0, W, H, 18);
+    ctx.fillStyle = bgGrad;
+    ctx.fill();
+
+    // Header bar
+    ctx.font = `700 17px ${fontFamily}`;
+    ctx.fillStyle = '#F8FAFC';
+    ctx.fillText(`🗺️ ${region ? (region + ' ') : ''}추천 여행 동선 로드맵 (코스 1 ➜ ${spots.length})`, 28, 36);
+    ctx.font = `600 12px ${fontFamily}`;
+    ctx.fillStyle = '#38BDF8';
+    ctx.fillText('아래 표에서 장소·구간 버튼을 누르면 네이버 지도 & 자동차 길찾기가 바로 열립니다', 28, 56);
+
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(24, 68);
+    ctx.lineTo(W - 24, 68);
+    ctx.stroke();
+
+    // Compute node positions
+    const padX = 86;
+    const stepX = spots.length > 1 ? (W - padX * 2) / (spots.length - 1) : 0;
+    const nodes = spots.map((sp, i) => ({
+      ...sp,
+      x: Math.round(padX + i * stepX),
+      y: (i % 2 === 0) ? 152 : 226
+    }));
+
+    const segColors = ['#10B981', '#0EA5E9', '#6366F1', '#EC4899', '#F59E0B'];
+    for (let i = 0; i < nodes.length - 1; i++) {
+      const c = nodes[i];
+      const n = nodes[i + 1];
+      const midX = (c.x + n.x) / 2;
+      const midY = (c.y + n.y) / 2;
+      const col = segColors[i % segColors.length];
+
+      // Glow + dark road + colored route + dashed center
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(c.x, c.y);
+      ctx.bezierCurveTo(midX, c.y, midX, n.y, n.x, n.y);
+      ctx.strokeStyle = col;
+      ctx.globalAlpha = 0.28;
+      ctx.lineWidth = 18;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 13;
+      ctx.stroke();
+
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 7;
+      ctx.stroke();
+
+      ctx.setLineDash([6, 6]);
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.globalAlpha = 0.85;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+
+      // Segment pill badge at midpoint
+      drawCardRoundRect(ctx, midX - 34, midY - 12, 68, 24, 12);
+      ctx.fillStyle = '#0F172A';
+      ctx.fill();
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.font = `700 10.5px ${fontFamily}`;
+      ctx.fillStyle = '#F8FAFC';
+      ctx.textAlign = 'center';
+      ctx.fillText('🚗 길찾기', midX, midY + 4);
+      ctx.textAlign = 'left';
+    }
+
+    // Pins and place name cards
+    nodes.forEach((nd, i) => {
+      const isStart = i === 0;
+      const isEnd = i === nodes.length - 1;
+      const col = isStart ? '#10B981' : (isEnd ? '#F43F5E' : '#3B82F6');
+
+      ctx.beginPath();
+      ctx.arc(nd.x, nd.y, 20, 0, Math.PI * 2);
+      ctx.fillStyle = col;
+      ctx.globalAlpha = 0.25;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+
+      ctx.beginPath();
+      ctx.arc(nd.x, nd.y, 13, 0, Math.PI * 2);
+      ctx.fillStyle = col;
+      ctx.fill();
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      ctx.font = `700 10.5px ${fontFamily}`;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.textAlign = 'center';
+      ctx.fillText(nd.badge, nd.x, nd.y + 4);
+
+      const cardY = (i % 2 === 0) ? 84 : 254;
+      const shortName = nd.name.length > 9 ? (nd.name.slice(0, 8) + '..') : nd.name;
+      drawCardRoundRect(ctx, nd.x - 66, cardY, 132, 38, 8);
+      ctx.fillStyle = '#1E293B';
+      ctx.fill();
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+
+      ctx.font = `700 12px ${fontFamily}`;
+      ctx.fillStyle = '#F8FAFC';
+      ctx.fillText(shortName, nd.x, cardY + 17);
+      ctx.font = `600 10px ${fontFamily}`;
+      ctx.fillStyle = '#38BDF8';
+      ctx.fillText(`코스 ${nd.idx} · 네이버 지도`, nd.x, cardY + 31);
+      ctx.textAlign = 'left';
+    });
+
+    return canvasToPngBytes(canvas);
+  }
+
   async function buildExtensionImages() {
     const out = [];
     const photos = getPhotos();
@@ -5878,7 +6089,8 @@
       const res = await photoSrcToBytes(photos[i].src);
       if (res && res.bytes.length) {
         const mime = res.ext === 'png' ? 'image/png' : res.ext === 'webp' ? 'image/webp' : 'image/jpeg';
-        const baseName = PHOTO_SLOT_FILENAMES[i] || `0${i + 1}_블로그이미지`;
+        const customName = /^코스\d+_/.test(String(photos[i]?.name || '')) ? photos[i].name : '';
+        const baseName = customName || PHOTO_SLOT_FILENAMES[i] || `0${i + 1}_블로그이미지`;
         out.push({
           name: `${baseName}.${res.ext}`,
           mimeType: mime,
@@ -5886,6 +6098,16 @@
           dataUrl: `data:${mime};base64,${uint8ToBase64(res.bytes)}`
         });
       }
+    }
+
+    const roadmapPng = await renderRouteRoadmapCardPng();
+    if (roadmapPng && roadmapPng.length) {
+      out.push({
+        name: '00-스튜디오카드_동선로드맵.png',
+        mimeType: 'image/png',
+        kind: 'card',
+        dataUrl: `data:image/png;base64,${uint8ToBase64(roadmapPng)}`
+      });
     }
 
     const labels = getActiveLabels();
@@ -6613,6 +6835,10 @@
           target.editedBlogDraft.sourceMode = state.sourceMode;
           target.editedBlogDraft.topicCategory = isTopicMode ? (state.topic?.category || 'travel') : '';
           target.editedBlogDraft.includeBrandCta = !isTopicMode || Boolean(state.topic?.includeBrandCta);
+          target.editedBlogDraft.studioLabels = getActiveLabels();
+          if (isTopicMode && (state.topic?.category === 'travel' || state.topic?.category === 'foodspot') && Array.isArray(state.post?.recipe?.steps) && state.post.recipe.steps.length) {
+            target.editedBlogDraft.routeMapData = buildStructuredRouteMapData(state.post.recipe.steps, state.topic.region || state.mainKeyword);
+          }
           target.sourceMode = state.sourceMode;
           target.topicCategory = isTopicMode ? (state.topic?.category || 'travel') : '';
           target.naverCategory = targetNaverCat;
