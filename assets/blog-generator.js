@@ -4906,11 +4906,73 @@
     return null;
   }
 
+  const OPENAI_KEY_STORAGE = 'ruah_openai_api_key_v1';
+
+  async function callOpenAiSingleBlogPhoto(openaiKey, prompt) {
+    const fullPrompt = `${prompt} High-end Korean editorial photography, crisp natural daylight, authentic texture, ZERO text, ZERO letters, ZERO watermark.`;
+    const models = ['gpt-image-2.5-flare', 'gpt-image-2', 'gpt-image-1'];
+    let lastErr = '';
+    for (const model of models) {
+      const res = await fetch('https://api.openai.com/v1/images/generations', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${openaiKey}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          model,
+          prompt: fullPrompt,
+          size: '1536x1024',
+          quality: 'medium'
+        })
+      });
+      const txt = await res.text().catch(() => '');
+      if (!res.ok) {
+        let msg = `HTTP ${res.status}`;
+        try { msg = `HTTP ${res.status} (${JSON.parse(txt)?.error?.message?.slice(0, 120) || ''})`; } catch {}
+        lastErr = `${model}: ${msg}`;
+        if (res.status === 429 && /no credits remaining|insufficient_quota|billing/i.test(txt)) {
+          throw new Error('OpenAI API 크레딧 잔액이 소진되었습니다 (https://platform.openai.com/settings/organization/billing/overview 에서 충전 필요).');
+        }
+        if (res.status === 401) {
+          throw new Error('OpenAI API 키가 올바르지 않습니다.');
+        }
+        continue;
+      }
+      const data = JSON.parse(txt);
+      const b64 = data?.data?.[0]?.b64_json;
+      if (b64) {
+        const rawUrl = `data:image/png;base64,${b64}`;
+        return await compressDataUrlForBlog(rawUrl, 1080, 0.86);
+      }
+    }
+    throw new Error(lastErr || 'OpenAI 고화질 이미지 생성 실패');
+  }
+
+  function compressDataUrlForBlog(dataUrl, maxW = 1080, quality = 0.86) {
+    return new Promise(resolve => {
+      const img = new Image();
+      img.onload = () => {
+        const w = img.naturalWidth || img.width;
+        const h = img.naturalHeight || img.height;
+        const scale = w > maxW ? maxW / w : 1;
+        const c = document.createElement('canvas');
+        c.width = Math.round(w * scale);
+        c.height = Math.round(h * scale);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        resolve(c.toDataURL('image/jpeg', quality));
+      };
+      img.onerror = () => resolve(dataUrl);
+      img.src = dataUrl;
+    });
+  }
+
   async function generateBlogPhotosWithGemini() {
     const apiKey = (localStorage.getItem(API_KEY_STORAGE) || '').trim();
+    const openaiKey = (localStorage.getItem(OPENAI_KEY_STORAGE) || '').trim();
     const isTopicInitial = state.sourceMode === 'topic';
-    if (!apiKey && !isTopicInitial) {
-      showToast('AI 실사 사진 생성을 위해 좌측 [Gemini API 키 설정]에 키를 먼저 입력해 주세요.');
+    if (!apiKey && !openaiKey && !isTopicInitial) {
+      showToast('고화질 AI 실사 사진 생성을 위해 좌측 [AI API 키 설정]에 Gemini 또는 OpenAI 키를 입력해 주세요.');
       const apiBtn = document.getElementById('sidebar-api-btn');
       if (apiBtn) apiBtn.click();
       return;
@@ -5068,7 +5130,8 @@
     const generated = keepUserHero ? [{ ...existingUploaded, slot: 'hero' }] : [];
     const targetPlan = keepUserHero ? plan.slice(1) : plan;
     let okCount = 0;
-    let usedFreeSafeFallback = !apiKey && isTopic;
+    let useOpenAi = !apiKey && Boolean(openaiKey);
+    let usedFreeSafeFallback = !apiKey && !openaiKey && isTopic;
     const usedSafeUrls = new Set();
 
     try {
@@ -5076,11 +5139,13 @@
         const step = targetPlan[i];
         label.textContent = usedFreeSafeFallback
           ? `저작권 안전 실사 검색 (${i + 1}/${targetPlan.length})…`
-          : (isCourseSyncedPlan
-              ? `코스 ${(step.courseIndex ?? i) + 1} (${step.placeName}) 생성 중 (${i + 1}/${targetPlan.length})…`
-              : `생성 중 (${i + 1}/${targetPlan.length})…`);
+          : useOpenAi
+            ? `OpenAI 고화질 실사 생성 (${i + 1}/${targetPlan.length})…`
+            : (isCourseSyncedPlan
+                ? `코스 ${(step.courseIndex ?? i) + 1} (${step.placeName}) 생성 중 (${i + 1}/${targetPlan.length})…`
+                : `생성 중 (${i + 1}/${targetPlan.length})…`);
 
-        if (!usedFreeSafeFallback) {
+        if (!usedFreeSafeFallback && !useOpenAi && apiKey) {
           try {
             const dataUrl = await callGeminiSingleBlogPhoto(apiKey, step.prompt, i === 0 && !isTopic ? refSrc : null);
             generated.push({
@@ -5101,11 +5166,45 @@
           } catch (err) {
             const errMsg = String(err?.message || '');
             const isBillingOrQuota = /402|429|403|credit|depleted|quota|billing/i.test(errMsg);
-            if (isTopic && isBillingOrQuota) {
+            if (openaiKey && isBillingOrQuota) {
+              useOpenAi = true;
+              label.textContent = `OpenAI 고화질 실사 자동 전환 (${i + 1}/${targetPlan.length})…`;
+            } else if (isTopic && isBillingOrQuota) {
               usedFreeSafeFallback = true;
               label.textContent = `무료 저작권 안전 실사 전환 (${i + 1}/${targetPlan.length})…`;
             } else {
-              showToast(`AI 사진 생성 오류: ${errMsg}`);
+              showToast(`AI 사진 생성 오류: ${errMsg} (좌측 [AI API 키 설정]에서 OpenAI 키를 등록하거나 크레딧을 충전해 주세요)`);
+              if (i === 0) break;
+              continue;
+            }
+          }
+        }
+
+        if (useOpenAi && openaiKey && !usedFreeSafeFallback) {
+          try {
+            const dataUrl = await callOpenAiSingleBlogPhoto(openaiKey, step.prompt);
+            generated.push({
+              id: `blog-oai-${step.slot}-${Date.now()}-${i}`,
+              name: step.name,
+              src: dataUrl,
+              slot: step.slot,
+              courseIndex: Number.isInteger(step.courseIndex) ? step.courseIndex : undefined,
+              placeName: step.placeName || '',
+              isAiGenerated: true
+            });
+            if (isCourseSyncedPlan && step.caption) {
+              if (!Array.isArray(state.post.captions)) state.post.captions = [];
+              state.post.captions[step.courseIndex ?? i] = step.caption;
+            }
+            okCount++;
+            continue;
+          } catch (oaiErr) {
+            const errMsg = String(oaiErr?.message || '');
+            if (isTopic) {
+              usedFreeSafeFallback = true;
+              label.textContent = `무료 저작권 안전 실사 전환 (${i + 1}/${targetPlan.length})…`;
+            } else {
+              showToast(`OpenAI 고화질 실사 생성 실패: ${errMsg}`);
               if (i === 0) break;
               continue;
             }
