@@ -1,8 +1,13 @@
 (() => {
   const API_KEY_STORAGE = 'ruah_gemini_api_key_v1';
+  const OPENAI_KEY_STORAGE = 'ruah_openai_api_key_v1';
 
   function getApiKey() {
     return (localStorage.getItem(API_KEY_STORAGE) || '').trim();
+  }
+
+  function getOpenAiKey() {
+    return (localStorage.getItem(OPENAI_KEY_STORAGE) || '').trim();
   }
 
   function injectSidebarButton() {
@@ -19,7 +24,7 @@
     btn.innerHTML = `
       <span class="flex items-center gap-sm min-w-0">
         <span class="material-symbols-outlined text-light-secondary text-title-md shrink-0" aria-hidden="true">key</span>
-        <span class="font-label text-label-md text-light-on-surface truncate">Gemini API 키 설정</span>
+        <span class="font-label text-label-md text-light-on-surface truncate">AI API 키 설정</span>
       </span>
       <span id="sidebar-api-status" class="px-sm py-0.5 rounded-full font-label text-label-sm shrink-0"></span>
     `;
@@ -46,7 +51,7 @@
               <span class="material-symbols-outlined text-title-lg" aria-hidden="true">key</span>
             </div>
             <div class="flex flex-col">
-              <h2 id="gemini-modal-title" class="font-title text-title-md text-light-on-surface">Gemini API 키 설정</h2>
+              <h2 id="gemini-modal-title" class="font-title text-title-md text-light-on-surface">AI API 키 설정 (Gemini · OpenAI)</h2>
               <span class="font-label text-label-sm text-light-on-surface-variant">현재 브라우저 로컬에만 안전하게 저장됩니다</span>
             </div>
           </div>
@@ -57,19 +62,19 @@
 
         <div class="flex flex-col gap-md">
           <div class="p-md rounded bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-xs">
-            <span class="font-label text-label-md text-light-primary">API 키 연동 시 활성화되는 기능</span>
+            <span class="font-label text-label-md text-light-primary">고화질 실사 이미지 생성 우선순위</span>
             <ul class="font-body text-label-md text-light-on-surface-variant list-disc pl-lg flex flex-col gap-0.5">
-              <li>상세페이지 첨부 이미지 비전 분석 + 실시간 Google 웹서치</li>
-              <li>섹션 설명용 AI 실사 이미지 생성 (Nano Banana 2.1)</li>
-              <li>네이버 블로그 SEO 원고 및 숏츠 대본 AI 작성</li>
+              <li>1순위: Gemini (Nano Banana 2.1 / Flash Image)</li>
+              <li>2순위: Gemini 크레딧 소진 시 <strong>OpenAI (gpt-image-2.5)</strong> 고화질 실사 자동 전환</li>
+              <li>크레딧 부족 시 하급·엉뚱한 무료 이미지는 절대 자동 삽입하지 않습니다</li>
             </ul>
           </div>
 
           <div class="flex flex-col gap-xs">
             <div class="flex items-center justify-between gap-sm">
               <label for="modal-gemini-key" class="font-label text-label-md text-light-on-surface-variant">Gemini API Key</label>
-              <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-0.5 font-label text-label-sm text-light-secondary hover:underline">
-                키 발급받기
+              <a href="https://aistudio.google.com/projects" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-0.5 font-label text-label-sm text-light-secondary hover:underline">
+                키 발급 · 크레딧 관리
                 <span class="material-symbols-outlined text-label-md" aria-hidden="true">open_in_new</span>
               </a>
             </div>
@@ -79,8 +84,25 @@
                 <span id="modal-vis-icon" class="material-symbols-outlined text-title-md" aria-hidden="true">visibility</span>
               </button>
             </div>
-            <p id="modal-key-feedback" class="font-label text-label-sm min-h-[18px] text-light-on-surface-variant"></p>
           </div>
+
+          <div class="flex flex-col gap-xs">
+            <div class="flex items-center justify-between gap-sm">
+              <label for="modal-openai-key" class="font-label text-label-md text-light-on-surface-variant">OpenAI API Key (고화질 실사 백업)</label>
+              <a href="https://platform.openai.com/settings/organization/billing/overview" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-0.5 font-label text-label-sm text-light-secondary hover:underline">
+                크레딧 충전 · 확인
+                <span class="material-symbols-outlined text-label-md" aria-hidden="true">open_in_new</span>
+              </a>
+            </div>
+            <div class="relative flex items-center">
+              <input id="modal-openai-key" type="password" placeholder="sk-proj-..." autocomplete="off" class="w-full pr-10 px-md py-sm rounded bg-light-surface-container-low border border-light-outline-variant text-light-on-surface font-mono text-mono-md focus:outline-none focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+              <button type="button" id="modal-toggle-openai-vis" aria-label="OpenAI 키 표시 전환" class="absolute right-2 text-light-on-surface-variant hover:text-light-on-surface p-xs">
+                <span id="modal-openai-vis-icon" class="material-symbols-outlined text-title-md" aria-hidden="true">visibility</span>
+              </button>
+            </div>
+          </div>
+
+          <p id="modal-key-feedback" class="font-label text-label-sm min-h-[18px] text-light-on-surface-variant"></p>
         </div>
 
         <footer class="flex flex-wrap items-center justify-between gap-sm pt-md border-t border-light-outline-variant">
@@ -114,13 +136,28 @@
       icon.textContent = isPwd ? 'visibility_off' : 'visibility';
     });
 
+    document.getElementById('modal-toggle-openai-vis').addEventListener('click', () => {
+      const input = document.getElementById('modal-openai-key');
+      const icon = document.getElementById('modal-openai-vis-icon');
+      const isPwd = input.type === 'password';
+      input.type = isPwd ? 'text' : 'password';
+      icon.textContent = isPwd ? 'visibility_off' : 'visibility';
+    });
+
     document.getElementById('modal-save-key').addEventListener('click', () => {
-      const val = document.getElementById('modal-gemini-key').value.trim();
-      if (val) {
-        localStorage.setItem(API_KEY_STORAGE, val);
-        setFeedback('API 키를 저장했습니다. 모든 자동화 모듈에 즉시 적용됩니다.', 'success');
+      const gemVal = document.getElementById('modal-gemini-key').value.trim();
+      const oaiVal = document.getElementById('modal-openai-key').value.trim();
+      if (gemVal) localStorage.setItem(API_KEY_STORAGE, gemVal);
+      else localStorage.removeItem(API_KEY_STORAGE);
+      if (oaiVal) localStorage.setItem(OPENAI_KEY_STORAGE, oaiVal);
+      else localStorage.removeItem(OPENAI_KEY_STORAGE);
+
+      if (gemVal || oaiVal) {
+        const parts = [];
+        if (gemVal) parts.push('Gemini');
+        if (oaiVal) parts.push('OpenAI');
+        setFeedback(`${parts.join(' + ')} API 키를 저장했습니다. 모든 자동화 모듈에 즉시 적용됩니다.`, 'success');
       } else {
-        localStorage.removeItem(API_KEY_STORAGE);
         setFeedback('API 키를 비웠습니다. 내장 기본 엔진으로 동작합니다.', 'muted');
       }
       refreshStatus();
@@ -130,40 +167,56 @@
 
     document.getElementById('modal-clear-key').addEventListener('click', () => {
       localStorage.removeItem(API_KEY_STORAGE);
+      localStorage.removeItem(OPENAI_KEY_STORAGE);
       document.getElementById('modal-gemini-key').value = '';
-      setFeedback('저장된 API 키를 삭제했습니다.', 'muted');
+      document.getElementById('modal-openai-key').value = '';
+      setFeedback('저장된 API 키를 모두 삭제했습니다.', 'muted');
       refreshStatus();
       window.dispatchEvent(new CustomEvent('ruah:apikey-changed'));
     });
 
     document.getElementById('modal-test-key').addEventListener('click', async () => {
-      const val = document.getElementById('modal-gemini-key').value.trim();
-      if (!val) {
-        setFeedback('테스트할 API 키를 먼저 입력해 주세요.', 'error');
+      const gemVal = document.getElementById('modal-gemini-key').value.trim();
+      const oaiVal = document.getElementById('modal-openai-key').value.trim();
+      if (!gemVal && !oaiVal) {
+        setFeedback('테스트할 Gemini 또는 OpenAI API 키를 먼저 입력해 주세요.', 'error');
         return;
       }
       const btn = document.getElementById('modal-test-key');
       btn.disabled = true;
-      setFeedback('Gemini API 연결을 확인하고 있습니다…', 'muted');
+      setFeedback('API 연결 상태를 확인하고 있습니다…', 'muted');
+      const results = [];
+      let anyOk = false;
       try {
-        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?pageSize=100&key=${encodeURIComponent(val)}`);
-        if (res.ok) {
-          const data = await res.json();
-          const imgModels = (data.models || [])
-            .map(m => String(m.name || '').replace(/^models\//, ''))
-            .filter(name => /image|banana|imagen/i.test(name))
-            .slice(0, 5);
-          setFeedback(
-            imgModels.length
-              ? `연결 성공! 사용 가능 이미지 모델: ${imgModels.join(', ')}`
-              : '연결 성공! (기본 텍스트 모델 확인됨)',
-            'success'
-          );
-        } else {
-          setFeedback(`연결 실패 (HTTP ${res.status}). API 키를 다시 확인해 주세요.`, 'error');
+        if (gemVal) {
+          try {
+            const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?pageSize=20&key=${encodeURIComponent(gemVal)}`);
+            if (res.ok) {
+              anyOk = true;
+              results.push('Gemini: 키 유효');
+            } else {
+              results.push(`Gemini: 실패(HTTP ${res.status})`);
+            }
+          } catch {
+            results.push('Gemini: 네트워크 오류');
+          }
         }
-      } catch {
-        setFeedback('네트워크 연결을 확인하지 못했습니다. 인터넷 상태를 확인해 주세요.', 'error');
+        if (oaiVal) {
+          try {
+            const res = await fetch('https://api.openai.com/v1/models', {
+              headers: { 'Authorization': `Bearer ${oaiVal}` }
+            });
+            if (res.ok) {
+              anyOk = true;
+              results.push('OpenAI: 키 유효(gpt-image-2.5 지원)');
+            } else {
+              results.push(`OpenAI: 실패(HTTP ${res.status})`);
+            }
+          } catch {
+            results.push('OpenAI: 네트워크 오류');
+          }
+        }
+        setFeedback(results.join(' · '), anyOk ? 'success' : 'error');
       } finally {
         btn.disabled = false;
       }
@@ -188,9 +241,10 @@
   function refreshStatus() {
     const badge = document.getElementById('sidebar-api-status');
     if (!badge) return;
-    const hasKey = Boolean(getApiKey());
-    badge.textContent = hasKey ? '연결됨' : '미설정';
-    badge.className = hasKey
+    const hasGem = Boolean(getApiKey());
+    const hasOai = Boolean(getOpenAiKey());
+    badge.textContent = (hasGem && hasOai) ? '2종 연결' : (hasGem || hasOai) ? '연결됨' : '미설정';
+    badge.className = (hasGem || hasOai)
       ? 'px-sm py-0.5 rounded-full bg-light-success-container text-light-on-success-container font-label text-label-sm shrink-0'
       : 'px-sm py-0.5 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm shrink-0';
   }
@@ -199,10 +253,18 @@
     injectModal();
     const overlay = document.getElementById('gemini-settings-modal');
     const input = document.getElementById('modal-gemini-key');
+    const oaiInput = document.getElementById('modal-openai-key');
     input.value = getApiKey();
     input.type = 'password';
+    if (oaiInput) {
+      oaiInput.value = getOpenAiKey();
+      oaiInput.type = 'password';
+    }
     document.getElementById('modal-vis-icon').textContent = 'visibility';
-    setFeedback(getApiKey() ? '현재 Gemini API 키가 저장되어 있습니다.' : '', 'muted');
+    const oaiIcon = document.getElementById('modal-openai-vis-icon');
+    if (oaiIcon) oaiIcon.textContent = 'visibility';
+    const saved = [getApiKey() ? 'Gemini' : '', getOpenAiKey() ? 'OpenAI' : ''].filter(Boolean);
+    setFeedback(saved.length ? `현재 ${saved.join(' + ')} API 키가 저장되어 있습니다.` : '', 'muted');
     overlay.classList.remove('hidden');
     input.focus();
   }
@@ -214,7 +276,7 @@
 
   window.addEventListener('ruah:apikey-changed', refreshStatus);
   window.addEventListener('storage', e => {
-    if (e.key === API_KEY_STORAGE) {
+    if (e.key === API_KEY_STORAGE || e.key === OPENAI_KEY_STORAGE) {
       refreshStatus();
       window.dispatchEvent(new CustomEvent('ruah:apikey-changed'));
     }
