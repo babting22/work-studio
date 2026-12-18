@@ -895,7 +895,9 @@
     throw new Error(`이미지 생성 호출 실패 — ${joined}`);
   }
 
-  /* ── Free AI & CC0 Fallback Photo Generator (Zero-Credit Bypass) ── */
+  /* ── High-Grade OpenAI Studio Photo Generator (gpt-image-2.5 / gpt-image-2) ── */
+  const OPENAI_KEY_STORAGE = 'ruah_openai_api_key_v1';
+
   function translateDetailSubjectToEnglish(productName, category) {
     const src = `${productName || ''} ${category || ''}`.trim();
     const dict = [
@@ -923,7 +925,7 @@
       [/떡갈비|함박|동그랑땡/, 'grilled korean tteokgalbi beef patties'],
       [/국밥|설렁탕|갈비탕|곰탕|육개장|미역국|된장찌개|김치찌개|밀키트/, 'warm traditional korean soup stew in ceramic bowl'],
       [/두부|순두부|콩/, 'fresh soft tofu soybeans'],
-      [/땅콩|알땅콩|생땅콩|피땅콩/, 'fresh shelled roasted peanuts'],
+      [/땅콩|알땅콩|생땅콩|피땅콩/, 'fresh raw red-skin shelled Korean peanuts'],
       [/견과|아몬드|호두|캐슈넛/, 'roasted mixed nuts almonds walnuts'],
       [/꿀|벌꿀|아카시아꿀|청|매실|유자/, 'golden natural honey jar'],
       [/커피|원두|드립백|콜드브루|라떼/, 'artisan roasted coffee beans cup'],
@@ -939,158 +941,67 @@
     return 'fresh premium korean farm food ingredients';
   }
 
-  function buildFreeSectionEnglishPrompt(secKey, productName, category) {
+  function buildHighGradeSectionEnglishPrompt(secKey, productName, category, koreanPrompt) {
     const subj = translateDetailSubjectToEnglish(productName, category);
-    const noText = 'no text, no letters, no watermark, no logo, ultra realistic commercial editorial food photography, 8k, natural lighting';
-    switch (secKey) {
-      case 'hero':
-        return `hero studio product photograph of ${subj} arranged neatly on a warm natural oak wooden table, soft sunlit morning window shadows, shallow depth of field, clean minimalist korean food magazine style, ${noText}`;
-      case 'problem':
-        return `cozy bright korean home kitchen countertop with ${subj} being thoughtfully prepared next to wooden cutting board and ceramic bowls, authentic daily life warmth, soft natural daylight, ${noText}`;
-      case 'checkpoints':
-        return `clean editorial macro close up quality showcase of ${subj}, crisp texture, fresh natural color, bright soft diffused studio light on light stone background, ${noText}`;
-      case 'freshness':
-        return `ultra detailed macro close up photograph showing peak freshness and rich glistening texture of ${subj}, morning dew light, appetizing gourmet detail, ${noText}`;
-      case 'origin':
-        return `serene scenic korean countryside organic green farm meadow and mountains under warm golden morning sunrise sunlight, clean pure nature environment representing origin of ${subj}, ${noText}`;
-      case 'recipe':
-        return `appetizing plated homemade korean gourmet dish cooked with ${subj}, served in handmade stoneware ceramic bowl on wooden dining table with chopsticks and side garnishes, warm sunlit editorial food styling, ${noText}`;
-      case 'reviews':
-        return `warm inviting korean family dining table spread featuring freshly prepared dishes made with ${subj}, cozy sunlit dining room atmosphere, joyful healthy meal styling, ${noText}`;
-      case 'delivery':
-        return `neat eco friendly kraft insulated fresh food delivery parcel box with clean cold gel pack and fresh ${subj} placed on a bright sunlit wooden kitchen table, trustworthy clean packaging photography, ${noText}`;
-      default:
-        return `clean commercial studio food photography of ${subj} on warm natural wooden surface, soft natural lighting, ${noText}`;
-    }
-  }
-
-  function cropBottomStripAndFit(dataUrlOrBlobUrl, cropBottomRatio, aspectRatio) {
-    return new Promise((resolve, reject) => {
-      const img = new Image();
-      img.crossOrigin = 'anonymous';
-      img.onload = async () => {
-        try {
-          const w = img.naturalWidth || img.width;
-          const h = img.naturalHeight || img.height;
-          if (!w || !h) { reject(new Error('빈 이미지')); return; }
-          const keepH = Math.max(100, Math.round(h * (1 - cropBottomRatio)));
-          const c = document.createElement('canvas');
-          c.width = w;
-          c.height = keepH;
-          const ctx = c.getContext('2d');
-          ctx.drawImage(img, 0, 0, w, keepH, 0, 0, w, keepH);
-          const cropped = c.toDataURL('image/jpeg', 0.92);
-          const fitted = await fitPhotoToDetailSpec(cropped, aspectRatio);
-          resolve(fitted);
-        } catch (e) {
-          reject(e);
-        }
-      };
-      img.onerror = () => reject(new Error('이미지 디코딩 실패'));
-      img.src = dataUrlOrBlobUrl;
-    });
-  }
-
-  async function callPollinationsFreePhoto(secKey, aspectRatio) {
-    const spec = ASPECT_SPECS[aspectRatio] || ASPECT_SPECS['4:3'];
-    // Request +14% extra height so we cleanly crop off the bottom watermark bar
-    const reqW = spec.w;
-    const reqH = Math.round(spec.h * 1.15);
-    const engPrompt = buildFreeSectionEnglishPrompt(secKey, state.productName, state.category);
-    const seed = Math.floor(Math.random() * 899999) + 100000;
-    const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(engPrompt)}?width=${reqW}&height=${reqH}&seed=${seed}&nologo=true`;
-
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 28000);
-    try {
-      const res = await fetch(url, { signal: controller.signal });
-      if (!res.ok) throw new Error(`Pollinations HTTP ${res.status}`);
-      const ct = (res.headers.get('content-type') || '').toLowerCase();
-      if (!ct.includes('image')) throw new Error('이미지 응답 아님');
-      const blob = await res.blob();
-      if (!blob || blob.size < 4000) throw new Error('이미지 용량 부족');
-      const objUrl = URL.createObjectURL(blob);
-      try {
-        return await cropBottomStripAndFit(objUrl, 0.11, aspectRatio);
-      } finally {
-        URL.revokeObjectURL(objUrl);
-      }
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-
-  async function fetchFreeCc0DetailPhoto(secKey, aspectRatio) {
-    const subj = translateDetailSubjectToEnglish(state.productName, state.category);
-    const shortSubj = subj.split(/\s+/).slice(-3).join(' ');
-    const queryBySec = {
-      hero: shortSubj,
-      problem: `${shortSubj} kitchen`,
-      checkpoints: `${shortSubj} fresh`,
-      freshness: `${shortSubj} close up`,
-      origin: 'korea green farm countryside nature',
-      recipe: `korean food ${shortSubj}`,
-      reviews: 'korean dinner table food',
-      delivery: 'fresh food wooden box delivery'
+    const baseStyle = 'High-end Korean commercial food magazine editorial photography, shot on 50mm DSLR lens, crisp authentic texture, natural window daylight, ZERO text, ZERO letters, ZERO logos, ZERO watermark.';
+    const roleMap = {
+      hero: `Hero studio food photography of ${subj} arranged neatly in handmade stoneware on a warm natural oak wooden table with soft morning sunlight.`,
+      problem: `Warm authentic Korean home kitchen counter showing ${subj} being carefully prepared beside a wooden cutting board and ceramic prep bowls, bright natural morning daylight.`,
+      checkpoints: `Editorial macro close-up quality showcase of ${subj}, crisp fresh natural detail on clean minimalist light stone surface.`,
+      freshness: `Ultra-detailed appetizing macro close-up highlighting peak freshness and natural glistening texture of ${subj}.`,
+      origin: `Serene scenic Korean countryside farm field and sunlit green mountains in golden morning light representing clean local origin of ${subj}.`,
+      recipe: `Mouthwatering freshly cooked traditional Korean home dish made with ${subj} plated in handmade stoneware ceramic bowl on a warm wooden dining table with chopsticks and subtle garnishes.`,
+      reviews: `Warm inviting Korean family dining table spread featuring freshly cooked dishes made with ${subj} in cozy sunlit home dining room.`,
+      delivery: `Clean neat eco-friendly kraft insulated fresh food parcel box with crisp gel ice pack beside fresh ${subj} on a bright clean wooden kitchen table.`
     };
-    const q = queryBySec[secKey] || shortSubj;
-
-    // Try Wikimedia Commons first (reliable CORS + high-res thumbs)
-    try {
-      const wUrl = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrsearch=${encodeURIComponent(q)}&gsrlimit=8&prop=imageinfo&iiprop=url|mime|size&iiurlwidth=960&format=json&origin=*`;
-      const r = await fetch(wUrl);
-      if (r.ok) {
-        const j = await r.json();
-        const pages = Object.values(j?.query?.pages || []);
-        const valid = pages
-          .map(p => p?.imageinfo?.[0])
-          .filter(info => info && /^image\/(jpeg|png|webp)$/i.test(info.mime || '') && (info.width || 0) >= 600 && (info.thumburl || info.url));
-        if (valid.length) {
-          const picked = valid[Math.floor(Math.random() * Math.min(4, valid.length))];
-          const imgRes = await fetch(picked.thumburl || picked.url);
-          if (imgRes.ok) {
-            const blob = await imgRes.blob();
-            const objUrl = URL.createObjectURL(blob);
-            try {
-              return await cropBottomStripAndFit(objUrl, 0, aspectRatio);
-            } finally {
-              URL.revokeObjectURL(objUrl);
-            }
-          }
-        }
-      }
-    } catch {}
-
-    // Fallback to Openverse CC0/PDM
-    const oUrl = `https://api.openverse.org/v1/images/?q=${encodeURIComponent(shortSubj)}&license=cc0,pdm&page_size=8`;
-    const oRes = await fetch(oUrl);
-    if (oRes.ok) {
-      const oData = await oRes.json();
-      const hit = (oData.results || []).find(it => it && (it.url || it.thumbnail));
-      if (hit) {
-        const imgRes = await fetch(hit.thumbnail || hit.url);
-        if (imgRes.ok) {
-          const blob = await imgRes.blob();
-          const objUrl = URL.createObjectURL(blob);
-          try {
-            return await cropBottomStripAndFit(objUrl, 0, aspectRatio);
-          } finally {
-            URL.revokeObjectURL(objUrl);
-          }
-        }
-      }
-    }
-    throw new Error('무료 우회 실사 이미지를 가져오지 못했습니다.');
+    const roleCue = roleMap[secKey] || roleMap.hero;
+    const extraHint = koreanPrompt ? ` Scene context: ${koreanPrompt.slice(0, 140)}.` : '';
+    return `${roleCue}${extraHint} ${baseStyle}`;
   }
 
-  async function generateFreeFallbackDetailPhoto(secKey, aspectRatio) {
-    try {
-      const dataUrl = await callPollinationsFreePhoto(secKey, aspectRatio);
-      return { dataUrl, provider: '무료 AI 실사(Pollinations)' };
-    } catch {
-      const dataUrl = await fetchFreeCc0DetailPhoto(secKey, aspectRatio);
-      return { dataUrl, provider: '상업적 무료 실사(CC0)' };
+  async function callOpenAiPhotoGen(openaiKey, prompt, aspectRatio = '4:3', secKey = 'hero') {
+    const engPrompt = buildHighGradeSectionEnglishPrompt(secKey, state.productName, state.category, prompt);
+    const models = ['gpt-image-2.5-flare', 'gpt-image-2', 'gpt-image-1'];
+    let lastErr = '';
+    for (const model of models) {
+      const res = await fetch('https://api.openai.com/v1/images/generations', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${openaiKey}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          model,
+          prompt: engPrompt,
+          size: '1536x1024',
+          quality: 'medium'
+        })
+      });
+      const txt = await res.text().catch(() => '');
+      if (!res.ok) {
+        let msg = `HTTP ${res.status}`;
+        try { msg = `HTTP ${res.status} (${JSON.parse(txt)?.error?.message?.slice(0, 120) || ''})`; } catch {}
+        lastErr = `${model}: ${msg}`;
+        if (res.status === 429 && /no credits remaining|insufficient_quota|billing/i.test(txt)) {
+          const e = new Error('OpenAI API 크레딧 잔액이 소진되었습니다 (https://platform.openai.com/settings/organization/billing/overview 에서 충전 필요).');
+          e.code = 'CREDITS_DEPLETED';
+          throw e;
+        }
+        if (res.status === 401) {
+          const e = new Error('OpenAI API 키가 올바르지 않습니다. 좌측 [AI API 키 설정]에서 다시 확인해 주세요.');
+          e.code = 'AUTH_FAILED';
+          throw e;
+        }
+        continue;
+      }
+      const data = JSON.parse(txt);
+      const b64 = data?.data?.[0]?.b64_json;
+      if (b64) {
+        const rawUrl = `data:image/png;base64,${b64}`;
+        return await fitPhotoToDetailSpec(rawUrl, aspectRatio);
+      }
     }
+    throw new Error(lastErr || 'OpenAI 고화질 이미지 생성 실패');
   }
 
   /* ── Border/Letterbox Detection, Auto-Trim, Cutout (누끼) & Background Composite ── */
@@ -2280,7 +2191,7 @@
     };
   }
 
-  /* ── Section Photo Generation Actions (Real Photos Only! + Zero-Credit Bypass) ── */
+  /* ── Section Photo Generation Actions (High-Grade Gemini + OpenAI Only! Zero Low-Grade Junk) ── */
   let _geminiCreditsDepletedSession = false;
 
   async function generateImageForSection(secKey, silent = false, opts = {}) {
@@ -2288,41 +2199,62 @@
     if (!sec) return false;
 
     const apiKey = (localStorage.getItem(API_KEY_STORAGE) || '').trim();
+    const openaiKey = (localStorage.getItem(OPENAI_KEY_STORAGE) || '').trim();
+    if (!apiKey && !openaiKey) {
+      const msg = '고화질 실사 이미지를 생성하려면 좌측 하단 [AI API 키 설정]에서 Gemini 또는 OpenAI API 키를 입력해 주세요. (하급 무료 이미지는 자동 삽입하지 않습니다)';
+      showGenError(msg);
+      if (!silent) {
+        showToast(msg);
+        const sidebarBtn = document.getElementById('sidebar-api-btn');
+        if (sidebarBtn) sidebarBtn.click();
+      }
+      return false;
+    }
+
     hideGenError();
     const aspectRatio = sec.aspectRatio || SECTION_META[secKey].defaultRatio || '4:3';
     const prompt = (sec.imagePrompt || '').trim() || `${state.productName} ${SECTION_META[secKey].photoRole} 실사 사진`;
 
     let dataUrl = '';
-    let usedFreeBypass = false;
+    let usedOpenAi = false;
     let providerLabel = 'Gemini AI';
+    let geminiErrMsg = '';
 
     if (apiKey && !opts.skipGemini && !_geminiCreditsDepletedSession) {
       try {
         dataUrl = await callGeminiPhotoGen(apiKey, prompt, aspectRatio, null, null, secKey);
       } catch (err) {
-        const isCreditOrQuota = err?.code === 'CREDITS_DEPLETED' || err?.code === 'QUOTA_EXCEEDED' || /HTTP 402|HTTP 429|prepayment credits|quota/i.test(err?.message || '');
-        if (err?.code === 'CREDITS_DEPLETED' || /HTTP 402|prepayment credits/i.test(err?.message || '')) {
+        geminiErrMsg = err?.message || 'Gemini 이미지 생성 실패';
+        if (err?.code === 'CREDITS_DEPLETED' || /HTTP 402|prepayment credits/i.test(geminiErrMsg)) {
           _geminiCreditsDepletedSession = true;
-        }
-        if (!isCreditOrQuota) {
-          // Also fall through to free bypass on transient Gemini failures so user is never blocked
         }
       }
     }
 
-    if (!dataUrl) {
+    if (!dataUrl && openaiKey) {
       try {
-        const freeRes = await generateFreeFallbackDetailPhoto(secKey, aspectRatio);
-        dataUrl = freeRes.dataUrl;
-        providerLabel = freeRes.provider;
-        usedFreeBypass = true;
-      } catch (freeErr) {
-        showGenError(`[${SECTION_META[secKey].num} ${SECTION_META[secKey].name}] ${freeErr.message}`);
-        if (!silent) showToast(`이미지 생성 실패: ${freeErr.message}`);
+        dataUrl = await callOpenAiPhotoGen(openaiKey, prompt, aspectRatio, secKey);
+        usedOpenAi = true;
+        providerLabel = 'OpenAI 고화질 실사(gpt-image-2.5)';
+      } catch (oaiErr) {
+        const combined = geminiErrMsg
+          ? `Gemini 크레딧 소진 → OpenAI 자동 전환 시도 실패: ${oaiErr.message}`
+          : oaiErr.message;
+        showGenError(`[${SECTION_META[secKey].num} ${SECTION_META[secKey].name}] ${combined} (품질 보호를 위해 하급 무료 이미지는 삽입하지 않았습니다.)`);
+        if (!silent) showToast(`고화질 실사 생성 실패: ${combined}`);
         renderPreview();
         renderSectionEditor();
         return false;
       }
+    }
+
+    if (!dataUrl) {
+      const msg = `${geminiErrMsg || 'Gemini 크레딧이 소진되었습니다.'} 좌측 [AI API 키 설정]에서 OpenAI API 키를 등록하거나 Google AI Studio / OpenAI 크레딧을 충전해 주세요. (품질 보호를 위해 하급 무료 이미지는 삽입하지 않았습니다.)`;
+      showGenError(`[${SECTION_META[secKey].num} ${SECTION_META[secKey].name}] ${msg}`);
+      if (!silent) showToast(msg);
+      renderPreview();
+      renderSectionEditor();
+      return false;
     }
 
     sec.generatedImage = dataUrl;
@@ -2333,17 +2265,24 @@
     saveDraft(true);
     if (!silent) {
       const spec = ASPECT_SPECS[aspectRatio] || ASPECT_SPECS['4:3'];
-      showToast(
-        usedFreeBypass
-          ? `[${SECTION_META[secKey].num} ${SECTION_META[secKey].name}] ${providerLabel}로 ${spec.w}×${spec.h} 실사 이미지를 우회 생성했습니다!`
-          : `[${SECTION_META[secKey].num} ${SECTION_META[secKey].name}] ${spec.w}×${spec.h} 실사 이미지를 생성했습니다.`
-      );
+      showToast(`[${SECTION_META[secKey].num} ${SECTION_META[secKey].name}] ${providerLabel}로 ${spec.w}×${spec.h} 고화질 실사 이미지를 생성했습니다!`);
     }
-    return { ok: true, usedFreeBypass, providerLabel };
+    return { ok: true, usedOpenAi, providerLabel };
   }
 
   async function generateAllMissingSectionImages() {
     if (isBatchGenerating) return;
+
+    const apiKey = (localStorage.getItem(API_KEY_STORAGE) || '').trim();
+    const openaiKey = (localStorage.getItem(OPENAI_KEY_STORAGE) || '').trim();
+    if (!apiKey && !openaiKey) {
+      const msg = '고화질 실사 이미지를 생성하려면 좌측 하단 [AI API 키 설정]에서 Gemini 또는 OpenAI API 키를 먼저 저장해 주세요.';
+      showGenError(msg);
+      showToast(msg);
+      const sidebarBtn = document.getElementById('sidebar-api-btn');
+      if (sidebarBtn) sidebarBtn.click();
+      return;
+    }
 
     hideGenError();
 
@@ -2374,7 +2313,7 @@
 
     let okCount = 0;
     let failCount = 0;
-    let freeBypassCount = 0;
+    let openAiCount = 0;
     let stepNum = 0;
     let skipGemini = _geminiCreditsDepletedSession;
 
@@ -2391,31 +2330,32 @@
         stepNum++;
         const key = targets[i];
         label.textContent = skipGemini
-          ? `무료 AI 실사 우회 생성 중 (${stepNum}/${totalWork})…`
-          : `실사 생성 중 (${stepNum}/${totalWork})…`;
+          ? `OpenAI 고화질 실사 생성 중 (${stepNum}/${totalWork})…`
+          : `고화질 실사 생성 중 (${stepNum}/${totalWork})…`;
         const res = await generateImageForSection(key, true, { skipGemini });
         if (res && res.ok) {
           okCount++;
-          if (res.usedFreeBypass) {
-            freeBypassCount++;
+          if (res.usedOpenAi) {
+            openAiCount++;
             skipGemini = true;
           }
         } else {
           failCount++;
+          if (i === 0) break;
         }
       }
       await analyzeAttachedImages(false);
       renderInsights();
       if (okCount > 0 && failCount === 0) {
         showToast(
-          freeBypassCount > 0
-            ? `✨ 크레딧 소진 자동 우회(무료 AI 실사)로 ${okCount}개 섹션의 860px 실사 이미지를 모두 생성했습니다!`
+          openAiCount > 0
+            ? `✨ OpenAI 고화질 실사(gpt-image-2.5)로 ${okCount}개 섹션의 860px 실사 이미지를 모두 생성했습니다!`
             : `${okCount}개 섹션의 860px 규격 실사 이미지를 모두 생성했습니다.`
         );
       } else if (okCount > 0) {
-        showToast(`${okCount}개 생성 완료 · ${failCount}개 실패 (상단 오류 배너 확인)`);
+        showToast(`${okCount}개 생성 완료 · ${failCount}개 실패 (상단 안내 배너 확인)`);
       } else {
-        showToast('실사 이미지 생성에 실패했습니다. 상단 오류 메시지를 확인해 주세요.');
+        showToast('API 크레딧이 부족해 고화질 실사 생성을 중단했습니다. 상단 안내를 확인해 주세요.');
       }
     } finally {
       isBatchGenerating = false;
