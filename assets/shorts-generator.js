@@ -263,8 +263,9 @@
       if (raw && raw.productName) {
         const def = defaultProduct();
         const isEgg = /유정란|계란|달걀|난각/.test(raw.productName || '');
-        const rawImgs = Array.isArray(raw.images) ? raw.images.filter(i => i && i.src) : [];
-        const cleanImgs = rawImgs.filter(i => isEgg || !/product_eggs_/i.test(i.src || ''));
+        const cleanImgs = Array.isArray(raw.images)
+          ? raw.images.filter(i => isEgg || !/product_eggs_/i.test(i.src || ''))
+          : [];
         const fallbackCheckpoints = isEgg
           ? def.checkpoints
           : [
@@ -272,7 +273,6 @@
               { title: '위생 제조 관리', desc: '안심 품질 검수' },
               { title: '신선 안전 포장', desc: '꼼꼼한 안심 배송' }
             ];
-        const finalImages = cleanImgs.length ? cleanImgs : (rawImgs.length ? rawImgs : def.images);
         return {
           ...def,
           ...(isEgg ? {} : {
@@ -280,7 +280,7 @@
             freshnessBody: `${raw.productName}의 품질과 식감을 그대로 살렸습니다.`
           }),
           ...raw,
-          images: finalImages,
+          images: isEgg ? (cleanImgs.length ? cleanImgs : def.images) : cleanImgs,
           checkpoints: Array.isArray(raw.checkpoints) && raw.checkpoints.length >= 3 ? raw.checkpoints : fallbackCheckpoints,
           isLinked: true
         };
@@ -1012,6 +1012,26 @@
           '응답 형식 예시: ["인기 검색 키워드로 시선 잡는 첫 문장", "원물·인증 차별점 문장", "맛·레시피·식재료 조합 문장", "가격 혜택과 밥상충전소 링크 클릭 유도 문장"]'
         ].filter(Boolean).join('\n');
 
+    // 0. OpenRouter Unified Multi-Agent Router (shorts_creator -> ChatGPT GPT-4o by default!)
+    const orKey = window.RuahAiRouter?.getOpenRouterKey() || '';
+    if (orKey && window.RuahAiRouter?.callOpenRouterJson) {
+      try {
+        const orRes = await window.RuahAiRouter.callOpenRouterJson('shorts_creator', {
+          systemPrompt: '당신은 한국 숏폼(유튜브 숏츠·인스타 릴스·네이버 클립) 전문 PD입니다. 반드시 {"captions":["1컷 대사","2컷 대사","3컷 대사","4컷 대사"]} 순수 JSON 객체만 출력하세요.',
+          userPrompt: prompt + '\n\n출력 형식: {"captions": ["1컷", "2컷", "3컷", "4컷"]}',
+          temperature: 0.5,
+          maxTokens: 1200
+        });
+        const caps = Array.isArray(orRes?.parsed?.captions) ? orRes.parsed.captions : null;
+        if (caps && caps.length >= 4) {
+          const base = buildActiveScenes();
+          return base.map((sc, i) => ({ ...sc, caption: sanitizeShortsCaption(caps[i]) || sc.caption }));
+        }
+      } catch (orErr) {
+        if (!apiKey) throw orErr;
+      }
+    }
+
     let data = null;
     const scriptModels = [
       { name: 'gemini-3.5-flash-lite', thinkingLevel: 'minimal' },
@@ -1107,6 +1127,17 @@
         ? 'STRICT REQUIREMENT: Pure photograph ONLY. Do NOT add captions, subtitles, watermarks, or fake printed logos on shipping boxes.'
         : 'STRICT REQUIREMENT: Pure photograph ONLY. Do NOT include any text, Korean/English letters, numbers, logos, signs, or watermarks.'
     ].join('\n');
+
+    // 0. OpenRouter Unified Image Router (detail_designer -> Nano Banana 2.1 / OpenAI Image 2)
+    const orKey = window.RuahAiRouter?.getOpenRouterKey() || '';
+    if (orKey && window.RuahAiRouter?.callOpenRouterImage) {
+      try {
+        const orImg = await window.RuahAiRouter.callOpenRouterImage('detail_designer', { prompt: fullPrompt, aspectRatio: '9:16' });
+        return await fitPhotoTo9x16(orImg.dataUrl);
+      } catch (orErr) {
+        if (!apiKey) throw orErr;
+      }
+    }
 
     const models = [
       { name: 'gemini-nano-banana-2.1', withConfig: true },
