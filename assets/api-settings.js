@@ -208,31 +208,49 @@
       setFeedback('API 연결 및 잔액을 확인하고 있습니다…', 'muted');
       const results = [];
       let anyOk = false;
+      let anyErr = false;
       try {
         if (orVal) {
-          try {
-            const res = await fetch('https://openrouter.ai/api/v1/auth/key', {
-              headers: { 'Authorization': `Bearer ${orVal}` }
-            });
-            if (res.ok) {
-              anyOk = true;
-              const j = await res.json().catch(() => ({}));
-              const rem = j?.data?.limit_remaining;
-              const remStr = Number.isFinite(rem) ? `잔액 $${rem.toFixed(2)}` : '연결 정상';
-              results.push(`OpenRouter: ✅ ${remStr}`);
-            } else {
-              results.push(`OpenRouter: 실패(HTTP ${res.status})`);
+          if (!/^sk-or-/i.test(orVal)) {
+            anyErr = true;
+            results.push('OpenRouter: 키 형식 오류 (sk-or-v1-... 로 시작하는 OpenRouter API 키를 입력해 주세요)');
+          } else {
+            try {
+              const res = await fetch('https://openrouter.ai/api/v1/key', {
+                headers: { 'Authorization': `Bearer ${orVal}` }
+              });
+              const txt = await res.text().catch(() => '');
+              let j = {};
+              try { j = JSON.parse(txt); } catch {}
+              if (res.ok) {
+                anyOk = true;
+                const d = j?.data || {};
+                const rem = d.limit_remaining;
+                const remStr = Number.isFinite(rem) ? `잔액 $${rem.toFixed(2)}` : '연결 정상';
+                const extra = d.is_provisioning_key ? ' (⚠️ 관리용 키 — 일반 API Key로 재발급 필요)' : '';
+                if (d.is_provisioning_key) anyErr = true;
+                results.push(`OpenRouter: ${d.is_provisioning_key ? '⚠️' : '✅'} ${remStr}${extra}`);
+              } else {
+                anyErr = true;
+                const errMsg = j?.error?.message || j?.message || '';
+                const hint = res.status === 403
+                  ? ' — Management(관리) 키이거나 Credit Limit 한도/비활성화 상태인지 확인해 주세요'
+                  : '';
+                results.push(`OpenRouter: 실패(HTTP ${res.status}${errMsg ? `: ${errMsg.slice(0, 90)}` : ''}${hint})`);
+              }
+            } catch {
+              anyErr = true;
+              results.push('OpenRouter: 네트워크 오류');
             }
-          } catch {
-            results.push('OpenRouter: 네트워크 오류');
           }
         }
         if (gemVal) {
           try {
             const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?pageSize=10&key=${encodeURIComponent(gemVal)}`);
             results.push(res.ok ? 'Gemini: 키 유효' : `Gemini: 실패(HTTP ${res.status})`);
-            if (res.ok) anyOk = true;
+            if (res.ok) anyOk = true; else anyErr = true;
           } catch {
+            anyErr = true;
             results.push('Gemini: 네트워크 오류');
           }
         }
@@ -242,12 +260,13 @@
               headers: { 'Authorization': `Bearer ${oaiVal}` }
             });
             results.push(res.ok ? 'OpenAI: 키 유효' : `OpenAI: 실패(HTTP ${res.status})`);
-            if (res.ok) anyOk = true;
+            if (res.ok) anyOk = true; else anyErr = true;
           } catch {
+            anyErr = true;
             results.push('OpenAI: 네트워크 오류');
           }
         }
-        setFeedback(results.join(' · '), anyOk ? 'success' : 'error');
+        setFeedback(results.join(' · '), anyErr ? 'error' : (anyOk ? 'success' : 'error'));
       } finally {
         btn.disabled = false;
       }
