@@ -2088,7 +2088,27 @@
     let parsedJson = null;
     let parsedSources = [];
     const errors = [];
-    const textAttempts = [
+
+    // 0. OpenRouter Unified Multi-Agent Router (detail_writer -> Claude Sonnet 4.6 by default!)
+    const orKey = window.RuahAiRouter?.getOpenRouterKey() || '';
+    if (orKey && window.RuahAiRouter?.callOpenRouterJson) {
+      try {
+        const orRes = await window.RuahAiRouter.callOpenRouterJson('detail_writer', {
+          systemPrompt: '당신은 한국 식품 전문 브랜드 "밥상충전소"의 수석 상세페이지 카피라이터입니다. 요청된 순수 JSON 스키마만 정확히 반환하세요.',
+          userPrompt: promptText,
+          temperature: 0.4,
+          maxTokens: 4096
+        });
+        if (orRes?.parsed && (orRes.parsed.hero || orRes.parsed.keywords || orRes.parsed.certBody)) {
+          data = { openrouter: true, model: orRes.model };
+          parsedJson = orRes.parsed;
+        }
+      } catch (orErr) {
+        errors.push(`OpenRouter(${window.RuahAiRouter.getAgentModel('detail_writer')}): ${orErr.message}`);
+      }
+    }
+
+    const textAttempts = (!parsedJson && apiKey) ? [
       // 1. Ultra-fast current GA Gemini models (minimal thinking) with LIVE Google Search Grounding + Vision
       { label: 'gemini-3.5-flash-lite+search', run: () => tryGenerateContentText('gemini-3.5-flash-lite', true, false) },
       { label: 'gemini-3.6-flash+search', run: () => tryGenerateContentText('gemini-3.6-flash', true, false) },
@@ -2097,7 +2117,7 @@
       { label: 'gemini-3.5-flash-lite(json)', run: () => tryGenerateContentText('gemini-3.5-flash-lite', false, true) },
       { label: 'gemini-3.6-flash(json)', run: () => tryGenerateContentText('gemini-3.6-flash', false, true) },
       { label: 'gemini-4-hydrogen(json)', run: () => tryGenerateContentText('gemini-4-hydrogen', false, true) }
-    ];
+    ] : [];
 
     for (const att of textAttempts) {
       try {
@@ -2200,8 +2220,9 @@
 
     const apiKey = (localStorage.getItem(API_KEY_STORAGE) || '').trim();
     const openaiKey = (localStorage.getItem(OPENAI_KEY_STORAGE) || '').trim();
-    if (!apiKey && !openaiKey) {
-      const msg = '고화질 실사 이미지를 생성하려면 좌측 하단 [AI API 키 설정]에서 Gemini 또는 OpenAI API 키를 입력해 주세요. (하급 무료 이미지는 자동 삽입하지 않습니다)';
+    const orKey = window.RuahAiRouter?.getOpenRouterKey() || '';
+    if (!orKey && !apiKey && !openaiKey) {
+      const msg = '고화질 실사 이미지를 생성하려면 좌측 하단 [AI API 키 설정]에서 OpenRouter(추천) · Gemini · OpenAI API 키를 입력해 주세요. (하급 무료 이미지는 자동 삽입하지 않습니다)';
       showGenError(msg);
       if (!silent) {
         showToast(msg);
@@ -2220,7 +2241,20 @@
     let providerLabel = 'Gemini AI';
     let geminiErrMsg = '';
 
-    if (apiKey && !opts.skipGemini && !_geminiCreditsDepletedSession) {
+    // 1순위: OpenRouter 통합 이미지 라우터 (detail_designer -> Nano Banana 2.1 / OpenAI Image 2)
+    if (orKey && window.RuahAiRouter?.callOpenRouterImage) {
+      try {
+        const engPrompt = buildHighGradeSectionEnglishPrompt(secKey, state.productName, state.category, prompt);
+        const orImg = await window.RuahAiRouter.callOpenRouterImage('detail_designer', { prompt: engPrompt, aspectRatio });
+        dataUrl = await fitPhotoToDetailSpec(orImg.dataUrl, aspectRatio);
+        providerLabel = `OpenRouter · ${orImg.label}`;
+      } catch (orErr) {
+        geminiErrMsg = `OpenRouter(${window.RuahAiRouter.getAgentModel('detail_designer')}): ${orErr.message}`;
+      }
+    }
+
+    // 2순위: 직접 Gemini API 키
+    if (!dataUrl && apiKey && !opts.skipGemini && !_geminiCreditsDepletedSession) {
       try {
         dataUrl = await callGeminiPhotoGen(apiKey, prompt, aspectRatio, null, null, secKey);
       } catch (err) {
@@ -2275,8 +2309,9 @@
 
     const apiKey = (localStorage.getItem(API_KEY_STORAGE) || '').trim();
     const openaiKey = (localStorage.getItem(OPENAI_KEY_STORAGE) || '').trim();
-    if (!apiKey && !openaiKey) {
-      const msg = '고화질 실사 이미지를 생성하려면 좌측 하단 [AI API 키 설정]에서 Gemini 또는 OpenAI API 키를 먼저 저장해 주세요.';
+    const orKey = window.RuahAiRouter?.getOpenRouterKey() || '';
+    if (!orKey && !apiKey && !openaiKey) {
+      const msg = '고화질 실사 이미지를 생성하려면 좌측 하단 [AI API 키 설정]에서 OpenRouter(추천) · Gemini · OpenAI API 키를 먼저 저장해 주세요.';
       showGenError(msg);
       showToast(msg);
       const sidebarBtn = document.getElementById('sidebar-api-btn');
@@ -4397,13 +4432,15 @@
         }
 
         let generated;
-        if (apiKey) {
+        const orKey = window.RuahAiRouter?.getOpenRouterKey() || '';
+        if (orKey || apiKey) {
           try {
             generated = await callGeminiMultimodal8Sections(apiKey);
-            showToast(`"${state.productName}" 기준으로 기존 데이터를 초기화하고 Gemini 웹서치·8섹션 구성을 완료했습니다. 이제 [실사 이미지 일괄 생성]을 눌러보세요.`);
+            const writerLabel = orKey ? `상세 작성 에이전트(${window.RuahAiRouter.getModelMeta(window.RuahAiRouter.getAgentModel('detail_writer')).label})` : 'Gemini 웹서치';
+            showToast(`"${state.productName}" 기준으로 ${writerLabel} 8섹션 구성을 완료했습니다. 이제 [실사 이미지 일괄 생성]을 눌러보세요.`);
           } catch (err) {
             generated = buildSmart8Sections(true);
-            showGenError(`8섹션 AI 웹서치 호출 실패 (상품 맞춤 내장 템플릿으로 구성됨): ${err.message}`);
+            showGenError(`8섹션 AI 작성 호출 실패 (상품 맞춤 내장 템플릿으로 구성됨): ${err.message}`);
             showToast('AI 호출 오류로 새 상품 맞춤 기본 8섹션 템플릿을 구성했습니다.');
           }
         } else {
