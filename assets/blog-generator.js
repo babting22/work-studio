@@ -1540,8 +1540,26 @@
     };
   }
 
-  /* ── Gemini REST Helper (CORS-Safe + Google Search Grounding) ── */
-  async function callGeminiJsonWithSearch(apiKey, prompt, useGoogleSearch = true) {
+  /* ── Multi-Model Router (OpenRouter Claude/GPT/Gemini) + Direct Gemini REST Fallback ── */
+  async function callGeminiJsonWithSearch(apiKey, prompt, useGoogleSearch = true, agentKey = 'blog_writer') {
+    const orKey = window.RuahAiRouter?.getOpenRouterKey() || '';
+    // When OpenRouter key is configured, route blog writing/research through the assigned specialist model (e.g. Claude Sonnet 4.6)
+    if (orKey && window.RuahAiRouter?.callOpenRouterJson) {
+      try {
+        const orRes = await window.RuahAiRouter.callOpenRouterJson(agentKey, {
+          systemPrompt: '당신은 한국 네이버 블로그 SEO 전문 작성 에이전트입니다. 반드시 요청된 순수 JSON 객체만 출력하세요.',
+          userPrompt: prompt,
+          temperature: 0.45,
+          maxTokens: 4096
+        });
+        return { parsed: orRes.parsed, sources: [], queries: [], grounded: false, model: orRes.model };
+      } catch (orErr) {
+        if (!apiKey) throw orErr;
+      }
+    }
+
+    if (!apiKey) throw new Error('OpenRouter 또는 Gemini API 키가 설정되지 않았습니다.');
+
     const models = [
       { name: 'gemini-2.5-flash-lite' },
       { name: 'gemini-2.5-flash' },
@@ -4970,9 +4988,10 @@
   async function generateBlogPhotosWithGemini() {
     const apiKey = (localStorage.getItem(API_KEY_STORAGE) || '').trim();
     const openaiKey = (localStorage.getItem(OPENAI_KEY_STORAGE) || '').trim();
+    const orKey = window.RuahAiRouter?.getOpenRouterKey() || '';
     const isTopicInitial = state.sourceMode === 'topic';
-    if (!apiKey && !openaiKey && !isTopicInitial) {
-      showToast('고화질 AI 실사 사진 생성을 위해 좌측 [AI API 키 설정]에 Gemini 또는 OpenAI 키를 입력해 주세요.');
+    if (!orKey && !apiKey && !openaiKey && !isTopicInitial) {
+      showToast('고화질 AI 실사 사진 생성을 위해 좌측 [AI API 키 설정]에 OpenRouter(추천) · Gemini · OpenAI 키를 입력해 주세요.');
       const apiBtn = document.getElementById('sidebar-api-btn');
       if (apiBtn) apiBtn.click();
       return;
@@ -5130,8 +5149,9 @@
     const generated = keepUserHero ? [{ ...existingUploaded, slot: 'hero' }] : [];
     const targetPlan = keepUserHero ? plan.slice(1) : plan;
     let okCount = 0;
-    let useOpenAi = !apiKey && Boolean(openaiKey);
-    let usedFreeSafeFallback = !apiKey && !openaiKey && isTopic;
+    let useOpenRouterImg = Boolean(orKey && window.RuahAiRouter?.callOpenRouterImage);
+    let useOpenAi = !useOpenRouterImg && !apiKey && Boolean(openaiKey);
+    let usedFreeSafeFallback = !useOpenRouterImg && !apiKey && !openaiKey && isTopic;
     const usedSafeUrls = new Set();
 
     try {
@@ -5139,11 +5159,46 @@
         const step = targetPlan[i];
         label.textContent = usedFreeSafeFallback
           ? `저작권 안전 실사 검색 (${i + 1}/${targetPlan.length})…`
-          : useOpenAi
-            ? `OpenAI 고화질 실사 생성 (${i + 1}/${targetPlan.length})…`
-            : (isCourseSyncedPlan
-                ? `코스 ${(step.courseIndex ?? i) + 1} (${step.placeName}) 생성 중 (${i + 1}/${targetPlan.length})…`
-                : `생성 중 (${i + 1}/${targetPlan.length})…`);
+          : useOpenRouterImg
+            ? `OpenRouter 고화질 실사 생성 (${i + 1}/${targetPlan.length})…`
+            : useOpenAi
+              ? `OpenAI 고화질 실사 생성 (${i + 1}/${targetPlan.length})…`
+              : (isCourseSyncedPlan
+                  ? `코스 ${(step.courseIndex ?? i) + 1} (${step.placeName}) 생성 중 (${i + 1}/${targetPlan.length})…`
+                  : `생성 중 (${i + 1}/${targetPlan.length})…`);
+
+        if (useOpenRouterImg && !usedFreeSafeFallback) {
+          try {
+            const orImg = await window.RuahAiRouter.callOpenRouterImage('detail_designer', { prompt: step.prompt, aspectRatio: '4:3' });
+            const compressed = await compressDataUrlForBlog(orImg.dataUrl, 1080, 0.86);
+            generated.push({
+              id: `blog-or-${step.slot}-${Date.now()}-${i}`,
+              name: step.name,
+              src: compressed,
+              slot: step.slot,
+              courseIndex: Number.isInteger(step.courseIndex) ? step.courseIndex : undefined,
+              placeName: step.placeName || '',
+              isAiGenerated: true
+            });
+            if (isCourseSyncedPlan && step.caption) {
+              if (!Array.isArray(state.post.captions)) state.post.captions = [];
+              state.post.captions[step.courseIndex ?? i] = step.caption;
+            }
+            okCount++;
+            continue;
+          } catch (orErr) {
+            useOpenRouterImg = false;
+            if (!apiKey && !openaiKey) {
+              if (isTopic) {
+                usedFreeSafeFallback = true;
+              } else {
+                showToast(`OpenRouter 이미지 생성 오류: ${orErr.message}`);
+                if (i === 0) break;
+                continue;
+              }
+            }
+          }
+        }
 
         if (!usedFreeSafeFallback && !useOpenAi && apiKey) {
           try {
@@ -7466,12 +7521,15 @@
       const btn = $('#regenerate-blog-btn');
       const label = $('#regenerate-blog-label');
       const apiKey = (localStorage.getItem(API_KEY_STORAGE) || '').trim();
+      const orKey = window.RuahAiRouter?.getOpenRouterKey() || '';
 
       btn.disabled = true;
-      label.textContent = apiKey ? '웹서치 · 인기 키워드 반영 장문 작성 중…' : '상위노출 장문 원고 생성 중…';
+      label.textContent = orKey
+        ? `블로그 에이전트(${window.RuahAiRouter.getModelMeta(window.RuahAiRouter.getAgentModel('blog_writer')).label}) 장문 작성 중…`
+        : (apiKey ? '웹서치 · 인기 키워드 반영 장문 작성 중…' : '상위노출 장문 원고 생성 중…');
 
       try {
-        if (apiKey) {
+        if (orKey || apiKey) {
           try {
             const { post, sources } = await callGeminiBlogGenerator(
               apiKey,
