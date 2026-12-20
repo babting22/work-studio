@@ -354,13 +354,14 @@
   const ORCH_COLLAPSED_KEY = 'ruah_orch_board_collapsed_v1';
 
   const AGENT_DIRECTORY = [
-    { key: 'orchestrator', icon: 'hub',           emoji: '🧠', name: '총괄 오케스트레이터', role: '지시 해석 · 업무 배분' },
-    { key: 'researcher',   icon: 'travel_explore', emoji: '🔍', name: '리서치 · OCR',        role: '웹서치 · 표시사항 판독' },
-    { key: 'detail',       icon: 'view_quilt',    emoji: '🛍️', name: '상세페이지 에이전트', role: '8섹션 카피 · 키워드' },
-    { key: 'blog',         icon: 'article',       emoji: '📝', name: '블로그 에이전트',     role: 'SEO 장문 · 레시피 · FAQ' },
-    { key: 'shorts',       icon: 'movie_edit',    emoji: '🎬', name: '숏츠 에이전트',       role: '30초 4컷 대본 · 구도' },
-    { key: 'qa',           icon: 'verified_user', emoji: '🛡️', name: 'ChatGPT 검수 에이전트', role: '이미지·내용·근거 교차 검수' },
-    { key: 'settlement',   icon: 'payments',      emoji: '💰', name: '정산 브리핑 에이전트', role: '매일 09:00 자동 보고' }
+    { key: 'orchestrator',    icon: 'hub',            emoji: '🧠', name: '총괄 오케스트레이터', role: '지시 해석 · 업무 배분',     kind: 'text',  legacyKey: 'orchestrator' },
+    { key: 'researcher',      icon: 'travel_explore', emoji: '🔍', name: '리서치 · OCR',        role: '웹서치 · 표시사항 판독',     kind: 'text',  legacyKey: 'researcher' },
+    { key: 'detail_writer',   icon: 'edit_note',      emoji: '✍️', name: '상세 작성 에이전트',  role: '8섹션 설득 카피 · FAQ',      kind: 'text',  legacyKey: 'detail' },
+    { key: 'detail_designer', icon: 'palette',        emoji: '🎨', name: '상세 디자인 에이전트', role: '860px 실사 화보 · 누끼·PNG', kind: 'image', legacyKey: 'detail' },
+    { key: 'blog_writer',     icon: 'article',        emoji: '📝', name: '블로그 에이전트',     role: 'SEO 장문 · 레시피 · 동선',   kind: 'text',  legacyKey: 'blog' },
+    { key: 'shorts_creator',  icon: 'movie_edit',     emoji: '🎬', name: '숏츠 에이전트',       role: '30초 후킹 대본 · MP4 영상',  kind: 'text',  legacyKey: 'shorts' },
+    { key: 'qa',              icon: 'verified_user',  emoji: '🛡️', name: '교차 검수(QA)',       role: '이미지·내용·레시피 검수',    kind: 'text',  legacyKey: 'qa' },
+    { key: 'settlement',      icon: 'payments',       emoji: '💰', name: '정산 브리핑',         role: '매일 09:00 자동 보고',       kind: 'text',  legacyKey: 'settlement' }
   ];
 
   function defaultOrchestration() {
@@ -374,13 +375,14 @@
       startedAt: '',
       updatedAt: '',
       agents: {
-        orchestrator: { status: 'idle', detail: '텔레그램 지시 대기 중', updatedAt: '', href: '' },
-        researcher:   { status: 'idle', detail: '웹서치 · 표시사항 OCR 대기', updatedAt: '', href: 'detail-builder.html' },
-        detail:       { status: 'idle', detail: '8섹션 상세페이지 대기', updatedAt: '', href: 'detail-builder.html' },
-        blog:         { status: 'idle', detail: '네이버 SEO 블로그 대기', updatedAt: '', href: 'blog-generator.html' },
-        shorts:       { status: 'idle', detail: '30초 4컷 숏츠 대기', updatedAt: '', href: 'shorts-generator.html' },
-        qa:           { status: 'idle', detail: 'ChatGPT 이미지·내용·근거 검수 대기', updatedAt: '', href: 'review.html' },
-        settlement:   { status: 'idle', detail: '매일 09:00 자동 브리핑 대기', updatedAt: '', href: 'index.html' }
+        orchestrator:    { status: 'idle', detail: '텔레그램·스튜디오 지시 대기 중', updatedAt: '', href: '' },
+        researcher:      { status: 'idle', detail: '웹서치 · 표시사항 OCR 대기', updatedAt: '', href: 'detail-builder.html' },
+        detail_writer:   { status: 'idle', detail: '8섹션 설득 카피·FAQ 작성 대기', updatedAt: '', href: 'detail-builder.html' },
+        detail_designer: { status: 'idle', detail: '860px 실사 화보·누끼·PNG 대기', updatedAt: '', href: 'detail-builder.html' },
+        blog_writer:     { status: 'idle', detail: '네이버 SEO 장문·레시피 대기', updatedAt: '', href: 'blog-generator.html' },
+        shorts_creator:  { status: 'idle', detail: '30초 4컷 대본·MP4 대기', updatedAt: '', href: 'shorts-generator.html' },
+        qa:              { status: 'idle', detail: '이미지·레시피·문구 교차 검수 대기', updatedAt: '', href: 'review.html' },
+        settlement:      { status: 'idle', detail: '매일 09:00 자동 브리핑 대기', updatedAt: '', href: 'index.html' }
       },
       history: []
     };
@@ -390,14 +392,29 @@
     const meta = readMeta();
     const def = defaultOrchestration();
     const raw = meta.orchestration && typeof meta.orchestration === 'object' ? meta.orchestration : {};
+    const rawAgents = raw.agents || {};
+    const mergedAgents = { ...def.agents, ...rawAgents };
+    // Backward compatibility with legacy 5-agent snapshots (detail -> detail_writer + detail_designer, blog -> blog_writer, shorts -> shorts_creator)
+    if (!rawAgents.detail_writer && rawAgents.detail) {
+      mergedAgents.detail_writer = { ...rawAgents.detail, detail: rawAgents.detail.detail || '8섹션 카피·소구점 작성 완료' };
+    }
+    if (!rawAgents.detail_designer && rawAgents.detail) {
+      mergedAgents.detail_designer = { ...rawAgents.detail };
+    }
+    if (!rawAgents.blog_writer && rawAgents.blog) {
+      mergedAgents.blog_writer = { ...rawAgents.blog };
+    }
+    if (!rawAgents.shorts_creator && rawAgents.shorts) {
+      mergedAgents.shorts_creator = { ...rawAgents.shorts };
+    }
+
     const merged = {
       ...def,
       ...raw,
-      agents: { ...def.agents, ...(raw.agents || {}) },
+      agents: mergedAgents,
       history: Array.isArray(raw.history) ? raw.history : []
     };
 
-    // Even before a new v2.1 worker run occurs, reflect existing live workspace drafts & agent logs so the board is informative right away
     if (merged.status === 'idle') {
       try {
         const sp = JSON.parse(localStorage.getItem('ruah_shared_product_v1') || 'null');
@@ -405,13 +422,14 @@
         const sd = JSON.parse(localStorage.getItem('ruah_shorts_draft_v1') || 'null');
         const logs = Array.isArray(meta.agentLogs) ? meta.agentLogs : [];
         if (sp && sp.productName) {
-          merged.agents.detail = { ...merged.agents.detail, detail: `최근 연동: ${sp.productName.slice(0, 28)}`, href: 'detail-builder.html' };
+          merged.agents.detail_writer = { ...merged.agents.detail_writer, detail: `최근 작성: ${sp.productName.slice(0, 26)}`, href: 'detail-builder.html' };
+          merged.agents.detail_designer = { ...merged.agents.detail_designer, detail: `860px 디자인 연동: ${sp.productName.slice(0, 22)}`, href: 'detail-builder.html' };
         }
         if (bd && bd.post?.title) {
-          merged.agents.blog = { ...merged.agents.blog, detail: `최근 초안: ${bd.post.title.slice(0, 28)}`, href: 'blog-generator.html' };
+          merged.agents.blog_writer = { ...merged.agents.blog_writer, detail: `최근 초안: ${bd.post.title.slice(0, 28)}`, href: 'blog-generator.html' };
         }
         if (sd && sd.linkedProductName) {
-          merged.agents.shorts = { ...merged.agents.shorts, detail: `최근 30초 숏츠: ${sd.linkedProductName.slice(0, 26)}`, href: 'shorts-generator.html' };
+          merged.agents.shorts_creator = { ...merged.agents.shorts_creator, detail: `최근 30초 숏츠: ${sd.linkedProductName.slice(0, 26)}`, href: 'shorts-generator.html' };
         }
         if (logs.length && !merged.history.length) {
           merged.history = logs.slice(0, 8).map(l => ({
@@ -499,18 +517,36 @@
   }
 
   function renderAgentPipelineCards(orch, includeSettlement = false) {
-    const list = includeSettlement ? AGENT_DIRECTORY : AGENT_DIRECTORY.slice(0, 5);
-    return list.map((meta, idx) => {
+    const list = includeSettlement ? AGENT_DIRECTORY : AGENT_DIRECTORY.slice(0, 7);
+    const router = window.RuahAiRouter;
+    return list.map(meta => {
       const ag = orch.agents[meta.key] || { status: 'idle', detail: meta.role, updatedAt: '', href: '' };
       const st = agentStatusStyle(ag.status);
       const canOpen = Boolean(ag.href) && (ag.status === 'done' || includeSettlement);
+      const badge = router
+        ? router.getModelBadge(meta.key)
+        : { label: meta.kind === 'image' ? 'Nano Banana 2.1' : 'Gemini Flash', icon: '🔵', bg: '#EFF6FF', border: '#BFDBFE', color: '#1E40AF', modelId: '' };
+
+      let modelControlHtml = `<span style="display:inline-flex;align-items:center;gap:3px;padding:1.5px 6px;border-radius:999px;background:${badge.bg};border:1px solid ${badge.border};color:${badge.color};font-size:10px;font-weight:700;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;">${badge.icon} ${escapeHtml(badge.label)}</span>`;
+      if (includeSettlement && router) {
+        const opts = meta.kind === 'image' ? router.IMAGE_MODEL_OPTIONS : router.TEXT_MODEL_OPTIONS;
+        const curModel = router.getAgentModel(meta.key);
+        modelControlHtml = `
+          <select data-agent-model-select="${escapeHtml(meta.key)}" aria-label="${escapeHtml(meta.name)} 모델 선택" style="width:100%;padding:3px 6px;border-radius:6px;border:1px solid ${badge.border};background:${badge.bg};color:${badge.color};font-size:10.5px;font-weight:700;cursor:pointer;outline:none;">
+            ${opts.map(o => `<option value="${escapeHtml(o.id)}" ${o.id === curModel ? 'selected' : ''}>${o.provider === 'claude' ? '🟠' : o.provider === 'openai' ? '🟢' : '🔵'} ${escapeHtml(o.label)} (${escapeHtml(o.tag)})</option>`).join('')}
+          </select>`;
+      }
+
       return `
         <div style="background:${st.cardBg};border:1.5px solid ${st.cardBorder};border-radius:10px;padding:10px 11px;display:flex;flex-direction:column;gap:6px;min-width:0;position:relative;">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
             <span style="font-size:12px;font-weight:700;color:${st.titleColor};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${meta.emoji} ${escapeHtml(meta.name)}</span>
             ${st.pill}
           </div>
-          <div style="font-size:11.5px;color:#39433A;line-height:1.45;word-break:keep-all;min-height:32px;">
+          <div style="display:flex;align-items:center;gap:4px;">
+            ${modelControlHtml}
+          </div>
+          <div style="font-size:11.5px;color:#39433A;line-height:1.45;word-break:keep-all;min-height:30px;">
             ${escapeHtml(ag.detail || meta.role)}
           </div>
           <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:auto;padding-top:4px;border-top:1px dashed rgba(0,0,0,0.07);">
@@ -744,8 +780,11 @@
       </div>
 
       <div style="display:flex;flex-direction:column;gap:8px;">
-        <div style="font-size:13px;font-weight:700;color:#171D18;">담당 AI 에이전트 7인 실시간 상태 (ChatGPT 교차 검수 포함)</div>
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;">
+          <div style="font-size:13px;font-weight:700;color:#171D18;">세분화 전문 AI 에이전트 8인 · OpenRouter 분산 모델 배정</div>
+          <span style="font-size:11px;color:#00696B;font-weight:600;">각 에이전트 드롭다운에서 Claude·ChatGPT·Gemini 자유 변경 가능</span>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:10px;">
           ${renderAgentPipelineCards(orch, true)}
         </div>
       </div>
@@ -765,6 +804,20 @@
       </div>
     `;
     body.querySelector('[data-modal-stop-orch]')?.addEventListener('click', stopActiveOrchestration);
+    body.querySelectorAll('[data-agent-model-select]').forEach(sel => {
+      sel.addEventListener('change', () => {
+        const key = sel.getAttribute('data-agent-model-select');
+        const modelId = sel.value;
+        if (window.RuahAiRouter && key && modelId) {
+          window.RuahAiRouter.setAgentModel(key, modelId);
+          renderOrchestrationBoard();
+          renderOrchestrationModalBody();
+          const meta = AGENT_DIRECTORY.find(a => a.key === key);
+          const mLabel = window.RuahAiRouter.getModelMeta(modelId).label;
+          showHubToast(`✅ [${meta?.name || key}] 담당 모델을 ${mLabel}로 변경했습니다.`);
+        }
+      });
+    });
   }
 
   function openOrchestrationModal() {
@@ -783,8 +836,8 @@
           <div style="display:flex;align-items:center;gap:10px;">
             <span class="material-symbols-outlined" style="font-size:26px;color:#00696B;">hub</span>
             <div>
-              <h2 style="margin:0;font-size:17px;font-weight:700;color:#171D18;">루아 AI 에이전트 오케스트레이션 관제판</h2>
-              <p style="margin:2px 0 0;font-size:12px;color:#5A625B;">총괄 실장과 5개 전문 에이전트가 텔레그램 지시를 실시간으로 분담 처리하는 현황입니다.</p>
+              <h2 style="margin:0;font-size:17px;font-weight:700;color:#171D18;">루아 AI 에이전트 오케스트레이션 관제판 (OpenRouter 분산)</h2>
+              <p style="margin:2px 0 0;font-size:12px;color:#5A625B;">총괄·리서치·상세작성(Claude)·상세디자인(Nano Banana)·블로그(Claude)·숏츠(GPT)·교차검수(GPT)가 역할을 분담해 실시간 협업합니다.</p>
             </div>
           </div>
           <button type="button" id="ruah-orch-close" aria-label="닫기" style="border:0;background:none;font-size:22px;color:#5A625B;cursor:pointer;padding:4px;">×</button>
@@ -1263,6 +1316,10 @@
     renderTaskBanner();
     renderOrchestrationBoard();
     setTimeout(() => runDailyRolloverIfNeeded().catch(() => {}), 1500);
+    window.addEventListener('ruah:agent-models-changed', () => {
+      renderOrchestrationBoard();
+      renderOrchestrationModalBody();
+    });
     window.addEventListener('ruah:meta-updated', () => {
       runDailyRolloverIfNeeded().catch(() => {});
       renderTaskBanner();
