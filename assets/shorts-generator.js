@@ -21,7 +21,7 @@
   let isGeneratingBgm = false;
   let isPreviewingBgm = false;
   let bgmPreviewTimer = null;
-  let lastVoiceBeforeMute = 'female_announcer';
+  let lastVoiceBeforeMute = 'auto';
 
   // Memory caches
   const sceneAudioCache = new Map(); // `${voiceKey}::${spokenText}` -> { blob, url, duration }
@@ -72,38 +72,87 @@
   }
 
   const VOICE_PROFILES = {
-    female_announcer: {
-      id: 'female_announcer',
-      label: '여자 아나운서',
+    female_20: {
+      id: 'female_20',
+      label: '경쾌한 20대 여자 아나운서',
+      shortLabel: '20대 여 아나운서',
       gender: 'female',
-      prebuiltVoices: ['Kore', 'Erinome', 'Aoede'],
-      designName: 'Ruah Korean Female Announcer',
-      designPrompt: 'A warm, clear, trustworthy Korean female television broadcast announcer in her early 30s speaking standard Seoul Korean with crisp natural pronunciation, friendly warmth, smooth broadcast breathing, and zero robotic or synthetic tone.',
-      style: 'warm, natural, trustworthy Korean female television announcer with crisp standard Seoul pronunciation, natural breathing, and engaging food-program storytelling cadence',
-      sampleLine: '안녕하세요, 밥상충전소입니다. 오늘 식탁을 더 건강하고 풍성하게 채워줄 정직한 먹거리를 소개해 드릴게요.',
-      fallbackPitch: 1.04,
-      fallbackRate: 0.98
+      ageGroup: '20s',
+      openrouterVoice: 'coral',
+      openrouterPrompt: 'You are a bright, cheerful, energetic Korean female broadcast announcer in her mid-20s (경쾌하고 생기발랄한 20대 여성 아나운서). Speak standard Seoul Korean with lively upward intonation, crisp friendly diction, and natural breathing. Read ONLY the exact Korean text provided by the user verbatim without adding or omitting any word.',
+      prebuiltVoices: ['Aoede', 'Zephyr', 'Kore'],
+      designName: 'Ruah Korean 20s Cheerful Female Announcer',
+      designPrompt: 'A bright, cheerful, energetic Korean female lifestyle broadcast announcer in her mid-20s speaking standard Seoul Korean with crisp lively pronunciation, upbeat friendly warmth, smooth broadcast breathing, and zero robotic tone.',
+      style: 'bright, cheerful, upbeat Korean female announcer in her mid-20s with lively friendly energy, crisp standard Seoul pronunciation, and fresh modern pacing',
+      scriptToneGuide: '경쾌하고 생기발랄한 20대 여성 아나운서 말투 (친근하고 산뜻한 "~해요!", "~어떠세요?", "~강력 추천해요!" 톤)',
+      sampleLine: '안녕하세요, 밥상충전소입니다! 오늘 식탁을 상큼하고 기분 좋게 채워줄 요즘 대세 먹거리를 바로 소개해 드릴게요!',
+      fallbackPitch: 1.14,
+      fallbackRate: 1.03
     },
-    male_announcer: {
-      id: 'male_announcer',
-      label: '남자 아나운서',
+    female_40: {
+      id: 'female_40',
+      label: '신뢰감 있는 40대 여자 아나운서',
+      shortLabel: '40대 여 아나운서',
+      gender: 'female',
+      ageGroup: '40s',
+      openrouterVoice: 'sage',
+      openrouterPrompt: 'You are a poised, warm, deeply trustworthy Korean female television announcer in her early 40s (신뢰감 있고 차분하며 품격 있는 40대 여성 교양·식품 전문 아나운서). Speak standard Seoul Korean with a calm, reassuring mezzo-alto voice, unhurried authoritative clarity, warm motherly care, and natural broadcast pacing. Read ONLY the exact Korean text provided by the user verbatim without adding or omitting any word.',
+      prebuiltVoices: ['Kore', 'Erinome', 'Aoede'],
+      designName: 'Ruah Korean 40s Trustworthy Female Announcer',
+      designPrompt: 'A poised, warm, deeply trustworthy Korean female television broadcast announcer in her early 40s with a calm reassuring mezzo-alto voice, crisp standard Seoul Korean pronunciation, mature editorial storytelling warmth, and zero robotic tone.',
+      style: 'calm, poised, deeply trustworthy Korean female broadcast announcer in her early 40s with warm mezzo-alto clarity, reassuring family-oriented sincerity, and refined pacing',
+      scriptToneGuide: '신뢰감 있고 차분하며 품격 있는 40대 여성 아나운서 말투 (정성스럽고 안심되는 "~드립니다", "~챙겨보세요", "~자신 있게 권해드려요" 톤)',
+      sampleLine: '안녕하세요, 밥상충전소입니다. 가족의 식탁에 매일 올라가는 먹거리인 만큼, 원재료부터 인증까지 깐깐하게 선별한 정직한 맛을 전해드립니다.',
+      fallbackPitch: 0.96,
+      fallbackRate: 0.95
+    },
+    male_20: {
+      id: 'male_20',
+      label: '활기찬 20대 남자 아나운서',
+      shortLabel: '20대 남 아나운서',
       gender: 'male',
+      ageGroup: '20s',
+      openrouterVoice: 'echo',
+      openrouterPrompt: 'You are an energetic, friendly, trendy Korean male broadcast announcer and food host in his mid-20s (활기차고 트렌디한 20대 남성 아나운서). Speak standard Seoul Korean with clear youthful tenor resonance, upbeat rhythm, engaging excitement, and crisp diction. Read ONLY the exact Korean text provided by the user verbatim without adding or omitting any word.',
+      prebuiltVoices: ['Puck', 'Fenrir', 'Orus'],
+      designName: 'Ruah Korean 20s Energetic Male Announcer',
+      designPrompt: 'An energetic, friendly, trendy Korean male television announcer in his mid-20s with a clear youthful tenor voice, lively enthusiastic food-show cadence, crisp standard Seoul Korean pronunciation, and zero robotic tone.',
+      style: 'energetic, friendly, upbeat Korean male announcer in his mid-20s with clear youthful resonance, snappy rhythm, and enthusiastic commercial storytelling',
+      scriptToneGuide: '활기차고 친근하며 트렌디한 20대 남성 아나운서 말투 (시원시원하고 힘 있는 "~해보세요!", "~진짜 달라요!", "~지금 바로 만나보세요!" 톤)',
+      sampleLine: '안녕하세요, 밥상충전소입니다! 한 번 맛보면 자꾸만 손이 가는 오늘의 핵심 메뉴, 지금 바로 생생하게 보여드릴게요!',
+      fallbackPitch: 0.92,
+      fallbackRate: 1.02
+    },
+    male_40: {
+      id: 'male_40',
+      label: '중후하고 신뢰감 있는 40대 남자 아나운서',
+      shortLabel: '40대 남 아나운서',
+      gender: 'male',
+      ageGroup: '40s',
+      openrouterVoice: 'onyx',
+      openrouterPrompt: 'You are a dignified, deeply trustworthy, authoritative Korean male television documentary and premium brand announcer in his mid-40s (중후하고 묵직한 신뢰감을 주는 40대 남성 아나운서). Speak standard Seoul Korean with a rich warm low baritone voice, steady confident broadcast cadence, and dignified clarity. Read ONLY the exact Korean text provided by the user verbatim without adding or omitting any word.',
       prebuiltVoices: ['Charon', 'Orus', 'Alnilam'],
-      designName: 'Ruah Korean Male Announcer',
-      designPrompt: 'A calm, authoritative, warm Korean male television broadcast announcer in his mid-30s with a rich natural baritone voice, crisp standard Seoul Korean pronunciation, confident documentary and commercial narration cadence, and zero robotic tone.',
-      style: 'calm, authoritative, warm Korean male broadcast announcer with rich natural baritone resonance, crisp standard Seoul Korean diction, and smooth professional pacing',
-      sampleLine: '안녕하세요, 밥상충전소입니다. 산지에서 식탁까지 깐깐하게 선별한 건강한 먹거리를 지금 바로 만나보세요.',
-      fallbackPitch: 0.78,
-      fallbackRate: 0.96
+      designName: 'Ruah Korean 40s Authoritative Male Announcer',
+      designPrompt: 'A calm, authoritative, dignified Korean male television documentary announcer in his mid-40s with a rich deep natural baritone voice, crisp standard Seoul Korean pronunciation, confident premium brand narration cadence, and zero robotic tone.',
+      style: 'calm, dignified, authoritative Korean male broadcast announcer in his mid-40s with rich deep baritone resonance, crisp standard Seoul diction, and steady premium pacing',
+      scriptToneGuide: '중후하고 묵직한 신뢰감의 40대 남성 아나운서 말투 (품격 있고 확신 있는 "~선보입니다", "~경험해 보십시오", "~다릅니다" 톤)',
+      sampleLine: '안녕하세요, 밥상충전소입니다. 산지의 정성과 타협 없는 선별 기준으로 완성한 프리미엄 먹거리, 그 깊은 차이를 직접 확인해 보십시오.',
+      fallbackPitch: 0.74,
+      fallbackRate: 0.94
     },
     boy: {
       id: 'boy',
       label: '남자아이',
+      shortLabel: '남자아이',
       gender: 'male',
+      ageGroup: 'child',
+      openrouterVoice: 'alloy',
+      openrouterPrompt: 'You are a bright, cheerful 8-year-old Korean elementary school boy with a playful innocent high-pitched child voice. Speak natural standard Seoul Korean with genuine excitement. Read ONLY the exact Korean text provided verbatim.',
       prebuiltVoices: ['Puck', 'Fenrir'],
       designName: 'Ruah Korean Young Boy',
       designPrompt: 'An authentic, bright, cheerful 8-year-old Korean elementary school boy with a natural high-pitched young child voice, lively curious energy, innocent standard Seoul Korean pronunciation, sounding genuinely happy and excited about delicious food.',
       style: 'authentic, bright, cheerful 8-year-old Korean young boy voice, lively innocent childlike pitch and playful energy, natural Korean speaking rhythm',
+      scriptToneGuide: '밝고 호기심 가득한 어린이 말투 ("우와, 진짜 맛있겠다!", "~너무 좋아요!")',
       sampleLine: '우와, 진짜 맛있겠다! 엄마, 오늘 저녁에는 이거로 맛있게 요리해 주세요!',
       fallbackPitch: 1.38,
       fallbackRate: 1.06
@@ -111,11 +160,16 @@
     girl: {
       id: 'girl',
       label: '여자아이',
+      shortLabel: '여자아이',
       gender: 'female',
+      ageGroup: 'child',
+      openrouterVoice: 'shimmer',
+      openrouterPrompt: 'You are a sweet, adorable, cheerful 7-year-old Korean little girl with a bright high-pitched child voice. Speak natural standard Seoul Korean with warm smiling delight. Read ONLY the exact Korean text provided verbatim.',
       prebuiltVoices: ['Leda', 'Zephyr'],
       designName: 'Ruah Korean Young Girl',
       designPrompt: 'An authentic, sweet, adorable 7-year-old Korean little girl with a bright clear young child voice, innocent standard Seoul Korean pronunciation, warm smiling tone, and cheerful lively childlike delight.',
       style: 'authentic, sweet, adorable 7-year-old Korean young girl voice, bright cute childlike pitch and warm smiling energy, natural Korean speech',
+      scriptToneGuide: '사랑스럽고 발랄한 어린이 말투 ("와아, 너무 고소해요!", "~정말 맛있어요!")',
       sampleLine: '와아, 너무 고소하고 맛있어요! 온 가족이 같이 먹으면 정말 행복해질 거예요!',
       fallbackPitch: 1.48,
       fallbackRate: 1.04
@@ -123,10 +177,56 @@
   };
 
   function normalizeVoiceId(raw) {
-    if (raw === 'female') return 'female_announcer';
-    if (raw === 'male') return 'male_announcer';
+    if (raw === 'auto') return 'auto';
+    if (raw === 'female' || raw === 'female_announcer') return 'female_40';
+    if (raw === 'male' || raw === 'male_announcer') return 'male_40';
     if (raw === 'mute' || VOICE_PROFILES[raw]) return raw;
-    return 'female_announcer';
+    return 'auto';
+  }
+
+  function detectRecommendedVoice() {
+    if (state.sourceMode === 'topic') {
+      const cat = state.topic?.category || 'foodspot';
+      if (cat === 'health') return { voice: 'female_40', reason: '제철·건강 정보에 신뢰감 높은 40대 여성 아나운서 추천' };
+      if (cat === 'lifestyle') return { voice: 'female_40', reason: '살림·주방 노하우에 차분하고 친근한 40대 여성 아나운서 추천' };
+      if (cat === 'travel') return { voice: 'female_20', reason: '국내 여행·코스 브이로그에 경쾌한 20대 여성 아나운서 추천' };
+      return { voice: 'male_20', reason: '맛집 탐방·핫플 리뷰에 활기찬 20대 남성 아나운서 추천' };
+    }
+
+    const name = String(state.product?.productName || '').toLowerCase();
+    const notes = String(state.product?.notes || '').toLowerCase();
+    const tone = String(state.product?.tone || 'eco').toLowerCase();
+    const text = `${name} ${notes}`;
+
+    if (/어린이|키즈|유아|아기|이유식/.test(text)) {
+      return { voice: 'girl', reason: '키즈·어린이 맞춤 먹거리 컨셉' };
+    }
+    if (tone === 'premium' || /한우|소고기|갈비|장어|전복|굴비|홍삼|인삼|녹용|보양|선물세트|명절|특선|프리미엄|고급/.test(text)) {
+      return { voice: 'male_40', reason: '프리미엄·보양·선물 컨셉에 중후하고 신뢰감 있는 40대 남성 추천' };
+    }
+    if (/삼겹|한돈|목살|돈까스|닭갈비|떡갈비|만두|국밥|곰탕|육개장|밀키트|야식|라면|안주|특가|대용량/.test(text) || tone === 'deal') {
+      return { voice: 'male_20', reason: '푸짐한 간편식·고기·특가 컨셉에 활기찬 20대 남성 추천' };
+    }
+    if (/과일|딸기|귤|감귤|한라봉|샤인머스캣|포도|복숭아|사과|배\b|블루베리|디저트|빵|베이커리|케이크|쿠키|커피|라떼|음료|청\b|유자청|요거트|샐러드|다이어트|간식|견과|땅콩/.test(text)) {
+      return { voice: 'female_20', reason: '과일·간식·디저트·산뜻한 컨셉에 경쾌한 20대 여성 추천' };
+    }
+    if (/유기농|무농약|식초|발효|매실|된장|고추장|간장|참기름|들기름|김치|반찬|두부|유정란|계란|달걀|쌀|잡곡|우리밀|친환경|산지/.test(text)) {
+      return { voice: 'female_40', reason: '유기농·발효·가족 건강 식재료에 신뢰감 있는 40대 여성 추천' };
+    }
+    return { voice: 'female_40', reason: '밥상충전소 건강 식탁 기본 신뢰 톤 추천' };
+  }
+
+  function resolveEffectiveVoice() {
+    const v = normalizeVoiceId(state.voice);
+    if (v === 'mute') return 'mute';
+    if (v === 'auto') return detectRecommendedVoice().voice;
+    return VOICE_PROFILES[v] ? v : 'female_40';
+  }
+
+  function getActiveVoiceProfile() {
+    const eff = resolveEffectiveVoice();
+    if (eff === 'mute') return null;
+    return VOICE_PROFILES[eff] || VOICE_PROFILES.female_40;
   }
 
   const DURATION_SPLITS = {
@@ -447,24 +547,24 @@
     if (safeDur === 45) {
       captions = [
         trendKw
-          ? `요즘 인기 검색 '${trendKw}'! ${mainKw}, 이렇게 고르면 실패 없어요.`
-          : `오늘 식탁 메뉴 고민 끝! ${cleanName}, 이렇게 고르면 실패 없어요.`,
-        `${cp[0].title}(${cp[0].desc})부터 ${cp[1].title}까지 깐깐하게 선별했어요.`,
+          ? `요즘 인기 검색 '${trendKw}' 찾고 계셨나요? 매일 먹는 식재료인 만큼 제대로 고르는 기준, 오늘 ${mainKw} 핵심 포인트를 45초 안에 꼼꼼히 알려드릴게요.`
+          : `오늘 우리 집 식탁 메뉴 고민 중이신가요? 매일 가족이 먹는 만큼 원재료부터 꼼꼼히 따져봐야 할 ${cleanName}, 실패 없는 선택 기준을 지금 바로 소개해 드립니다.`,
+        `${cp[0].title}(${cp[0].desc})은 물론이고 ${cp[1].title}까지 깐깐하게 검증된 제품이라 온 가족이 매일 안심하고 즐길 수 있습니다. 인위적인 맛 없이 재료 본연의 깊은 풍미가 살아있어요.`,
         pairingHint
-          ? `${freshTitle}! 여기에 ${pairingHint} 조합까지 더하면 온 가족 한 끼가 2배 풍성해집니다.`
-          : `${freshTitle}! 기본 양념만 살짝 더해도 아이 반찬·한 그릇 요리가 5분 만에 완성됩니다.`,
-        `${cp[2].title}으로 안전 배송! 지금 ${priceText}, 프로필·고정댓글 밥상충전소 링크에서 확인하세요.`
+          ? `${freshTitle}! 여기에 ${pairingHint} 조합까지 곁들이면 평소 먹던 평범한 집밥도 순식간에 전문점 못지않은 든든하고 건강한 한 끼로 완성됩니다.`
+          : `${freshTitle}! 복잡한 양념 없이 기본 재료만 살짝 더해도 바쁜 평일 저녁 온 가족이 맛있게 즐길 수 있는 든든하고 건강한 집밥 요리가 5분 만에 완성됩니다.`,
+        `${cp[2].title}으로 집 앞까지 신선하고 안전하게 보내드려요. 지금 ${priceText} 혜택으로 준비했으니 프로필과 고정댓글의 밥상충전소 링크에서 바로 확인해 보세요!`
       ];
     } else {
       captions = [
         trendKw
-          ? `'${trendKw}' 찾고 계셨나요? ${mainKw} 핵심 비법 공개!`
-          : `매일 먹는 식재료, ${cp[0].title}까지 꼼꼼히 확인하고 계신가요?`,
-        `${cp[0].title} · ${cp[1].title} 인증으로 온 가족이 안심하고 먹는 ${cleanName}.`,
+          ? `요즘 많이 찾으시는 '${trendKw}', 아직도 아무거나 고르시나요? 오늘 ${mainKw} 추천 1위 비결을 지금 바로 알려드릴게요!`
+          : `매일 우리 가족 식탁에 올라가는 식재료, ${cp[0].title}까지 꼼꼼히 따져보셨나요? 정직하게 만든 ${cleanName}을 소개합니다.`,
+        `${cp[0].title}과 ${cp[1].title} 기준으로 깐깐하게 선별해 원재료 본연의 깊고 깔끔한 풍미가 그대로 살아있는 정직한 ${cleanName}입니다.`,
         recipeHint
-          ? `${freshTitle}! 5단계 황금 레시피로 집에서도 실패 없이 즐겨보세요.`
-          : `${freshTitle}! 받아보시면 원물 본연의 고소한 풍미 차이를 바로 느끼실 거예요.`,
-        `${cp[2].title} 당일 출고 · ${priceText}! 고정댓글 밥상충전소 링크에서 바로 만나보세요.`
+          ? `${freshTitle}! 집에서도 간편하게 따라 하는 5단계 황금 레시피로 평소 반찬부터 따뜻한 한 끼 요리까지 훨씬 풍성하고 맛있게 즐겨보세요.`
+          : `${freshTitle}! 복잡한 조리 없이 한 스푼, 한 접시만 더해도 온 가족 식탁의 깊이와 풍미가 확 달라지는 차이를 바로 느끼실 수 있어요.`,
+        `${cp[2].title}으로 안전하게 배송해 드립니다. 지금 ${priceText}! 고정댓글과 프로필의 밥상충전소 링크에서 바로 만나보세요.`
       ];
     }
 
@@ -580,7 +680,7 @@
     return {
       product,
       duration: 30,
-      voice: 'female_announcer',
+      voice: 'auto',
       bgmMood: 'auto',
       bgmVolume: 24,
       scenes: buildScenes(product, 30)
@@ -626,7 +726,7 @@
     return {
       topic: sharedTopic,
       duration: 30,
-      voice: 'female_announcer',
+      voice: 'auto',
       bgmMood: 'auto',
       bgmVolume: 24,
       scenes: buildTopicScenes(sharedTopic, 30)
@@ -963,20 +1063,29 @@
     }
   }
 
-  /* ── Optional Gemini Shorts Script Generation (Product & Topic) ── */
+  /* ── Multi-Agent Shorts Script Generation (ChatGPT GPT-4o via OpenRouter + Gemini Fallback) ── */
   async function callGeminiShortsScript(apiKey) {
     const safeDur = normalizeDuration(state.duration);
     const splits = DURATION_SPLITS[safeDur] || DURATION_SPLITS[30];
     const isTopic = state.sourceMode === 'topic';
     const preset = SHORTS_TOPIC_PRESETS[state.topic?.category] || SHORTS_TOPIC_PRESETS.foodspot;
-    const charGuide = safeDur >= 45 ? '컷당 45~70자' : '컷당 30~50자';
+    const voiceProf = getActiveVoiceProfile() || VOICE_PROFILES.female_40;
+    const perSceneGuides = splits.map((sec, i) => {
+      const minC = Math.round(sec * 5.0);
+      const maxC = Math.round(sec * 6.8);
+      return `${i + 1}컷(${sec}초): 반드시 공백 포함 ${minC}~${maxC}자 분량의 완성된 2문장 (너무 짧은 한 줄 금지!)`;
+    });
 
     const strictFormatRules = [
-      '작성 규칙 (반드시 준수):',
-      '1. [자막], [내레이션], [내레이션(6초)], [1컷], [후킹], 자막:, 내레이션: 같은 라벨·괄호·시간 표기를 절대 넣지 마세요.',
-      '2. 자막과 내레이션을 따로 나누어 쓰지 말고, 화면에 바로 표시되면서 성우가 그대로 읽을 순수 한국어 대사 문장(1~2문장)만 작성하세요.',
-      `3. 전체 길이 ${state.duration}초에 맞춰 ${charGuide} 이내로 자연스럽고 간결하게 작성하세요.`,
-      '4. 코드블록이나 설명 없이 길이 4의 순수 JSON 문자열 배열로만 응답하세요.'
+      '작성 규칙 (반드시 100% 준수):',
+      '1. [자막], [내레이션], [1컷], [후킹], 자막:, 내레이션: 같은 라벨·괄호·시간 표기를 절대 넣지 마세요.',
+      '2. 자막과 내레이션을 나누지 말고, 화면에 표시되면서 성우가 그대로 낭독할 자연스러운 순수 한국어 대사만 작성하세요.',
+      `3. [가장 중요 - 씬별 분량 엄수] 성우가 각 컷의 재생 시간(${splits.join('초 / ')}초)을 빈틈없이 자연스럽게 채워 읽을 수 있도록 아래 글자 수를 반드시 지키세요:`,
+      ...perSceneGuides.map(g => `   - ${g}`),
+      '   ※ 25자 미만의 지나치게 짧은 문장은 영상에 어색한 무음이 생기므로 절대 금지합니다.',
+      `4. 담당 성우 톤앤매너: ${voiceProf.label} — ${voiceProf.scriptToneGuide}`,
+      '5. 계절에 어긋나는 표현(예: 겨울에 "날씨가 포근해지면서", "시원한 여름 음료")은 절대 쓰지 말고 현재 한국 계절에 맞춰 자연스럽게 쓰세요.',
+      '6. 코드블록이나 설명 없이 순수 JSON으로만 응답하세요.'
     ];
 
     const prompt = isTopic
@@ -991,11 +1100,11 @@
           `총 길이: ${state.duration}초 (4컷: ${splits.join('초 / ')}초)`,
           '',
           ...strictFormatRules,
-          '응답 형식 예시: ["시선 잡는 첫 문장", "핵심 포인트 문장", "꿀팁·추천 조합 문장", "저장 및 프로필 방문 유도 문장"]'
+          '응답 형식 예시: {"captions": ["시선 잡는 2문장 후킹 대사", "핵심 포인트 2문장 설명 대사", "꿀팁과 추천 조합을 구체적으로 풀어낸 2문장 대사", "저장 및 프로필 방문을 유도하는 2문장 마무리 대사"]}'
         ].join('\n')
       : [
           '당신은 한국 식품 브랜드 "밥상충전소"의 네이버 클립·유튜브 숏츠·인스타 릴스 전문 PD입니다. 대사와 해시태그에 법인명이나 회사명은 넣지 말고 필요 시 "밥상충전소"만 사용하세요.',
-          '목적: 네이버 검색·클립·숏폼 상위노출로 시선을 끌고, 밥상충전소 쇼핑몰 유입 및 구매 전환율을 극대화하는 4컷 세로형 숏츠 대사를 작성하세요.',
+          '목적: 네이버 검색·클립·숏폼 상위노출로 시선을 끌고, 밥상충전소 쇼핑몰 유입 및 구매 전환율을 극대화하는 4컷 세로형 숏츠 대사를 풍성하고 맛깔나게 작성하세요.',
           state.product.productBrand ? `브랜드 / 제조사: ${state.product.productBrand}` : '',
           `상품명: ${state.product.productName}`,
           state.product.labelInfo?.ingredients ? `실제 원재료: ${state.product.labelInfo.ingredients}` : '',
@@ -1009,7 +1118,7 @@
           `총 길이: ${state.duration}초 (4컷: ${splits.join('초 / ')}초)`,
           '',
           ...strictFormatRules,
-          '응답 형식 예시: ["인기 검색 키워드로 시선 잡는 첫 문장", "원물·인증 차별점 문장", "맛·레시피·식재료 조합 문장", "가격 혜택과 밥상충전소 링크 클릭 유도 문장"]'
+          '응답 형식 예시: {"captions": ["공감과 계절감을 살려 시선을 확 잡는 2문장 후킹 대사", "원재료·인증·제조 방식의 차별점을 신뢰감 있게 설명하는 2문장 대사", "실제 집밥 활용법·레시피·풍미 차이를 생생하게 묘사하는 2문장 대사", "가격·배송 혜택과 밥상충전소 프로필·고정댓글 링크 클릭을 유도하는 2문장 마무리 대사"]}'
         ].filter(Boolean).join('\n');
 
     // 0. OpenRouter Unified Multi-Agent Router (shorts_creator -> ChatGPT GPT-4o by default!)
@@ -1017,10 +1126,10 @@
     if (orKey && window.RuahAiRouter?.callOpenRouterJson) {
       try {
         const orRes = await window.RuahAiRouter.callOpenRouterJson('shorts_creator', {
-          systemPrompt: '당신은 한국 숏폼(유튜브 숏츠·인스타 릴스·네이버 클립) 전문 PD입니다. 반드시 {"captions":["1컷 대사","2컷 대사","3컷 대사","4컷 대사"]} 순수 JSON 객체만 출력하세요.',
+          systemPrompt: `당신은 한국 숏폼(유튜브 숏츠·인스타 릴스·네이버 클립) 전문 PD입니다. 각 컷의 재생 시간(${splits.join('초/')}초)에 맞게 성우가 자연스럽게 낭독할 풍성한 2문장 대사를 작성하며, 반드시 {"captions":["1컷 대사","2컷 대사","3컷 대사","4컷 대사"]} 순수 JSON 객체만 출력하세요.`,
           userPrompt: prompt + '\n\n출력 형식: {"captions": ["1컷", "2컷", "3컷", "4컷"]}',
-          temperature: 0.5,
-          maxTokens: 1200
+          temperature: 0.55,
+          maxTokens: 1600
         });
         const caps = Array.isArray(orRes?.parsed?.captions) ? orRes.parsed.captions : null;
         if (caps && caps.length >= 4) {
@@ -1547,22 +1656,98 @@
     return sceneAudioCache.get(audioCacheKey(voiceKey, caption)) || null;
   }
 
+  async function synthesizeOpenRouterTts(orKey, spokenText, profile) {
+    const models = ['openai/gpt-audio-mini', 'openai/gpt-audio'];
+    let lastErr = '';
+    for (const model of models) {
+      try {
+        const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${orKey}`,
+            'Content-Type': 'application/json',
+            'HTTP-Referer': window.location.origin || 'https://babting22.github.io/work-studio/',
+            'X-Title': 'Ruah F&B Work Studio'
+          },
+          body: JSON.stringify({
+            model,
+            stream: true,
+            modalities: ['text', 'audio'],
+            audio: { voice: profile.openrouterVoice || 'sage', format: 'pcm16' },
+            messages: [
+              {
+                role: 'system',
+                content: profile.openrouterPrompt || 'You are a natural Korean television broadcast announcer. Read ONLY the exact Korean text provided by the user aloud verbatim.'
+              },
+              { role: 'user', content: spokenText }
+            ]
+          })
+        });
+        if (!res.ok) {
+          const errTxt = await res.text().catch(() => '');
+          lastErr = `${model} HTTP ${res.status}${errTxt ? ` (${errTxt.slice(0, 80)})` : ''}`;
+          continue;
+        }
+        const sseText = await res.text();
+        const chunks = [];
+        let totalLen = 0;
+        for (const line of sseText.split(/\r?\n/)) {
+          if (!line.startsWith('data:')) continue;
+          const payload = line.slice(5).trim();
+          if (!payload || payload === '[DONE]') continue;
+          try {
+            const j = JSON.parse(payload);
+            const b64 = j?.choices?.[0]?.delta?.audio?.data;
+            if (b64) {
+              const u8 = base64ToUint8Array(b64);
+              chunks.push(u8);
+              totalLen += u8.length;
+            }
+          } catch { /* ignore non-json SSE lines */ }
+        }
+        if (totalLen > 200) {
+          const merged = new Uint8Array(totalLen);
+          let offset = 0;
+          for (const c of chunks) {
+            merged.set(c, offset);
+            offset += c.length;
+          }
+          return pcm16BytesToWavBlob(merged, 24000, 1);
+        }
+        lastErr = `${model}: 오디오 스트림 비어 있음`;
+      } catch (err) {
+        lastErr = `${model}: ${err?.message || '호출 오류'}`;
+      }
+    }
+    throw new Error(lastErr || 'OpenRouter AI 성우 생성 실패');
+  }
+
   async function synthesizeGeminiTts(apiKey, rawCaption, voiceKey) {
-    const profile = VOICE_PROFILES[voiceKey] || VOICE_PROFILES.female_announcer;
+    const resolvedKey = voiceKey === 'auto' ? resolveEffectiveVoice() : voiceKey;
+    const profile = VOICE_PROFILES[resolvedKey] || VOICE_PROFILES.female_40;
     const spokenText = normalizeTextForNaturalSpeech(rawCaption);
     if (!spokenText) throw new Error('읽을 자막 문구가 비어 있습니다.');
 
     const key = audioCacheKey(profile.id, rawCaption);
     if (sceneAudioCache.has(key)) return sceneAudioCache.get(key);
 
-    // 1. Try Voice Design persistent Korean persona (creates true child & Korean announcer voices!)
-    const designedVoiceId = await getOrCreateDesignedVoiceId(apiKey, profile.id);
+    const attempts = [];
+    const orKey = window.RuahAiRouter?.getOpenRouterKey() || '';
+
+    // 1순위: OpenRouter AI 성우 (openai/gpt-audio-mini · 20대/40대 남녀 아나운서 자연스러운 한국어!)
+    if (orKey) {
+      attempts.push({
+        label: 'openrouter/gpt-audio-mini',
+        run: () => synthesizeOpenRouterTts(orKey, spokenText, profile)
+      });
+    }
+
+    // 2순위: 직접 Gemini API 키가 설정된 경우 Gemini 3.8 Flash TTS
+    const designedVoiceId = apiKey ? await getOrCreateDesignedVoiceId(apiKey, profile.id) : '';
     const primaryPrebuilt = profile.prebuiltVoices[0];
 
-    const attempts = [];
-
     // Attempt A: Gemini 3.8 Flash TTS via generateContent (CORS-safe, supports designed voice_id & speech_metadata)
-    if (designedVoiceId) {
+    if (apiKey && designedVoiceId) {
       attempts.push({
         label: '3.8-flash-tts(designed)',
         run: async () => {
@@ -1628,7 +1813,8 @@
     }
 
     // Attempt C: Gemini 3.8 Flash TTS & Flash-Lite TTS with studio prebuilt voice + rich Korean persona style
-    for (const model of ['gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts']) {
+    if (apiKey) {
+      for (const model of ['gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts']) {
       attempts.push({
         label: `${model}(generateContent)`,
         run: async () => {
@@ -1695,34 +1881,35 @@
       }
     });
 
-    // Attempt E: Fallback TTS models with inline Korean persona direction
-    for (const model of ['gemini-3.1-flash-tts-preview', 'gemini-2.5-flash-preview-tts']) {
-      attempts.push({
-        label: model,
-        run: async () => {
-          const directedPrompt = `Read the following Korean sentence naturally in a ${profile.style}. Speak ONLY the Korean sentence verbatim:\n${spokenText}`;
-          const res = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
-            {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                contents: [{ parts: [{ text: directedPrompt }] }],
-                generationConfig: {
-                  responseModalities: ['AUDIO'],
-                  speechConfig: {
-                    voiceConfig: {
-                      prebuiltVoiceConfig: { voiceName: primaryPrebuilt }
+      // Attempt E: Fallback TTS models with inline Korean persona direction
+      for (const model of ['gemini-3.1-flash-tts-preview', 'gemini-2.5-flash-preview-tts']) {
+        attempts.push({
+          label: model,
+          run: async () => {
+            const directedPrompt = `Read the following Korean sentence naturally in a ${profile.style}. Speak ONLY the Korean sentence verbatim:\n${spokenText}`;
+            const res = await fetch(
+              `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
+              {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  contents: [{ parts: [{ text: directedPrompt }] }],
+                  generationConfig: {
+                    responseModalities: ['AUDIO'],
+                    speechConfig: {
+                      voiceConfig: {
+                        prebuiltVoiceConfig: { voiceName: primaryPrebuilt }
+                      }
                     }
                   }
-                }
-              })
-            }
-          );
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
-          return decodeAudioBlobFromGeminiResponse(await res.json());
-        }
-      });
+                })
+              }
+            );
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            return decodeAudioBlobFromGeminiResponse(await res.json());
+          }
+        });
+      }
     }
 
     const errs = [];
@@ -1754,16 +1941,31 @@
   }
 
   function updateVoiceStatusUI(customMsg = '') {
+    const orKey = window.RuahAiRouter?.getOpenRouterKey() || '';
     const apiKey = (localStorage.getItem(API_KEY_STORAGE) || '').trim();
+    const hasAiVoiceKey = Boolean(orKey || apiKey);
+    const effVoice = resolveEffectiveVoice();
+    const rec = detectRecommendedVoice();
+    const recProfile = VOICE_PROFILES[rec.voice] || VOICE_PROFILES.female_40;
+    const activeProfile = getActiveVoiceProfile();
     const badge = $('#voice-engine-badge');
+    const recBadge = $('#voice-recommend-badge');
     const statusEl = $('#voice-status-text');
     const previewBtn = $('#preview-voice-btn');
     const genAllBtn = $('#gen-all-voice-btn');
 
+    if (recBadge) {
+      recBadge.textContent = `자동 추천: ${recProfile.shortLabel}`;
+      recBadge.title = rec.reason;
+    }
+
     if (badge) {
-      if (state.voice === 'mute') {
+      if (effVoice === 'mute') {
         badge.textContent = '자막 전용';
         badge.className = 'px-sm py-0.5 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm';
+      } else if (orKey) {
+        badge.textContent = 'OpenRouter AI 성우 활성';
+        badge.className = 'px-sm py-0.5 rounded-full bg-light-success-container text-light-on-success-container font-label text-label-sm';
       } else if (apiKey) {
         badge.textContent = 'Gemini AI 자연 성우';
         badge.className = 'px-sm py-0.5 rounded-full bg-light-success-container text-light-on-success-container font-label text-label-sm';
@@ -1773,22 +1975,23 @@
       }
     }
 
-    if (previewBtn) previewBtn.disabled = isGeneratingVoice || state.voice === 'mute';
-    if (genAllBtn) genAllBtn.disabled = isGeneratingVoice || state.voice === 'mute';
+    if (previewBtn) previewBtn.disabled = isGeneratingVoice || effVoice === 'mute';
+    if (genAllBtn) genAllBtn.disabled = isGeneratingVoice || effVoice === 'mute';
 
     if (statusEl) {
       if (customMsg) {
         statusEl.textContent = customMsg;
-      } else if (state.voice === 'mute') {
+      } else if (effVoice === 'mute') {
         statusEl.textContent = '내레이션 없이 깔끔한 자막 전용 숏츠로 재생 및 렌더링합니다.';
-      } else if (!apiKey) {
-        statusEl.textContent = '좌측 [Gemini API 키 설정]에 키를 넣으면 남자·여자 아나운서, 남자아이·여자아이의 자연스러운 실제 AI 성우 음성이 생성됩니다.';
+      } else if (!hasAiVoiceKey) {
+        statusEl.textContent = '좌측 [AI API 키 설정]에서 OpenRouter 또는 Gemini 키를 넣으면 20대·40대 남녀 아나운서 자연스러운 AI 성우 음성이 생성됩니다.';
       } else {
-        const readyCount = state.scenes.filter(sc => Boolean(getCachedSceneAudio(state.voice, sc.caption))).length;
-        const pLabel = VOICE_PROFILES[state.voice]?.label || 'AI 성우';
+        const readyCount = state.scenes.filter(sc => Boolean(getCachedSceneAudio(effVoice, sc.caption))).length;
+        const pLabel = activeProfile?.label || 'AI 성우';
+        const autoNote = state.voice === 'auto' ? ` · ${rec.reason}` : '';
         statusEl.textContent = readyCount === state.scenes.length
-          ? `${pLabel} AI 음성 4컷 모두 준비 완료! 재생 및 영상 렌더링에 자연스러운 음성이 자동 반영됩니다.`
-          : `${pLabel} 선택됨 · [목소리 미리듣기] 또는 [전 컷 AI 음성 생성]으로 자연스러운 한국어 성우 음성을 입혀보세요. (준비 ${readyCount}/${state.scenes.length}컷)`;
+          ? `${pLabel}${autoNote} · AI 음성 4컷 모두 준비 완료! 재생 및 영상 렌더링에 자연스러운 음성이 자동 반영됩니다.`
+          : `${pLabel}${autoNote} · [목소리 미리듣기] 또는 [전 컷 AI 음성 생성]으로 성우 음성을 입혀보세요. (준비 ${readyCount}/${state.scenes.length}컷)`;
       }
     }
   }
@@ -1817,11 +2020,12 @@
   }
 
   function speakFallbackBrowserTts(text) {
-    if (state.voice === 'mute' || !('speechSynthesis' in window)) return;
+    const effVoice = resolveEffectiveVoice();
+    if (effVoice === 'mute' || !('speechSynthesis' in window)) return;
     stopSpeech();
     const spoken = normalizeTextForNaturalSpeech(text);
     if (!spoken) return;
-    const profile = VOICE_PROFILES[state.voice] || VOICE_PROFILES.female_announcer;
+    const profile = VOICE_PROFILES[effVoice] || VOICE_PROFILES.female_40;
     const utter = new SpeechSynthesisUtterance(spoken);
     utter.lang = 'ko-KR';
     utter.rate = profile.fallbackRate;
@@ -1831,9 +2035,9 @@
     if (koVoices.length > 1) {
       const maleVoice = koVoices.find(v => /injoon|hyunsu|male|남|minsu|bongjin/i.test(v.name));
       const femaleVoice = koVoices.find(v => /sunhi|yujin|ji-?min|female|여|heami|sora/i.test(v.name));
-      if ((state.voice === 'male_announcer' || state.voice === 'boy') && maleVoice) {
+      if (profile.gender === 'male' && maleVoice) {
         utter.voice = maleVoice;
-      } else if ((state.voice === 'female_announcer' || state.voice === 'girl') && femaleVoice) {
+      } else if (profile.gender === 'female' && femaleVoice) {
         utter.voice = femaleVoice;
       }
     }
@@ -1841,8 +2045,9 @@
   }
 
   function speakCaption(text) {
-    if (state.voice === 'mute') return;
-    const cached = getCachedSceneAudio(state.voice, text);
+    const effVoice = resolveEffectiveVoice();
+    if (effVoice === 'mute') return;
+    const cached = getCachedSceneAudio(effVoice, text);
     if (cached) {
       playAudioEntry(cached);
       return;
@@ -1851,14 +2056,16 @@
   }
 
   async function previewSelectedVoice(customText = null) {
-    if (state.voice === 'mute' || isGeneratingVoice) return;
+    const effVoice = resolveEffectiveVoice();
+    if (effVoice === 'mute' || isGeneratingVoice) return;
+    const orKey = window.RuahAiRouter?.getOpenRouterKey() || '';
     const apiKey = (localStorage.getItem(API_KEY_STORAGE) || '').trim();
-    const profile = VOICE_PROFILES[state.voice] || VOICE_PROFILES.female_announcer;
+    const profile = VOICE_PROFILES[effVoice] || VOICE_PROFILES.female_40;
     const targetText = (customText || state.scenes[activeSceneIdx]?.caption || profile.sampleLine).trim();
 
-    if (!apiKey) {
+    if (!orKey && !apiKey) {
       speakFallbackBrowserTts(targetText);
-      showToast('Gemini API 키가 없어 브라우저 기본 음성으로 재생합니다. 자연스러운 성우 목소리는 좌측 [Gemini API 키 설정]에서 키를 입력해 주세요.');
+      showToast('API 키가 없어 브라우저 기본 음성으로 재생합니다. 자연스러운 성우 목소리는 좌측 [AI API 키 설정]에서 OpenRouter 키를 입력해 주세요.');
       return;
     }
 
@@ -1868,7 +2075,7 @@
     updateVoiceStatusUI(`${profile.label} AI 성우 음성을 자연스럽게 합성하는 중입니다…`);
 
     try {
-      const entry = await synthesizeGeminiTts(apiKey, targetText, state.voice);
+      const entry = await synthesizeGeminiTts(apiKey, targetText, effVoice);
       playAudioEntry(entry);
       renderScenes();
       showToast(`${profile.label} AI 성우 미리듣기를 재생합니다.`);
@@ -1883,17 +2090,19 @@
   }
 
   async function ensureAllScenesAudio(silent = false) {
-    if (state.voice === 'mute') return [];
+    const effVoice = resolveEffectiveVoice();
+    if (effVoice === 'mute') return [];
+    const orKey = window.RuahAiRouter?.getOpenRouterKey() || '';
     const apiKey = (localStorage.getItem(API_KEY_STORAGE) || '').trim();
-    if (!apiKey) return [];
+    if (!orKey && !apiKey) return [];
 
-    const profile = VOICE_PROFILES[state.voice] || VOICE_PROFILES.female_announcer;
+    const profile = VOICE_PROFILES[effVoice] || VOICE_PROFILES.female_40;
     const results = [];
     let generatedNew = 0;
 
     for (let i = 0; i < state.scenes.length; i++) {
       const sc = state.scenes[i];
-      const existing = getCachedSceneAudio(state.voice, sc.caption);
+      const existing = getCachedSceneAudio(effVoice, sc.caption);
       if (existing) {
         results.push(existing);
         continue;
@@ -1901,7 +2110,7 @@
       updateVoiceStatusUI(`${profile.label} AI 음성 생성 중 (${i + 1}/${state.scenes.length}컷)…`);
       const labelEl = $('#gen-all-voice-label');
       if (labelEl && !silent) labelEl.textContent = `음성 생성 (${i + 1}/${state.scenes.length})…`;
-      const entry = await synthesizeGeminiTts(apiKey, sc.caption, state.voice);
+      const entry = await synthesizeGeminiTts(apiKey, sc.caption, effVoice);
       results.push(entry);
       generatedNew++;
     }
@@ -1932,10 +2141,12 @@
   }
 
   async function generateAllSceneVoicesAction() {
-    if (state.voice === 'mute' || isGeneratingVoice) return;
+    const effVoice = resolveEffectiveVoice();
+    if (effVoice === 'mute' || isGeneratingVoice) return;
+    const orKey = window.RuahAiRouter?.getOpenRouterKey() || '';
     const apiKey = (localStorage.getItem(API_KEY_STORAGE) || '').trim();
-    if (!apiKey) {
-      showToast('자연스러운 AI 성우 음성을 생성하려면 좌측 하단 [Gemini API 키 설정]에 키를 먼저 입력해 주세요.');
+    if (!orKey && !apiKey) {
+      showToast('자연스러운 AI 성우 음성을 생성하려면 좌측 하단 [AI API 키 설정]에서 OpenRouter 또는 Gemini 키를 먼저 입력해 주세요.');
       const apiBtn = document.getElementById('sidebar-api-btn');
       if (apiBtn) apiBtn.click();
       return;
@@ -1948,7 +2159,7 @@
 
     try {
       const entries = await ensureAllScenesAudio(false);
-      const pLabel = VOICE_PROFILES[state.voice]?.label || 'AI 성우';
+      const pLabel = getActiveVoiceProfile()?.label || 'AI 성우';
       showToast(`${pLabel} 목소리로 ${entries.length}컷 전체 자연스러운 내레이션을 생성했습니다! 지금 재생해 보세요.`);
     } catch (err) {
       showToast(`AI 음성 생성 실패: ${err.message}`);
@@ -2906,9 +3117,11 @@
 
     stopBgmPreview();
 
+    const orKey = window.RuahAiRouter?.getOpenRouterKey() || '';
     const apiKey = (localStorage.getItem(API_KEY_STORAGE) || '').trim();
-    if (apiKey && state.voice !== 'mute') {
-      const missingAny = state.scenes.some(sc => !getCachedSceneAudio(state.voice, sc.caption));
+    const effVoice = resolveEffectiveVoice();
+    if ((orKey || apiKey) && effVoice !== 'mute') {
+      const missingAny = state.scenes.some(sc => !getCachedSceneAudio(effVoice, sc.caption));
       if (missingAny && !isGeneratingVoice) {
         isGeneratingVoice = true;
         $('#player-play-icon').textContent = 'hourglass_top';
@@ -3090,11 +3303,15 @@
       if (sc.imgIdx >= 0) ownerByImgIdx.set(sc.imgIdx, sIdx);
     });
 
+    const effVoice = resolveEffectiveVoice();
     list.innerHTML = state.scenes.map((sc, idx) => {
       const range = ranges[idx];
       const img = getSceneImage(sc);
       const isActive = idx === activeSceneIdx;
-      const cachedAudio = state.voice !== 'mute' ? getCachedSceneAudio(state.voice, sc.caption) : null;
+      const cachedAudio = effVoice !== 'mute' ? getCachedSceneAudio(effVoice, sc.caption) : null;
+      const recMin = Math.round((sc.duration || 6) * 5.0);
+      const recMax = Math.round((sc.duration || 6) * 6.8);
+      const curLen = (sc.caption || '').trim().length;
       return `
         <div data-scene-card="${idx}" class="scene-card p-md rounded transition-colors duration-state-change flex flex-col sm:flex-row sm:items-center gap-md cursor-pointer ${isActive ? 'bg-light-surface-container border-2 border-light-primary' : 'bg-light-surface-container-low border border-light-outline-variant hover:border-light-primary'}">
           ${img.missing
@@ -3133,7 +3350,11 @@
                 </button>
               </div>
             </div>
-            <input type="text" data-scene-caption="${idx}" value="${safeText(sc.caption)}" aria-label="씬 ${idx + 1} 자막" class="w-full px-sm py-xs rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:outline-none focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+            <textarea rows="2" data-scene-caption="${idx}" aria-label="씬 ${idx + 1} 자막" class="w-full px-sm py-xs rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md leading-snug resize-y focus:outline-none focus:border-light-primary focus:ring-1 focus:ring-light-primary">${safeText(sc.caption)}</textarea>
+            <div class="flex items-center justify-between text-[11px] font-label text-light-on-surface-variant">
+              <span>${sc.duration}초 권장 분량: ${recMin}~${recMax}자</span>
+              <span class="${curLen < recMin ? 'text-light-tertiary font-bold' : 'text-light-primary'}">현재 ${curLen}자</span>
+            </div>
           </div>
         </div>`;
     }).join('');
@@ -3436,8 +3657,12 @@
       }));
       const usedFallbackBg = loadedImgs.some(im => im === null);
 
-      // Prepare natural Gemini AI voice + concept-matched royalty-free BGM audio tracks!
+      // Prepare natural AI voice (OpenRouter / Gemini) + concept-matched royalty-free BGM audio tracks!
+      const orKeyForVoice = window.RuahAiRouter?.getOpenRouterKey() || '';
       const apiKey = (localStorage.getItem(API_KEY_STORAGE) || '').trim();
+      const hasVoiceKey = Boolean(orKeyForVoice || apiKey);
+      const effVoice = resolveEffectiveVoice();
+      const activeProf = getActiveVoiceProfile();
       const effBgmMood = resolveEffectiveBgmMood();
       const AudioCtxClass = window.AudioContext || window.webkitAudioContext;
       let audioCtx = null;
@@ -3447,14 +3672,14 @@
       let hasVoiceAudioTrack = false;
       let hasBgmAudioTrack = false;
 
-      if (AudioCtxClass && ((state.voice !== 'mute' && apiKey) || effBgmMood !== 'none')) {
+      if (AudioCtxClass && ((effVoice !== 'mute' && hasVoiceKey) || effBgmMood !== 'none')) {
         audioCtx = new AudioCtxClass();
         if (audioCtx.state === 'suspended') await audioCtx.resume();
         audioDest = audioCtx.createMediaStreamDestination();
       }
 
-      if (state.voice !== 'mute' && apiKey && audioCtx) {
-        progText.textContent = `${VOICE_PROFILES[state.voice]?.label || 'AI 성우'} 음성 합성 및 오디오 트랙 준비 중…`;
+      if (effVoice !== 'mute' && hasVoiceKey && audioCtx) {
+        progText.textContent = `${activeProf?.label || 'AI 성우'} 음성 합성 및 오디오 트랙 준비 중…`;
         progPct.textContent = '5%';
         progBar.style.width = '5%';
         try {
@@ -3716,7 +3941,7 @@
       URL.revokeObjectURL(url);
 
       const audioSummaryParts = [];
-      if (hasVoiceAudioTrack) audioSummaryParts.push(`${VOICE_PROFILES[state.voice]?.label || 'AI 성우'} 음성`);
+      if (hasVoiceAudioTrack) audioSummaryParts.push(`${getActiveVoiceProfile()?.label || 'AI 성우'} 음성`);
       if (hasBgmAudioTrack) audioSummaryParts.push(`${BGM_MOODS[effBgmMood]?.label || '컨셉 BGM'}`);
       const audioSummary = audioSummaryParts.length ? ` · ${audioSummaryParts.join(' + ')} 포함` : '';
 
@@ -3977,7 +4202,7 @@
 
     $('#player-mute-btn').addEventListener('click', () => {
       if (state.voice === 'mute') {
-        state.voice = lastVoiceBeforeMute || 'female_announcer';
+        state.voice = lastVoiceBeforeMute || 'auto';
       } else {
         lastVoiceBeforeMute = state.voice;
         state.voice = 'mute';
@@ -4033,21 +4258,26 @@
       else startPlayback();
     });
 
-    // Regenerate script & scenes
+    // Regenerate script & scenes (OpenRouter ChatGPT GPT-4o first, then Gemini fallback)
     $('#regenerate-scenes-btn').addEventListener('click', async () => {
       stopPlayback();
       const btn = $('#regenerate-scenes-btn');
       const label = $('#regenerate-scenes-label');
+      const orKey = window.RuahAiRouter?.getOpenRouterKey() || '';
       const apiKey = (localStorage.getItem(API_KEY_STORAGE) || '').trim();
+      const hasAiKey = Boolean(orKey || apiKey);
+      const modelLabel = orKey
+        ? `숏츠 기획 에이전트(${window.RuahAiRouter.getModelMeta(window.RuahAiRouter.getAgentModel('shorts_creator')).label})`
+        : 'Gemini AI';
 
       btn.disabled = true;
-      label.textContent = apiKey ? 'Gemini AI 숏츠 대본 생성 중…' : '4컷 대본 재구성 중…';
+      label.textContent = hasAiKey ? `${modelLabel} 4컷 풍성한 대본 생성 중…` : '4컷 대본 재구성 중…';
 
       try {
-        if (apiKey) {
+        if (hasAiKey) {
           try {
             state.scenes = await callGeminiShortsScript(apiKey);
-            showToast('Gemini AI로 4컷 숏츠 대본을 새로 구성했습니다.');
+            showToast(`${modelLabel}로 씬별 시간에 맞춘 풍성한 4컷 대본을 새로 구성했습니다.`);
           } catch (err) {
             state.scenes = buildActiveScenes();
             showToast(`AI 호출 실패로 기본 대본 엔진으로 구성했습니다. (${err.message})`);
