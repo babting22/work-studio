@@ -1274,20 +1274,66 @@
     // Step 1: Trim black bars / screenshot letterbox margins from the original photo
     const trimInfo = await detectAndTrimBorders(imgObj.originalSrc);
     const trimmedSrc = trimInfo.trimmedDataUrl;
+    const orKey = window.RuahAiRouter?.getOpenRouterKey() || '';
     const apiKey = (localStorage.getItem(API_KEY_STORAGE) || '').trim();
 
     hideGenError();
-    // ALWAYS use pixel-exact local cutout + studio backdrop for real uploaded photos
-    // so Gemini NEVER redraws or alters the real product's packaging/shape/text!
-    const resultUrl = await renderLocalCutoutStudioComposite(trimmedSrc, aspectRatio, state.imageAnalysis.palette);
-    const usedGemini = false;
+    let resultUrl = '';
+    let usedAiStudio = false;
+    let aiModelLabel = '';
+
+    // 1순위: OpenRouter 상세 디자인 에이전트(Nano Banana 2.1 / OpenAI Image 2) Image-to-Image 자연 스튜디오 실사 합성!
+    // 실제 제품 형태·라벨·한글 표기를 그대로 유지하면서 어색한 누끼 사각형 테두리를 완전히 없애고
+    // 고급 한국 식품 상세페이지 화보 배경(자연광·원목 테이블·관련 원재료 소품)에 자연스럽게 합성합니다.
+    if (orKey && window.RuahAiRouter?.callOpenRouterImage) {
+      try {
+        const nameLower = `${cleanName} ${state.category || ''}`.toLowerCase();
+        let propsHint = 'warm sunlit natural oak wood Korean kitchen table, artisan ceramic bowls, soft morning window sunlight, natural linen cloth, gentle contact shadows';
+        if (/식초|매실|청|액기스|즙|음료|차|꿀|오일|기름|참기름|들기름|간장/.test(nameLower)) {
+          propsHint = 'warm sunlit natural oak wood Korean kitchen table, fresh matching whole fruits/ingredients beside the bottle, a small clear glass pitcher pouring golden liquid, handmade ceramic bowls, soft morning sunlight through sheer window curtains';
+        } else if (/땅콩|견과|아몬드|호두|잣|밤|고구마|감자/.test(nameLower)) {
+          propsHint = 'warm rustic wooden table with handmade Korean stoneware bowls filled with fresh roasted nuts/produce, woven linen cloth, golden afternoon sunlit kitchen';
+        } else if (/과일|사과|배|귤|딸기|포도|복숭아|참외|수박|블루베리|토마토/.test(nameLower)) {
+          propsHint = 'bright sunlit Korean orchard wooden table, fresh whole and sliced seasonal fruit with morning dew droplets and green leaves, rustic linen napkin';
+        } else if (/김치|반찬|장아찌|젓갈|된장|고추장|두부|나물|채소/.test(nameLower)) {
+          propsHint = 'warm modern Korean dining table with traditional buncheong ceramic side dishes, natural stoneware bowls, wooden chopsticks, sunlit clean kitchen';
+        } else if (/고기|한우|돼지|삼겹|닭|계란|유정란|달걀|수산|생선|전복|새우|오징어|미역|김/.test(nameLower)) {
+          propsHint = 'clean premium culinary marble and walnut wood kitchen counter, fresh herbs and natural cooking ingredients, soft editorial food studio daylight';
+        }
+        const compositePrompt = [
+          `Create a high-end commercial Korean food e-commerce hero studio photograph featuring the exact product shown in the reference image ("${cleanName}").`,
+          'CRITICAL FIDELITY RULES:',
+          '- Preserve the exact product bottle/package shape, cap, color, illustration, and Korean label design from the reference photo faithfully and naturally.',
+          '- Completely remove any white background, rectangular box edge, gray studio border, or flat cutout frame from the input photo.',
+          `- Seamlessly place the real product onto a ${propsHint}.`,
+          '- Natural realistic lighting, authentic contact shadow on the table surface, shallow depth of field (f/2.0), crisp commercial photography, editorial Korean food brand aesthetic.',
+          '- Strictly NO added promotional text, NO badges, NO watermarks, NO collage frames.'
+        ].join('\n');
+
+        const orImg = await window.RuahAiRouter.callOpenRouterImage('detail_designer', {
+          prompt: compositePrompt,
+          aspectRatio,
+          referenceImageDataUrl: trimmedSrc
+        });
+        resultUrl = await fitPhotoToDetailSpec(orImg.dataUrl, aspectRatio);
+        usedAiStudio = true;
+        aiModelLabel = orImg.label || 'Nano Banana 2.1';
+      } catch (err) {
+        console.warn('[composeUploadedProductImage] OpenRouter AI studio composite fallback:', err?.message);
+      }
+    }
+
+    // Fallback: API 키가 없거나 일시 오류일 때만 로컬 누끼·배경 보정 사용
+    if (!resultUrl) {
+      resultUrl = await renderLocalCutoutStudioComposite(trimmedSrc, aspectRatio, state.imageAnalysis.palette);
+    }
 
     imgObj.src = resultUrl;
     imgObj.isComposited = true;
     imgObj.needsFit = false;
     imgObj.fitReason = '';
-    imgObj.analysis = usedGemini
-      ? `AI 누끼·배경 합성 (${spec.w}×${spec.h})`
+    imgObj.analysis = usedAiStudio
+      ? `AI 실사 배경 합성 (${aiModelLabel} · ${spec.w}×${spec.h})`
       : `누끼·배경 보정 (${spec.w}×${spec.h})`;
 
     if (state.sections[secKey]) {
@@ -1302,8 +1348,8 @@
 
     if (!silent) {
       showToast(
-        usedGemini
-          ? `"${imgObj.name}" 제품 누끼 추출 및 어울리는 배경 합성을 완료했습니다 (${spec.w}×${spec.h}).`
+        usedAiStudio
+          ? `"${imgObj.name}" 실제 상품에 ${aiModelLabel} 고화질 AI 스튜디오 배경 합성을 완료했습니다 (${spec.w}×${spec.h})!`
           : `"${imgObj.name}" 여백 제거·누끼 추출 및 스튜디오 배경 합성을 완료했습니다 (${spec.w}×${spec.h}).`
       );
     }
@@ -1912,6 +1958,35 @@
     ].join('\n');
 
     let lastErr = '';
+    const orKey = window.RuahAiRouter?.getOpenRouterKey() || '';
+    if (orKey && window.RuahAiRouter?.callOpenRouterVisionJson) {
+      try {
+        const orRes = await window.RuahAiRouter.callOpenRouterVisionJson('researcher', {
+          prompt: ocrPrompt,
+          imageDataUrl: state.labelPhoto,
+          temperature: 0.1,
+          maxTokens: 1600
+        });
+        const parsed = orRes.parsed || {};
+        state.labelInfo = {
+          brand: String(parsed.brand || '').trim(),
+          manufacturer: String(parsed.manufacturer || '').trim(),
+          ingredients: String(parsed.ingredients || '').trim(),
+          certifications: String(parsed.certifications || '').trim(),
+          netWeight: String(parsed.netWeight || '').trim(),
+          storage: String(parsed.storage || '').trim(),
+          cooking: String(parsed.cooking || '').trim(),
+          summary: String(parsed.summary || '').trim()
+        };
+        if (!state.productBrand.trim() && (state.labelInfo.brand || state.labelInfo.manufacturer)) {
+          state.productBrand = state.labelInfo.brand || state.labelInfo.manufacturer.split(/[,(]/)[0].trim();
+        }
+        return state.labelInfo;
+      } catch (orErr) {
+        lastErr = `OpenRouter OCR: ${orErr.message}`;
+      }
+    }
+    if (!apiKey) throw new Error(`뒷면 표시사항 읽기 실패 (${lastErr || 'API 키 없음'})`);
     const ocrModels = [
       { name: 'gemini-3.5-flash-lite', thinkingLevel: 'minimal' },
       { name: 'gemini-3.6-flash', thinkingLevel: 'minimal' },
@@ -2242,10 +2317,23 @@
     let geminiErrMsg = '';
 
     // 1순위: OpenRouter 통합 이미지 라우터 (detail_designer -> Nano Banana 2.1 / OpenAI Image 2)
+    // 제품 노출이 중요한 섹션(hero/solution/story/trust)은 실제 첨부 상품 사진을 레퍼런스로 전달해 제품 일관성 확보!
     if (orKey && window.RuahAiRouter?.callOpenRouterImage) {
       try {
-        const engPrompt = buildHighGradeSectionEnglishPrompt(secKey, state.productName, state.category, prompt);
-        const orImg = await window.RuahAiRouter.callOpenRouterImage('detail_designer', { prompt: engPrompt, aspectRatio });
+        const productFeaturedSlots = new Set(['hero', 'solution', 'story', 'trust']);
+        const refImgObj = productFeaturedSlots.has(secKey)
+          ? (state.images || []).find(im => im && !im.isDefaultSample && (im.originalSrc || im.src))
+          : null;
+        const refDataUrl = refImgObj ? (refImgObj.originalSrc || refImgObj.src) : '';
+        const baseEngPrompt = buildHighGradeSectionEnglishPrompt(secKey, state.productName, state.category, prompt);
+        const engPrompt = refDataUrl
+          ? `${baseEngPrompt}\nREFERENCE PRODUCT CONSISTENCY: Feature the exact real product packaging/bottle from the attached reference photo faithfully inside this natural commercial editorial scene with realistic lighting and shadows. Remove any white box or cutout edge from the reference photo. Zero added text or watermarks.`
+          : baseEngPrompt;
+        const orImg = await window.RuahAiRouter.callOpenRouterImage('detail_designer', {
+          prompt: engPrompt,
+          aspectRatio,
+          referenceImageDataUrl: refDataUrl
+        });
         dataUrl = await fitPhotoToDetailSpec(orImg.dataUrl, aspectRatio);
         providerLabel = `OpenRouter · ${orImg.label}`;
       } catch (orErr) {
@@ -2540,11 +2628,20 @@
       chip.classList.toggle('border-light-outline-variant', !active);
     });
 
+    const orKey = window.RuahAiRouter?.getOpenRouterKey() || '';
     const savedKey = localStorage.getItem(API_KEY_STORAGE) || '';
+    const oaiKey = localStorage.getItem(OPENAI_KEY_STORAGE) || '';
     $('#gemini-api-key').value = savedKey;
     const pill = $('#api-status-pill');
-    pill.textContent = savedKey ? 'Gemini 실사 생성 활성' : 'API 키 필요';
-    pill.className = savedKey
+    const hasAnyKey = Boolean(orKey || savedKey || oaiKey);
+    pill.textContent = orKey
+      ? 'OpenRouter 분산 활성'
+      : savedKey
+        ? 'Gemini 실사 생성 활성'
+        : oaiKey
+          ? 'OpenAI 실사 생성 활성'
+          : 'API 키 필요';
+    pill.className = hasAnyKey
       ? 'px-sm py-0.5 rounded-full bg-light-success-container text-light-on-success-container font-label text-label-sm'
       : 'px-sm py-0.5 rounded-full bg-light-warning-container text-light-on-warning-container font-label text-label-sm';
   }
@@ -4192,8 +4289,9 @@
         renderLabelPhoto();
         saveDraft(true);
 
+        const orKey = window.RuahAiRouter?.getOpenRouterKey() || '';
         const apiKey = (localStorage.getItem(API_KEY_STORAGE) || '').trim();
-        if (apiKey) {
+        if (orKey || apiKey) {
           const ocrBtn = $('#label-ocr-btn');
           const ocrLabel = $('#label-ocr-label');
           if (ocrBtn) ocrBtn.disabled = true;
@@ -4227,9 +4325,10 @@
 
     if ($('#label-ocr-btn')) {
       $('#label-ocr-btn').addEventListener('click', async () => {
+        const orKey = window.RuahAiRouter?.getOpenRouterKey() || '';
         const apiKey = (localStorage.getItem(API_KEY_STORAGE) || '').trim();
-        if (!apiKey) {
-          showToast('표시사항 AI 읽기를 위해 좌측 [Gemini API 키 설정]에 키를 입력해 주세요.');
+        if (!orKey && !apiKey) {
+          showToast('표시사항 AI 읽기를 위해 좌측 [AI API 키 설정]에서 OpenRouter 또는 Gemini 키를 입력해 주세요.');
           document.getElementById('sidebar-api-btn')?.click();
           return;
         }
@@ -4371,6 +4470,7 @@
       hideGenError();
       const btn = $('#regenerate-btn');
       const label = $('#regenerate-label');
+      const orKeyTop = window.RuahAiRouter?.getOpenRouterKey() || '';
       const apiKey = (localStorage.getItem(API_KEY_STORAGE) || '').trim();
 
       // Clear previous product's AI images, old keywords, old insights, and stale egg defaults
@@ -4378,7 +4478,11 @@
       syncInputs();
 
       btn.disabled = true;
-      label.textContent = apiKey ? '기존 초기화 · Gemini 웹서치 · 8섹션 구성 중…' : '기존 초기화 · 이미지 분석 · 8섹션 구성 중…';
+      label.textContent = orKeyTop
+        ? 'OpenRouter 분산 에이전트 · 실사 배경합성 + 8섹션 구성 중…'
+        : apiKey
+          ? '기존 초기화 · Gemini 웹서치 · 8섹션 구성 중…'
+          : '기존 초기화 · 이미지 분석 · 8섹션 구성 중…';
 
       try {
         // Step-0 Mandatory Real Product Photo Gate (prevents wasting Gemini tokens when no matching product image exists!)
@@ -4420,7 +4524,7 @@
         await analyzeAttachedImages(true);
 
         // If back-of-package label photo is attached and not yet OCR'd, extract factual ingredients/manufacturer first!
-        if (apiKey && state.labelPhoto && !state.labelInfo) {
+        if ((orKeyTop || apiKey) && state.labelPhoto && !state.labelInfo) {
           label.textContent = '뒷면 표시사항 OCR 읽는 중…';
           try {
             await extractLabelInfoWithGemini(apiKey);
@@ -4428,7 +4532,7 @@
           } catch {
             // continue even if OCR fails (label photo is still sent inline to multimodal call)
           }
-          label.textContent = 'Gemini 웹서치 · 8섹션 구성 중…';
+          label.textContent = orKeyTop ? '상세 작성 에이전트(Claude) 8섹션 구성 중…' : 'Gemini 웹서치 · 8섹션 구성 중…';
         }
 
         let generated;
