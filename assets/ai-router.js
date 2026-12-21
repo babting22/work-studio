@@ -195,7 +195,56 @@
     return '';
   }
 
-  async function callOpenRouterImage(agentKey, { prompt, aspectRatio = '4:3' } = {}) {
+  async function callOpenRouterVisionJson(agentKey, { prompt = '', imageDataUrl = '', temperature = 0.2, maxTokens = 2048 } = {}) {
+    const orKey = getOpenRouterKey();
+    if (!orKey) {
+      const e = new Error('OpenRouter API 키가 설정되지 않았습니다.');
+      e.code = 'NO_KEY';
+      throw e;
+    }
+    const primary = getAgentModel(agentKey || 'researcher');
+    const fallbacks = [primary, 'google/gemini-3.8-flash', 'openai/gpt-4o', 'anthropic/claude-sonnet-4.6']
+      .filter((m, idx, arr) => m && arr.indexOf(m) === idx);
+    const content = imageDataUrl
+      ? [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: imageDataUrl } }]
+      : prompt;
+    let lastErr = '';
+    for (const model of fallbacks) {
+      try {
+        const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${orKey}`,
+            'Content-Type': 'application/json',
+            'HTTP-Referer': window.location.origin || 'https://babting22.github.io/work-studio/',
+            'X-Title': 'Ruah F&B Work Studio'
+          },
+          body: JSON.stringify({ model, messages: [{ role: 'user', content }], temperature, max_tokens: maxTokens })
+        });
+        const txt = await res.text().catch(() => '');
+        if (!res.ok) {
+          let msg = `HTTP ${res.status}`;
+          try { msg = `HTTP ${res.status} (${JSON.parse(txt)?.error?.message?.slice(0, 110) || ''})`; } catch {}
+          lastErr = `${model}: ${msg}`;
+          if (res.status === 402 || /insufficient credits|credits/i.test(txt)) {
+            const e = new Error('OpenRouter 크레딧 잔액이 부족합니다.');
+            e.code = 'CREDITS_DEPLETED';
+            throw e;
+          }
+          continue;
+        }
+        const data = JSON.parse(txt);
+        const parsed = extractJsonFromText(data?.choices?.[0]?.message?.content || '');
+        return { parsed, model, provider: 'openrouter' };
+      } catch (err) {
+        if (err?.code === 'CREDITS_DEPLETED') throw err;
+        lastErr = `${model}: ${err?.message || '호출 실패'}`;
+      }
+    }
+    throw new Error(lastErr || 'OpenRouter 비전 분석에 실패했습니다.');
+  }
+
+  async function callOpenRouterImage(agentKey, { prompt, aspectRatio = '4:3', referenceImageDataUrl = '' } = {}) {
     const orKey = getOpenRouterKey();
     if (!orKey) {
       const e = new Error('OpenRouter API 키가 설정되지 않았습니다.');
@@ -207,10 +256,18 @@
     const fallbacks = [
       primary,
       'google/gemini-nano-banana-2.1',
+      'google/gemini-nano-banana-3',
       'google/gemini-3.1-flash-image',
       'openai/gpt-5.4-image-2',
       'google/gemini-2.5-flash-image'
     ].filter((m, idx, arr) => m && arr.indexOf(m) === idx);
+
+    const msgContent = referenceImageDataUrl
+      ? [
+          { type: 'text', text: prompt },
+          { type: 'image_url', image_url: { url: referenceImageDataUrl } }
+        ]
+      : prompt;
 
     let lastErr = '';
     for (const model of fallbacks) {
@@ -227,7 +284,7 @@
             model,
             modalities: ['image', 'text'],
             image_config: { aspect_ratio: aspectRatio },
-            messages: [{ role: 'user', content: prompt }]
+            messages: [{ role: 'user', content: msgContent }]
           })
         });
         const txt = await res.text().catch(() => '');
@@ -275,6 +332,7 @@
     getModelMeta,
     getModelBadge,
     callOpenRouterJson,
+    callOpenRouterVisionJson,
     callOpenRouterImage
   };
 })();
