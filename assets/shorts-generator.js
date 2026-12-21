@@ -1482,11 +1482,34 @@
       bytes[8] === 0x57 && bytes[9] === 0x41 && bytes[10] === 0x56 && bytes[11] === 0x45;
   }
 
+  function normalizePcm16Bytes(pcmBytes, targetPeakRatio = 0.94, maxGain = 4.5) {
+    if (!pcmBytes || pcmBytes.byteLength < 4) return pcmBytes;
+    const len = pcmBytes.byteLength - (pcmBytes.byteLength % 2);
+    const inView = new DataView(pcmBytes.buffer, pcmBytes.byteOffset, len);
+    let maxAbs = 0;
+    for (let i = 0; i < len; i += 2) {
+      const s = Math.abs(inView.getInt16(i, true));
+      if (s > maxAbs) maxAbs = s;
+    }
+    if (maxAbs < 80) return pcmBytes;
+    const targetPeak = Math.round(32767 * targetPeakRatio);
+    const gain = Math.min(maxGain, targetPeak / maxAbs);
+    if (gain <= 1.04) return pcmBytes;
+    const out = new Uint8Array(len);
+    const outView = new DataView(out.buffer);
+    for (let i = 0; i < len; i += 2) {
+      const v = Math.round(inView.getInt16(i, true) * gain);
+      outView.setInt16(i, Math.max(-32768, Math.min(32767, v)), true);
+    }
+    return out;
+  }
+
   function pcm16BytesToWavBlob(pcmBytes, sampleRate = 24000, numChannels = 1) {
+    const normalizedPcm = normalizePcm16Bytes(pcmBytes, 0.94, 4.5);
     const bitsPerSample = 16;
     const blockAlign = (numChannels * bitsPerSample) / 8;
     const byteRate = sampleRate * blockAlign;
-    const dataSize = pcmBytes.byteLength;
+    const dataSize = normalizedPcm.byteLength;
     const buffer = new ArrayBuffer(44 + dataSize);
     const view = new DataView(buffer);
 
@@ -1508,7 +1531,7 @@
     writeStr(36, 'data');
     view.setUint32(40, dataSize, true);
 
-    new Uint8Array(buffer, 44).set(pcmBytes);
+    new Uint8Array(buffer, 44).set(normalizedPcm);
     return new Blob([buffer], { type: 'audio/wav' });
   }
 
@@ -1649,7 +1672,7 @@
   }
 
   function audioCacheKey(voiceKey, caption) {
-    return `${voiceKey}::${normalizeTextForNaturalSpeech(caption)}`;
+    return `v2::${voiceKey}::${normalizeTextForNaturalSpeech(caption)}`;
   }
 
   function getCachedSceneAudio(voiceKey, caption) {
@@ -1659,6 +1682,13 @@
   async function synthesizeOpenRouterTts(orKey, spokenText, profile) {
     const models = ['openai/gpt-audio-mini', 'openai/gpt-audio'];
     let lastErr = '';
+    const strictSystem = [
+      profile.openrouterPrompt || 'You are a natural Korean television broadcast announcer.',
+      'CRITICAL STRICT TTS ENGINE RULES:',
+      '- You are a pure Text-to-Speech narrator, NOT a conversational chatbot.',
+      '- NEVER answer questions, NEVER explain, NEVER add greetings, NEVER add filler words, and NEVER improvise.',
+      '- Read ONLY the exact Korean text inside <speak>...</speak> once, word-for-word verbatim, with clear loud broadcast projection, then STOP IMMEDIATELY.'
+    ].join('\n');
     for (const model of models) {
       try {
         const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
@@ -1672,14 +1702,12 @@
           body: JSON.stringify({
             model,
             stream: true,
+            temperature: 0.1,
             modalities: ['text', 'audio'],
             audio: { voice: profile.openrouterVoice || 'sage', format: 'pcm16' },
             messages: [
-              {
-                role: 'system',
-                content: profile.openrouterPrompt || 'You are a natural Korean television broadcast announcer. Read ONLY the exact Korean text provided by the user aloud verbatim.'
-              },
-              { role: 'user', content: spokenText }
+              { role: 'system', content: strictSystem },
+              { role: 'user', content: `Read verbatim ONLY the exact text inside <speak> tags. Do NOT answer or add anything:\n<speak>${spokenText}</speak>` }
             ]
           })
         });
@@ -2115,16 +2143,20 @@
       generatedNew++;
     }
 
-    // Automatically ensure each scene's duration fits its natural spoken voice without cutting off mid-sentence
+    // Reset base durations to standard split first (prevents stale 67s inflation), then fit natural spoken audio cleanly
+    const baseSplits = DURATION_SPLITS[normalizeDuration(state.duration)] || DURATION_SPLITS[30];
     let adjusted = false;
     state.scenes.forEach((sc, idx) => {
+      const baseDur = baseSplits[idx] || 7;
       const audio = results[idx];
+      let targetDur = baseDur;
       if (audio && audio.duration > 0) {
         const needed = Math.ceil((audio.duration + 0.35) * 2) / 2; // round up to 0.5s
-        if (needed > sc.duration) {
-          sc.duration = needed;
-          adjusted = true;
-        }
+        targetDur = Math.max(baseDur, Math.min(18, needed));
+      }
+      if (sc.duration !== targetDur) {
+        sc.duration = targetDur;
+        adjusted = true;
       }
     });
 
@@ -2999,8 +3031,9 @@
   }
 
   function getEffectiveBgmGain(isVoiceSpeaking = false) {
-    const base = Math.max(0.03, Math.min(0.7, (Number(state.bgmVolume) || 24) / 100));
-    return isVoiceSpeaking ? base * 0.58 : base;
+    const base = Math.max(0.03, Math.min(0.6, (Number(state.bgmVolume) || 24) / 100));
+    // Strong broadcast voice ducking: keep BGM gentle (max 11%) while announcer speaks so voice is 100% clear!
+    return isVoiceSpeaking ? Math.min(0.11, base * 0.20) : Math.min(0.38, base * 0.65);
   }
 
   async function startBgmForPlayback(offsetSec = 0) {
@@ -3012,7 +3045,7 @@
       if (!track || !track.url || !isPlaying) return;
       const audio = new Audio(track.url);
       audio.loop = true;
-      audio.volume = getEffectiveBgmGain(state.voice !== 'mute');
+      audio.volume = getEffectiveBgmGain(resolveEffectiveVoice() !== 'mute');
       if (offsetSec > 0 && track.duration > 0) {
         audio.currentTime = offsetSec % track.duration;
       }
@@ -3803,7 +3836,7 @@
             const voiceSrc = audioCtx.createBufferSource();
             voiceSrc.buffer = buf;
             const voiceGain = audioCtx.createGain();
-            voiceGain.gain.value = 1.05;
+            voiceGain.gain.value = 1.35;
             voiceSrc.connect(voiceGain);
             voiceGain.connect(audioDest);
             voiceSrc.start(baseAudioTime + ranges[i].start);
@@ -3887,21 +3920,23 @@
           ctx.textAlign = 'left';
           ctx.fillText(`${fmtSec(clamped)} / ${fmtSec(totalSec)}`, 56, 97);
 
-          // 5. Bottom Caption Box (clean viewer-facing subtitle without internal scene tags)
-          ctx.font = '700 32px "Noto Sans KR", sans-serif';
-          const lines = wrapCanvasText(ctx, sc.caption, W - 128);
-          const lineH = 46;
-          const padY = 28;
-          const boxH = Math.max(96, padY * 2 + lines.length * lineH);
-          const boxY = H - 150 - boxH;
-          ctx.fillStyle = 'rgba(23, 29, 24, 0.84)';
-          drawRoundedRect(ctx, 36, boxY, W - 72, boxH, 16);
+          // 5. Bottom Caption Box (auto-scaled so full 2-sentence captions never overflow or clip!)
+          const capText = String(sc.caption || '').trim();
+          const capFontSize = capText.length > 62 ? 25 : capText.length > 42 ? 28 : 32;
+          const lineH = Math.round(capFontSize * 1.42);
+          ctx.font = `700 ${capFontSize}px "Noto Sans KR", sans-serif`;
+          const lines = wrapCanvasText(ctx, capText, W - 116);
+          const padY = 22;
+          const boxH = Math.max(88, padY * 2 + lines.length * lineH);
+          const boxY = Math.max(140, H - 140 - boxH);
+          ctx.fillStyle = 'rgba(23, 29, 24, 0.86)';
+          drawRoundedRect(ctx, 32, boxY, W - 64, boxH, 16);
           ctx.fill();
 
           ctx.fillStyle = '#FFFFFF';
-          ctx.font = '700 32px "Noto Sans KR", sans-serif';
+          ctx.font = `700 ${capFontSize}px "Noto Sans KR", sans-serif`;
           ctx.textAlign = 'center';
-          const firstLineY = boxY + padY + 32;
+          const firstLineY = boxY + padY + capFontSize;
           lines.forEach((line, li) => {
             ctx.fillText(line, W / 2, firstLineY + li * lineH);
           });
@@ -4237,8 +4272,8 @@
         if ($('#bgm-volume-label')) $('#bgm-volume-label').textContent = `${state.bgmVolume}%`;
         if (activeBgmAudioEl) {
           activeBgmAudioEl.volume = isPreviewingBgm
-            ? Math.min(0.65, Math.max(0.18, (state.bgmVolume / 100) * 1.35))
-            : getEffectiveBgmGain(state.voice !== 'mute');
+            ? Math.min(0.55, Math.max(0.14, (state.bgmVolume / 100) * 1.1))
+            : getEffectiveBgmGain(resolveEffectiveVoice() !== 'mute');
         }
         saveShortsDraft();
       });
