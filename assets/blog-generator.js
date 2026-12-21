@@ -3100,12 +3100,25 @@
       try {
         localStorage.setItem(SHARED_PRODUCT_KEY, JSON.stringify(sharedProductPayload));
       } catch {
+        // Strip heavy duplicate originalSrc first so ALL 5 photos (including recipe 3 & pairing 4 & storage 5) survive!
         try {
+          const compactImgs = (state.product.images || []).slice(0, 5).map(im => {
+            if (!im) return null;
+            const { originalSrc, ...rest } = im;
+            return rest;
+          }).filter(Boolean);
           localStorage.setItem(SHARED_PRODUCT_KEY, JSON.stringify({
             ...sharedProductPayload,
-            images: (state.product.images || []).slice(0, 2)
+            images: compactImgs
           }));
-        } catch { /* IndexedDB holds full copy */ }
+        } catch {
+          try {
+            localStorage.setItem(SHARED_PRODUCT_KEY, JSON.stringify({
+              ...sharedProductPayload,
+              images: (state.product.images || []).slice(0, 5).map(im => ({ id: im?.id, name: im?.name, slot: im?.slot, src: im?.src }))
+            }));
+          } catch { /* IndexedDB holds full copy */ }
+        }
       }
     }
 
@@ -7932,6 +7945,20 @@
         }
 
         if (target) {
+          // Ensure latest 5 ordered blog photos (including newly generated recipe/pairing cuts!) are saved to shared_product before cloud push
+          if (!isTopicMode) {
+            const orderedPhotos = getPhotos().slice(0, 5).map(im => {
+              const { originalSrc, ...rest } = im || {};
+              return rest;
+            });
+            if (orderedPhotos.length) {
+              try {
+                const spCur = JSON.parse(localStorage.getItem(SHARED_PRODUCT_KEY) || '{}') || {};
+                spCur.images = orderedPhotos;
+                localStorage.setItem(SHARED_PRODUCT_KEY, JSON.stringify(spCur));
+              } catch {}
+            }
+          }
           target.productName = curName;
           target.blogTitle = curTitle;
           target.blogUpdatedLabel = nowLbl;
