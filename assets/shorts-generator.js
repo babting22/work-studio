@@ -3420,7 +3420,7 @@
         .map((sc, i) => (getSceneImage(sc).missing ? i : -1))
         .filter(i => i >= 0);
 
-      const apiKeyForImages = (localStorage.getItem(API_KEY_STORAGE) || '').trim();
+      const apiKeyForImages = (window.RuahAiRouter?.getOpenRouterKey() || (localStorage.getItem(API_KEY_STORAGE) || '').trim());
       if (missingBeforeRender.length > 0 && apiKeyForImages) {
         progText.textContent = `중복 방지를 위해 부족한 ${missingBeforeRender.length}컷의 9:16 고유 이미지를 AI로 자동 생성 중…`;
         progPct.textContent = '3%';
