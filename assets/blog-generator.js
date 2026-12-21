@@ -1542,13 +1542,15 @@
 
   /* ── Multi-Model Router (OpenRouter Claude/GPT/Gemini) + Direct Gemini REST Fallback ── */
   async function callGeminiJsonWithSearch(apiKey, prompt, useGoogleSearch = true, agentKey = 'blog_writer') {
+    const seasonRule = window.RuahAiRouter?.getKoreanSeasonContext?.() || '';
+    const seasonedPrompt = seasonRule ? `${seasonRule}\n\n${prompt}` : prompt;
     const orKey = window.RuahAiRouter?.getOpenRouterKey() || '';
     // When OpenRouter key is configured, route blog writing/research through the assigned specialist model (e.g. Claude Sonnet 4.6)
     if (orKey && window.RuahAiRouter?.callOpenRouterJson) {
       try {
         const orRes = await window.RuahAiRouter.callOpenRouterJson(agentKey, {
-          systemPrompt: '당신은 한국 네이버 블로그 SEO 전문 작성 에이전트입니다. 반드시 요청된 순수 JSON 객체만 출력하세요.',
-          userPrompt: prompt,
+          systemPrompt: '당신은 한국 네이버 블로그 SEO 전문 작성 에이전트입니다. 현재 날짜와 대한민국 계절에 완벽하게 맞는 시의성 있는 자연스러운 도입부와 레시피/활용법을 작성하며, 반드시 요청된 순수 JSON 객체만 출력하세요.',
+          userPrompt: seasonedPrompt,
           temperature: 0.45,
           maxTokens: 4096
         });
@@ -1579,7 +1581,7 @@
           }
           if (!withSearch) generationConfig.responseMimeType = 'application/json';
           const payload = {
-            contents: [{ parts: [{ text: prompt }] }],
+            contents: [{ parts: [{ text: seasonedPrompt }] }],
             generationConfig
           };
           if (withSearch) {
