@@ -95,6 +95,40 @@
     return { modelId, label: meta.label, icon: '🔵', bg: '#EFF6FF', border: '#BFDBFE', color: '#1E40AF' };
   }
 
+  function repairJsonControlChars(str) {
+    // Escape literal newlines/tabs inside double-quoted JSON strings so long Korean outputs never fail JSON.parse
+    let out = '';
+    let inStr = false;
+    let esc = false;
+    for (let i = 0; i < str.length; i++) {
+      const ch = str[i];
+      if (inStr) {
+        if (esc) {
+          out += ch;
+          esc = false;
+        } else if (ch === '\\') {
+          out += ch;
+          esc = true;
+        } else if (ch === '"') {
+          out += ch;
+          inStr = false;
+        } else if (ch === '\n') {
+          out += '\\n';
+        } else if (ch === '\r') {
+          // skip CR
+        } else if (ch === '\t') {
+          out += ' ';
+        } else {
+          out += ch;
+        }
+      } else {
+        if (ch === '"') inStr = true;
+        out += ch;
+      }
+    }
+    return out;
+  }
+
   function extractJsonFromText(rawText) {
     const stripped = String(rawText || '').replace(/```json\s*/gi, '').replace(/```\s*/g, '').trim();
     const first = stripped.indexOf('{');
@@ -104,7 +138,10 @@
     try {
       return JSON.parse(candidate);
     } catch {
-      return JSON.parse(candidate.replace(/,\s*([}\]])/g, '$1').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, ''));
+      const repaired = repairJsonControlChars(candidate)
+        .replace(/,\s*([}\]])/g, '$1')
+        .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
+      return JSON.parse(repaired);
     }
   }
 
