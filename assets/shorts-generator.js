@@ -3639,7 +3639,7 @@
     });
     const ctaVal = $('#player-cta')?.textContent || '';
     if (ctaVal) lines.push(`하단 CTA: ${ctaVal}`);
-    lines.push(`추천 해시태그: ${tags} #쇼츠 #릴스 #네이버클립`);
+    lines.push(`추천 해시태그: ${tags} #릴스 #네이버클립`);
     return lines.join('\n');
   }
 
@@ -4445,7 +4445,9 @@
         const curName = String(state.linkedProductName || sp.productName || state.topic?.title || '수정 숏츠').trim();
         const firstCaption = String(state.scenes?.[0]?.caption || curName).replace(/\n/g, ' ').trim();
         const rawTags = (sp.blogHashtags || sp.keywords || ['밥상충전소']).slice(0, 8).map(t => `#${String(t).replace(/^#/, '')}`);
-        const cleanTags = Array.from(new Set([...rawTags, '#Shorts', '#밥상충전소'])).join(' ');
+        const cleanTags = Array.from(new Set([...rawTags, '#밥상충전소']))
+          .filter(t => !/^#(shorts|쇼츠|숏츠)$/i.test(t))
+          .join(' ');
 
         const editedDraft = {
           linkedProductName: curName,
@@ -4495,7 +4497,7 @@
           metaRaw.reviewQueue.unshift(target);
         }
 
-        target.publishTitle = `${curName} | ${firstCaption.slice(0, 32)} #Shorts`.trim();
+        target.publishTitle = `${curName} | ${firstCaption.slice(0, 32)}`.trim();
         target.publishDesc = `${curName}\n${firstCaption}\n\n밥상충전소 자사몰 바로가기: https://ruahfnb848.flexg.shop/`;
         target.publishTags = cleanTags;
         target.editedShortsDraft = editedDraft;
