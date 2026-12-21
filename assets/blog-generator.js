@@ -7892,7 +7892,9 @@
           : String(state.linkedProductName || state.product?.productName || state.post?.title || '수정 블로그').trim();
         const curTitle = String(state.post?.title || curName).trim();
         const tagsStr = Array.isArray(state.post?.hashtags) && state.post.hashtags.length
-          ? Array.from(new Set([...state.post.hashtags.slice(0, 8).map(h => `#${String(h).replace(/^#/, '')}`), '#Shorts', '#밥상충전소'])).join(' ')
+          ? Array.from(new Set([...state.post.hashtags.slice(0, 8).map(h => `#${String(h).replace(/^#/, '')}`), '#밥상충전소']))
+            .filter(t => !/^#(shorts|쇼츠|숏츠)$/i.test(t))
+            .join(' ')
           : '';
 
         const metaRaw = JSON.parse(localStorage.getItem('ruah_workspace_meta_v1') || '{}') || {};
