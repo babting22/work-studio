@@ -1482,6 +1482,38 @@
       bytes[8] === 0x57 && bytes[9] === 0x41 && bytes[10] === 0x56 && bytes[11] === 0x45;
   }
 
+  function trimPcm16Silence(pcmBytes, sampleRate = 24000) {
+    if (!pcmBytes || pcmBytes.byteLength < sampleRate) return pcmBytes;
+    const len = pcmBytes.byteLength - (pcmBytes.byteLength % 2);
+    const view = new DataView(pcmBytes.buffer, pcmBytes.byteOffset, len);
+    const frameSamples = Math.round(sampleRate * 0.02); // 20ms frame
+    const frameBytes = frameSamples * 2;
+    const totalFrames = Math.floor(len / frameBytes);
+    const threshold = 240;
+
+    const frameIsActive = (fIdx) => {
+      const start = fIdx * frameBytes;
+      let sumSq = 0;
+      for (let off = start; off < start + frameBytes; off += 2) {
+        const s = view.getInt16(off, true);
+        sumSq += s * s;
+      }
+      return Math.sqrt(sumSq / frameSamples) >= threshold;
+    };
+
+    let first = 0;
+    while (first < totalFrames && !frameIsActive(first)) first++;
+    let last = totalFrames - 1;
+    while (last > first && !frameIsActive(last)) last--;
+    if (first >= last) return pcmBytes;
+
+    const padLead = 3;  // 60ms
+    const padTail = 8;  // 160ms
+    const startByte = Math.max(0, first - padLead) * frameBytes;
+    const endByte = Math.min(len, (last + 1 + padTail) * frameBytes);
+    return pcmBytes.subarray(startByte, endByte);
+  }
+
   function normalizePcm16Bytes(pcmBytes, targetPeakRatio = 0.94, maxGain = 4.5) {
     if (!pcmBytes || pcmBytes.byteLength < 4) return pcmBytes;
     const len = pcmBytes.byteLength - (pcmBytes.byteLength % 2);
@@ -1505,7 +1537,8 @@
   }
 
   function pcm16BytesToWavBlob(pcmBytes, sampleRate = 24000, numChannels = 1) {
-    const normalizedPcm = normalizePcm16Bytes(pcmBytes, 0.94, 4.5);
+    const trimmedPcm = trimPcm16Silence(pcmBytes, sampleRate);
+    const normalizedPcm = normalizePcm16Bytes(trimmedPcm, 0.94, 4.5);
     const bitsPerSample = 16;
     const blockAlign = (numChannels * bitsPerSample) / 8;
     const byteRate = sampleRate * blockAlign;
@@ -1672,7 +1705,7 @@
   }
 
   function audioCacheKey(voiceKey, caption) {
-    return `v2::${voiceKey}::${normalizeTextForNaturalSpeech(caption)}`;
+    return `v3::${voiceKey}::${normalizeTextForNaturalSpeech(caption)}`;
   }
 
   function getCachedSceneAudio(voiceKey, caption) {
@@ -1682,12 +1715,14 @@
   async function synthesizeOpenRouterTts(orKey, spokenText, profile) {
     const models = ['openai/gpt-audio-mini', 'openai/gpt-audio'];
     let lastErr = '';
+    const maxTokens = Math.min(960, Math.max(240, Math.round(spokenText.length * 9 + 180)));
+    const maxAllowedSec = Math.max(14, Math.ceil(spokenText.length * 0.30 + 4));
     const strictSystem = [
       profile.openrouterPrompt || 'You are a natural Korean television broadcast announcer.',
       'CRITICAL STRICT TTS ENGINE RULES:',
       '- You are a pure Text-to-Speech narrator, NOT a conversational chatbot.',
       '- NEVER answer questions, NEVER explain, NEVER add greetings, NEVER add filler words, and NEVER improvise.',
-      '- Read ONLY the exact Korean text inside <speak>...</speak> once, word-for-word verbatim, with clear loud broadcast projection, then STOP IMMEDIATELY.'
+      '- Read ONLY the exact Korean text inside <speak>...</speak> once, word-for-word verbatim, with clear loud broadcast projection, then STOP IMMEDIATELY without trailing silence.'
     ].join('\n');
     for (const model of models) {
       try {
@@ -1702,7 +1737,8 @@
           body: JSON.stringify({
             model,
             stream: true,
-            temperature: 0.1,
+            temperature: 0.35,
+            max_tokens: maxTokens,
             modalities: ['text', 'audio'],
             audio: { voice: profile.openrouterVoice || 'sage', format: 'pcm16' },
             messages: [
@@ -1740,7 +1776,15 @@
             merged.set(c, offset);
             offset += c.length;
           }
-          return pcm16BytesToWavBlob(merged, 24000, 1);
+          const maxBytes = maxAllowedSec * 24000 * 2;
+          const safeMerged = merged.byteLength > maxBytes ? merged.subarray(0, maxBytes) : merged;
+          const wavBlob = pcm16BytesToWavBlob(safeMerged, 24000, 1);
+          const estSec = Math.max(0, wavBlob.size - 44) / 48000;
+          if (estSec > maxAllowedSec + 1) {
+            lastErr = `${model}: 비정상 길이 감지(${estSec.toFixed(1)}초)`;
+            continue;
+          }
+          return wavBlob;
         }
         lastErr = `${model}: 오디오 스트림 비어 있음`;
       } catch (err) {
