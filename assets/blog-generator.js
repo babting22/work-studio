@@ -2800,7 +2800,7 @@
       return tImgs.filter(i => i && i.src).slice(0, 5);
     }
     const imgs = Array.isArray(state.product.images) ? state.product.images : [];
-    const orderedSlots = ['hero', 'freshness', 'recipe', 'origin', 'reviews', 'delivery', 'checkpoints', 'problem'];
+    const orderedSlots = ['hero', 'freshness', 'recipe', 'origin', 'delivery', 'reviews', 'checkpoints', 'problem'];
     const result = [];
     const seen = new Set();
 
