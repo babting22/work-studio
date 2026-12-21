@@ -1027,9 +1027,10 @@
         if (!rec || !rec.blob || !(rec.blob instanceof Blob)) continue;
         const cacheKey = rec.meta?.cacheKey || String(rec.key || '').replace(/^tts::/, '');
         if (!cacheKey || sceneAudioCache.has(cacheKey)) continue;
-        const url = URL.createObjectURL(rec.blob);
+        const leveledBlob = await normalizeWavBlobToTargetRms(rec.blob);
+        const url = URL.createObjectURL(leveledBlob);
         sceneAudioCache.set(cacheKey, {
-          blob: rec.blob,
+          blob: leveledBlob,
           url,
           duration: Number(rec.meta?.duration) || 0,
           voiceKey: rec.meta?.voiceKey || state.voice,
@@ -1511,31 +1512,82 @@
     return pcmBytes.subarray(startByte, endByte);
   }
 
-  function normalizePcm16Bytes(pcmBytes, targetPeakRatio = 0.94, maxGain = 4.5) {
-    if (!pcmBytes || pcmBytes.byteLength < 4) return pcmBytes;
+  // Broadcast Active-RMS Loudness Leveling + Soft Limiter:
+  // Makes ALL voices (20s female coral, 40s female sage, 20s/40s male, kids) have IDENTICAL perceived loudness (-16 dBFS)
+  // so 20s female never blasts over BGM and 40s female never sounds quieter than BGM!
+  function normalizePcm16Bytes(pcmBytes, targetRms = 5200, maxGain = 4.2, minGain = 0.45) {
+    if (!pcmBytes || pcmBytes.byteLength < 480) return pcmBytes;
     const len = pcmBytes.byteLength - (pcmBytes.byteLength % 2);
     const inView = new DataView(pcmBytes.buffer, pcmBytes.byteOffset, len);
-    let maxAbs = 0;
-    for (let i = 0; i < len; i += 2) {
-      const s = Math.abs(inView.getInt16(i, true));
-      if (s > maxAbs) maxAbs = s;
+    const frameSamples = 480; // 20ms @ 24kHz
+    const frameBytes = frameSamples * 2;
+    const totalFrames = Math.floor(len / frameBytes);
+
+    let activeSumSq = 0;
+    let activeSamples = 0;
+    for (let f = 0; f < totalFrames; f++) {
+      const start = f * frameBytes;
+      let fSumSq = 0;
+      for (let off = start; off < start + frameBytes; off += 2) {
+        const s = inView.getInt16(off, true);
+        fSumSq += s * s;
+      }
+      const fRms = Math.sqrt(fSumSq / frameSamples);
+      if (fRms >= 320) {
+        activeSumSq += fSumSq;
+        activeSamples += frameSamples;
+      }
     }
-    if (maxAbs < 80) return pcmBytes;
-    const targetPeak = Math.round(32767 * targetPeakRatio);
-    const gain = Math.min(maxGain, targetPeak / maxAbs);
-    if (gain <= 1.04) return pcmBytes;
+    if (activeSamples < 480) return pcmBytes;
+
+    const activeRms = Math.sqrt(activeSumSq / activeSamples);
+    if (activeRms < 60) return pcmBytes;
+
+    const gain = Math.max(minGain, Math.min(maxGain, targetRms / activeRms));
+    const knee = 26214; // 0.80 * 32767 — smooth broadcast soft-knee limiter above 80%
+    const headroom = 32000 - knee;
     const out = new Uint8Array(len);
     const outView = new DataView(out.buffer);
     for (let i = 0; i < len; i += 2) {
-      const v = Math.round(inView.getInt16(i, true) * gain);
-      outView.setInt16(i, Math.max(-32768, Math.min(32767, v)), true);
+      let v = inView.getInt16(i, true) * gain;
+      const absV = Math.abs(v);
+      if (absV > knee) {
+        const excess = (absV - knee) / headroom;
+        const limited = knee + headroom * Math.tanh(excess);
+        v = v < 0 ? -limited : limited;
+      }
+      outView.setInt16(i, Math.max(-32768, Math.min(32767, Math.round(v))), true);
     }
     return out;
   }
 
+  async function normalizeWavBlobToTargetRms(blob) {
+    try {
+      if (!blob || blob.size <= 48) return blob;
+      const ab = await blob.arrayBuffer();
+      const u8 = new Uint8Array(ab);
+      if (!isWavBytes(u8)) return blob;
+      const dv = new DataView(ab);
+      const numChannels = dv.getUint16(22, true) || 1;
+      const sampleRate = dv.getUint32(24, true) || 24000;
+      const bitsPerSample = dv.getUint16(34, true) || 16;
+      if (bitsPerSample !== 16 || numChannels !== 1) return blob;
+      const pcm = u8.subarray(44);
+      const leveled = normalizePcm16Bytes(pcm, 5200, 4.2, 0.45);
+      const outBuf = new ArrayBuffer(44 + leveled.byteLength);
+      new Uint8Array(outBuf, 0, 44).set(u8.subarray(0, 44));
+      new DataView(outBuf).setUint32(4, 36 + leveled.byteLength, true);
+      new DataView(outBuf).setUint32(40, leveled.byteLength, true);
+      new Uint8Array(outBuf, 44).set(leveled);
+      return new Blob([outBuf], { type: 'audio/wav' });
+    } catch {
+      return blob;
+    }
+  }
+
   function pcm16BytesToWavBlob(pcmBytes, sampleRate = 24000, numChannels = 1) {
     const trimmedPcm = trimPcm16Silence(pcmBytes, sampleRate);
-    const normalizedPcm = normalizePcm16Bytes(trimmedPcm, 0.94, 4.5);
+    const normalizedPcm = normalizePcm16Bytes(trimmedPcm, 5200, 4.2, 0.45);
     const bitsPerSample = 16;
     const blockAlign = (numChannels * bitsPerSample) / 8;
     const byteRate = sampleRate * blockAlign;
@@ -3072,9 +3124,10 @@
   }
 
   function getEffectiveBgmGain(isVoiceSpeaking = false) {
-    const base = Math.max(0.03, Math.min(0.6, (Number(state.bgmVolume) || 24) / 100));
-    // Strong broadcast voice ducking: keep BGM gentle (max 11%) while announcer speaks so voice is 100% clear!
-    return isVoiceSpeaking ? Math.min(0.11, base * 0.20) : Math.min(0.38, base * 0.65);
+    const base = Math.max(0.05, Math.min(0.65, (Number(state.bgmVolume) || 24) / 100));
+    // Balanced broadcast bed underneath uniform -16 dBFS voice:
+    // Audible & warm (11%~25% following slider) while keeping every announcer voice crisp & dominant!
+    return isVoiceSpeaking ? Math.min(0.25, Math.max(0.09, base * 0.44)) : Math.min(0.46, base * 0.76);
   }
 
   async function startBgmForPlayback(offsetSec = 0) {
@@ -3877,7 +3930,8 @@
             const voiceSrc = audioCtx.createBufferSource();
             voiceSrc.buffer = buf;
             const voiceGain = audioCtx.createGain();
-            voiceGain.gain.value = 1.35;
+            // All voices are already Active-RMS leveled to uniform -16 dBFS; keep clean unity gain
+            voiceGain.gain.value = 1.02;
             voiceSrc.connect(voiceGain);
             voiceGain.connect(audioDest);
             voiceSrc.start(baseAudioTime + ranges[i].start);
