@@ -1007,7 +1007,7 @@
     const subj = translateDetailSubjectToEnglish(productName, category);
     const originCtx = detectOriginVisualContext(
       productName,
-      `${state.brand || ''} ${state.notes || ''} ${state.sections?.origin?.title || ''} ${state.sections?.origin?.body || ''} ${koreanPrompt || ''}`
+      `${state.productBrand || ''} ${state.notes || ''} ${state.sections?.origin?.title || ''} ${state.sections?.origin?.body || ''} ${koreanPrompt || ''}`
     );
     const isCookingOil = isCookingOilOrPantryIngredient(productName, category);
     const stylePrefix = originCtx.isImported
@@ -1616,7 +1616,7 @@
       .filter(s => s.length >= 2 && s.length <= 12);
     const shortProduct = nameTokens.slice(-2).join('') || cleanName.replace(/\s+/g, '').slice(0, 12);
 
-    const originMeta = detectOriginVisualContext(cleanName, `${brand} ${notes}`);
+    const originMeta = detectOriginVisualContext(cleanName, `${state.productBrand || ''} ${notes}`);
     const isOilItem = isCookingOilOrPantryIngredient(cleanName, category);
     // Pure Photographic Prompts (Product / Ingredients / Nature / Recipe / Table / Packaging)
     let photoPrompts = {
@@ -4685,6 +4685,10 @@
         state.sections = generated.sections;
         renderAll();
         saveDraft(true);
+      } catch (outerErr) {
+        console.error('[detail-builder regenerate error]', outerErr);
+        showGenError(`8섹션 구성 중 오류가 발생했습니다: ${outerErr?.message || outerErr}`);
+        showToast('8섹션 구성 중 오류가 발생했습니다. 상단 안내를 확인해 주세요.');
       } finally {
         btn.disabled = false;
         label.textContent = '이미지 분석 + 8섹션 자동 구성';
