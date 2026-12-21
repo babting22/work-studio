@@ -3394,12 +3394,15 @@
       chip.classList.toggle('border-light-outline-variant', !active);
     });
 
-    if (isTopic) {
-      $('#player-cta').textContent = (state.topic?.cta || '저장해두고 주말에 가보세요 · 밥상충전소').trim();
-    } else {
-      const cleanShortName = (state.product.productName || '').replace(/\[[^\]]*\]/g, '').trim().slice(0, 18);
-      const shortPrice = (state.product.productPrice || '').split('(')[0].trim();
-      $('#player-cta').textContent = `밥상충전소 · ${cleanShortName}${shortPrice ? ` ${shortPrice}` : ''}`;
+    const ctaEl = $('#player-cta');
+    if (ctaEl) {
+      if (isTopic) {
+        ctaEl.textContent = (state.topic?.cta || '저장해두고 주말에 가보세요 · 밥상충전소').trim();
+      } else {
+        const cleanShortName = (state.product.productName || '').replace(/\[[^\]]*\]/g, '').trim().slice(0, 18);
+        const shortPrice = (state.product.productPrice || '').split('(')[0].trim();
+        ctaEl.textContent = `밥상충전소 · ${cleanShortName}${shortPrice ? ` ${shortPrice}` : ''}`;
+      }
     }
   }
 
@@ -3634,7 +3637,8 @@
       lines.push(`자막/내레이션: ${sc.caption}`);
       lines.push('');
     });
-    lines.push(`하단 CTA: ${$('#player-cta').textContent}`);
+    const ctaVal = $('#player-cta')?.textContent || '';
+    if (ctaVal) lines.push(`하단 CTA: ${ctaVal}`);
     lines.push(`추천 해시태그: ${tags} #쇼츠 #릴스 #네이버클립`);
     return lines.join('\n');
   }
@@ -3880,7 +3884,6 @@
       recorder.ondataavailable = e => { if (e.data && e.data.size > 0) chunks.push(e.data); };
 
       const donePromise = new Promise(resolve => { recorder.onstop = resolve; });
-      const ctaText = $('#player-cta').textContent;
 
       recorder.start();
       const startMs = performance.now();
@@ -4011,35 +4014,7 @@
             }
           }
 
-          // 4. Upper Brand & Product CTA Pill (y = 140..194, auto-fit width so it never clips)
-          const pillY = 140;
-          const pillH = 54;
-          ctx.fillStyle = 'rgba(51, 83, 55, 0.94)';
-          drawRoundedRect(ctx, 36, pillY, W - 72, pillH, 27);
-          ctx.fill();
-          ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
-          ctx.lineWidth = 1.5;
-          ctx.stroke();
-
-          ctx.fillStyle = '#FFFFFF';
-          let ctaFontSize = 24;
-          ctx.font = `700 ${ctaFontSize}px "Noto Sans KR", sans-serif`;
-          const maxCtaW = W - 120;
-          let fittedCta = String(ctaText || '밥상충전소').trim();
-          if (ctx.measureText(fittedCta).width > maxCtaW) {
-            ctaFontSize = 21;
-            ctx.font = `700 ${ctaFontSize}px "Noto Sans KR", sans-serif`;
-            while (fittedCta.length > 6 && ctx.measureText(`${fittedCta}…`).width > maxCtaW) {
-              fittedCta = fittedCta.slice(0, -1);
-            }
-            if (fittedCta !== String(ctaText || '').trim()) fittedCta = `${fittedCta}…`;
-          }
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(fittedCta, W / 2, pillY + pillH / 2 + 1);
-          ctx.textBaseline = 'alphabetic';
-
-          // 5. Upper-Safe Caption Box (y = 208+, completely clear of all 4 platforms' bottom captions & right icons!)
+          // 4. Upper-Safe Narration Caption Box ONLY (y = 144+, clean without brand pill, clear of all 4 platforms' UI!)
           const capText = String(sc.caption || '').trim();
           const capFontSize = capText.length > 62 ? 24 : capText.length > 42 ? 27 : 30;
           const lineH = Math.round(capFontSize * 1.42);
@@ -4047,7 +4022,7 @@
           const lines = wrapCanvasText(ctx, capText, W - 120);
           const padY = 20;
           const boxH = Math.max(82, padY * 2 + lines.length * lineH);
-          const boxY = 208;
+          const boxY = 144;
           ctx.fillStyle = 'rgba(20, 26, 21, 0.84)';
           drawRoundedRect(ctx, 36, boxY, W - 72, boxH, 18);
           ctx.fill();
@@ -4210,7 +4185,8 @@
     if ($('#shorts-topic-cta')) {
       $('#shorts-topic-cta').addEventListener('input', e => {
         state.topic.cta = e.target.value;
-        $('#player-cta').textContent = e.target.value || '저장해두고 활용해 보세요';
+        const ctaEl = $('#player-cta');
+        if (ctaEl) ctaEl.textContent = e.target.value || '저장해두고 활용해 보세요';
         saveShortsDraft();
       });
     }
