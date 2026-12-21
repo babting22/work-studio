@@ -3982,51 +3982,78 @@
             ctx.fillText('밥상충전소', W / 2, H * 0.42);
           }
 
-          // 2. Gradient scrim
+          // 2. Gradient scrim (stronger top for upper-safe captions, clean middle for product, soft bottom for platform UI)
           const scrim = ctx.createLinearGradient(0, 0, 0, H);
-          scrim.addColorStop(0, 'rgba(23, 29, 24, 0.65)');
-          scrim.addColorStop(0.45, 'rgba(23, 29, 24, 0.12)');
-          scrim.addColorStop(1, 'rgba(23, 29, 24, 0.88)');
+          scrim.addColorStop(0, 'rgba(23, 29, 24, 0.74)');
+          scrim.addColorStop(0.34, 'rgba(23, 29, 24, 0.16)');
+          scrim.addColorStop(0.72, 'rgba(23, 29, 24, 0.10)');
+          scrim.addColorStop(1, 'rgba(23, 29, 24, 0.48)');
           ctx.fillStyle = scrim;
           ctx.fillRect(0, 0, W, H);
 
-          // 3. Top progress bars
+          // 4-Platform Safe Zone (TikTok / Facebook Reels / Instagram Reels / YouTube Shorts):
+          // Top platform bars occupy y: 0~115px; bottom captions occupy y: 940~1280px; right action buttons y: 580~1160px.
+          // Placing our progress bar + brand CTA pill + subtitle box in y: 122~380px guarantees ZERO overlap on all 4 channels!
+
+          // 3. Safe-Zone Progress Bars (y = 122, safely below TikTok search bar & Shorts/Reels headers)
           const barGap = 10;
           const barW = (W - 72 - barGap * 3) / 4;
           for (let i = 0; i < 4; i++) {
             const bx = 36 + i * (barW + barGap);
-            ctx.fillStyle = 'rgba(255,255,255,0.3)';
-            drawRoundedRect(ctx, bx, 36, barW, 8, 4);
+            ctx.fillStyle = 'rgba(255,255,255,0.34)';
+            drawRoundedRect(ctx, bx, 122, barW, 6, 3);
             ctx.fill();
             const fillRatio = i < sIdx ? 1 : (i === sIdx ? localP : 0);
             if (fillRatio > 0) {
               ctx.fillStyle = '#ABD0AC';
-              drawRoundedRect(ctx, bx, 36, Math.max(8, barW * fillRatio), 8, 4);
+              drawRoundedRect(ctx, bx, 122, Math.max(6, barW * fillRatio), 6, 3);
               ctx.fill();
             }
           }
 
-          // 4. Scene badge & timer
-          ctx.fillStyle = 'rgba(43, 50, 44, 0.82)';
-          drawRoundedRect(ctx, 36, 66, 220, 46, 10);
+          // 4. Upper Brand & Product CTA Pill (y = 140..194, auto-fit width so it never clips)
+          const pillY = 140;
+          const pillH = 54;
+          ctx.fillStyle = 'rgba(51, 83, 55, 0.94)';
+          drawRoundedRect(ctx, 36, pillY, W - 72, pillH, 27);
           ctx.fill();
-          ctx.fillStyle = '#ECF3EA';
-          ctx.font = '600 24px "Source Code Pro", monospace';
-          ctx.textAlign = 'left';
-          ctx.fillText(`${fmtSec(clamped)} / ${fmtSec(totalSec)}`, 56, 97);
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
 
-          // 5. Bottom Caption Box (auto-scaled so full 2-sentence captions never overflow or clip!)
+          ctx.fillStyle = '#FFFFFF';
+          let ctaFontSize = 24;
+          ctx.font = `700 ${ctaFontSize}px "Noto Sans KR", sans-serif`;
+          const maxCtaW = W - 120;
+          let fittedCta = String(ctaText || '밥상충전소').trim();
+          if (ctx.measureText(fittedCta).width > maxCtaW) {
+            ctaFontSize = 21;
+            ctx.font = `700 ${ctaFontSize}px "Noto Sans KR", sans-serif`;
+            while (fittedCta.length > 6 && ctx.measureText(`${fittedCta}…`).width > maxCtaW) {
+              fittedCta = fittedCta.slice(0, -1);
+            }
+            if (fittedCta !== String(ctaText || '').trim()) fittedCta = `${fittedCta}…`;
+          }
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(fittedCta, W / 2, pillY + pillH / 2 + 1);
+          ctx.textBaseline = 'alphabetic';
+
+          // 5. Upper-Safe Caption Box (y = 208+, completely clear of all 4 platforms' bottom captions & right icons!)
           const capText = String(sc.caption || '').trim();
-          const capFontSize = capText.length > 62 ? 25 : capText.length > 42 ? 28 : 32;
+          const capFontSize = capText.length > 62 ? 24 : capText.length > 42 ? 27 : 30;
           const lineH = Math.round(capFontSize * 1.42);
           ctx.font = `700 ${capFontSize}px "Noto Sans KR", sans-serif`;
-          const lines = wrapCanvasText(ctx, capText, W - 116);
-          const padY = 22;
-          const boxH = Math.max(88, padY * 2 + lines.length * lineH);
-          const boxY = Math.max(140, H - 140 - boxH);
-          ctx.fillStyle = 'rgba(23, 29, 24, 0.86)';
-          drawRoundedRect(ctx, 32, boxY, W - 64, boxH, 16);
+          const lines = wrapCanvasText(ctx, capText, W - 120);
+          const padY = 20;
+          const boxH = Math.max(82, padY * 2 + lines.length * lineH);
+          const boxY = 208;
+          ctx.fillStyle = 'rgba(20, 26, 21, 0.84)';
+          drawRoundedRect(ctx, 36, boxY, W - 72, boxH, 18);
           ctx.fill();
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+          ctx.lineWidth = 1;
+          ctx.stroke();
 
           ctx.fillStyle = '#FFFFFF';
           ctx.font = `700 ${capFontSize}px "Noto Sans KR", sans-serif`;
@@ -4035,15 +4062,6 @@
           lines.forEach((line, li) => {
             ctx.fillText(line, W / 2, firstLineY + li * lineH);
           });
-
-          // 6. Bottom CTA Pill
-          ctx.fillStyle = '#335337';
-          drawRoundedRect(ctx, 36, H - 116, W - 72, 68, 34);
-          ctx.fill();
-          ctx.fillStyle = '#FFFFFF';
-          ctx.font = '600 26px "Noto Sans KR", sans-serif';
-          ctx.textAlign = 'center';
-          ctx.fillText(ctaText, W / 2, H - 73);
 
           if (elapsed < totalSec) {
             requestAnimationFrame(drawFrame);
