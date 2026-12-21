@@ -108,6 +108,35 @@
     }
   }
 
+  function getKoreanSeasonContext() {
+    // Use Korea Standard Time (UTC+9) so date/season are always exact for Korean shoppers
+    const now = new Date(Date.now() + 9 * 60 * 60 * 1000);
+    const y = now.getUTCFullYear();
+    const m = now.getUTCMonth() + 1;
+    const d = now.getUTCDate();
+    let season = '겨울';
+    let tone = '찬 바람 부는 겨울철, 추운 날씨 속 따뜻한 집밥·국물·건강 관리·따뜻한 차/음료·연말/새해 식탁에 어울리는 자연스러운 표현을 사용하세요.';
+    let forbid = '"날씨가 포근해지면서", "따뜻한 봄바람", "봄나들이", "무더운 여름", "더위를 식히는 시원한 여름 음료", "선선한 가을바람", "단풍" 등 겨울과 맞지 않는 다른 계절 표현을 절대 쓰지 마세요.';
+    if (m >= 3 && m <= 5) {
+      season = '봄';
+      tone = '봄철 환절기·꽃샘추위·입맛 돋우는 산뜻한 봄 식탁·나들이에 어울리는 자연스러운 표현을 사용하세요.';
+      forbid = '"한겨울 혹한", "찬 겨울바람", "폭염/한여름 무더위", "가을 단풍" 등 봄과 맞지 않는 다른 계절 표현을 절대 쓰지 마세요.';
+    } else if (m >= 6 && m <= 8) {
+      season = '여름';
+      tone = '더운 여름철·무더위·입맛 살리는 상큼하고 시원한 요리·불 없이 간단한 여름 식탁에 어울리는 자연스러운 표현을 사용하세요.';
+      forbid = '"한겨울 추위", "찬 바람 부는 겨울", "날씨가 포근해지면서(봄 표현)", "가을 단풍" 등 여름과 맞지 않는 다른 계절 표현을 절대 쓰지 마세요.';
+    } else if (m >= 9 && m <= 11) {
+      season = '가을';
+      tone = '선선한 가을·일교차 큰 환절기·풍성한 제철 가을 식탁·따뜻한 국물과 반찬에 어울리는 자연스러운 표현을 사용하세요.';
+      forbid = '"무더운 한여름", "폭염", "한겨울 혹한", "봄꽃/날씨가 포근해지면서" 등 가을과 맞지 않는 다른 계절 표현을 절대 쓰지 마세요.';
+    }
+    return [
+      `[필수 시점·계절 기준] 오늘 한국 날짜는 ${y}년 ${m}월 ${d}일이며, 현재 대한민국 계절은 "${season}(${m}월)"입니다.`,
+      `- 계절 맞춤 작성: ${tone}`,
+      `- 금지 표현: ${forbid}`
+    ].join('\n');
+  }
+
   async function callOpenRouterJson(agentKey, { systemPrompt = '', userPrompt = '', temperature = 0.4, maxTokens = 4096 } = {}) {
     const orKey = getOpenRouterKey();
     if (!orKey) {
@@ -120,9 +149,13 @@
     const fallbacks = [primary, 'google/gemini-3.8-flash', 'openai/gpt-4o', 'anthropic/claude-sonnet-4.6']
       .filter((m, idx, arr) => m && arr.indexOf(m) === idx);
 
-    const messages = [];
-    if (systemPrompt) messages.push({ role: 'system', content: systemPrompt });
-    messages.push({ role: 'user', content: userPrompt });
+    const seasonRule = getKoreanSeasonContext();
+    const combinedSystem = systemPrompt ? `${systemPrompt}\n\n${seasonRule}` : seasonRule;
+
+    const messages = [
+      { role: 'system', content: combinedSystem },
+      { role: 'user', content: userPrompt }
+    ];
 
     let lastErr = '';
     for (const model of fallbacks) {
@@ -331,6 +364,7 @@
     setAgentModel,
     getModelMeta,
     getModelBadge,
+    getKoreanSeasonContext,
     callOpenRouterJson,
     callOpenRouterVisionJson,
     callOpenRouterImage
