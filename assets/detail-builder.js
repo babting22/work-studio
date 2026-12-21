@@ -927,7 +927,11 @@
       [/두부|순두부|콩/, 'fresh soft tofu soybeans'],
       [/땅콩|알땅콩|생땅콩|피땅콩/, 'fresh raw red-skin shelled Korean peanuts'],
       [/견과|아몬드|호두|캐슈넛/, 'roasted mixed nuts almonds walnuts'],
-      [/꿀|벌꿀|아카시아꿀|청|매실|유자/, 'golden natural honey jar'],
+      [/황금매실.*식초|매실.*식초/, 'organic Korean golden plum fermented vinegar with fresh ripe yellow plums'],
+      [/사과식초|현미식초|감식초|발효식초|식초/, 'traditional Korean organic fermented fruit vinegar with fresh natural ingredients'],
+      [/황금매실|매실청|매실/, 'fresh ripe Korean golden plums and natural plum extract'],
+      [/유자|유자청|레몬청|생강청|청\b/, 'fresh Korean yuzu citrus and natural fruit syrup'],
+      [/꿀|벌꿀|아카시아꿀|밤꿀|야생화꿀/, 'golden natural Korean wildflower honey'],
       [/커피|원두|드립백|콜드브루|라떼/, 'artisan roasted coffee beans cup'],
       [/차\b|녹차|보리차|도라지|홍삼|인삼|배도라지/, 'warm traditional korean herbal tea'],
       [/김\b|조미김|돌김|미역|다시마|멸치|건어물/, 'korean roasted seaweed dried seafood'],
@@ -943,16 +947,16 @@
 
   function buildHighGradeSectionEnglishPrompt(secKey, productName, category, koreanPrompt) {
     const subj = translateDetailSubjectToEnglish(productName, category);
-    const baseStyle = 'High-end Korean commercial food magazine editorial photography, shot on 50mm DSLR lens, crisp authentic texture, natural window daylight, ZERO text, ZERO letters, ZERO logos, ZERO watermark.';
+    const baseStyle = 'High-end Korean commercial food magazine editorial photography, shot on 50mm DSLR lens, crisp authentic texture, natural window daylight. STRICT PHYSICS & CLEANLINESS RULES: Every bottle, cup, pitcher, bowl, and utensil MUST rest solidly flat on the table surface (ZERO floating objects, ZERO self-pouring pitchers or bottles in mid-air without a visible human hand holding them). ZERO unrelated English-labeled jars, ZERO generic blank bottles, ZERO added text overlays, ZERO watermarks.';
     const roleMap = {
-      hero: `Hero studio food photography of ${subj} arranged neatly in handmade stoneware on a warm natural oak wooden table with soft morning sunlight.`,
-      problem: `Warm authentic Korean home kitchen counter showing ${subj} being carefully prepared beside a wooden cutting board and ceramic prep bowls, bright natural morning daylight.`,
+      hero: `Hero studio food photography of ${subj} arranged neatly on a warm natural oak wooden table with handmade stoneware and soft morning sunlight.`,
+      problem: `Warm authentic Korean home kitchen counter showing ${subj} neatly arranged beside a wooden cutting board, fresh whole ingredients, and stoneware bowls in bright natural morning daylight.`,
       checkpoints: `Editorial macro close-up quality showcase of ${subj}, crisp fresh natural detail on clean minimalist light stone surface.`,
-      freshness: `Ultra-detailed appetizing macro close-up highlighting peak freshness and natural glistening texture of ${subj}.`,
-      origin: `Serene scenic Korean countryside farm field and sunlit green mountains in golden morning light representing clean local origin of ${subj}.`,
-      recipe: `Mouthwatering freshly cooked traditional Korean home dish made with ${subj} plated in handmade stoneware ceramic bowl on a warm wooden dining table with chopsticks and subtle garnishes.`,
-      reviews: `Warm inviting Korean family dining table spread featuring freshly cooked dishes made with ${subj} in cozy sunlit home dining room.`,
-      delivery: `Clean neat eco-friendly kraft insulated fresh food parcel box with crisp gel ice pack beside fresh ${subj} on a bright clean wooden kitchen table.`
+      freshness: `Ultra-detailed appetizing macro close-up highlighting peak freshness, pure clarity, and natural glistening texture of ${subj}.`,
+      origin: `Serene scenic Korean countryside farm orchard and sunlit green mountains in golden morning light representing clean local origin of ${subj}.`,
+      recipe: `Mouthwatering freshly prepared Korean home dish or refreshing drink made with ${subj} served neatly on a warm oak dining table with ceramic stoneware and subtle garnishes.`,
+      reviews: `Warm inviting Korean family dining table spread featuring freshly prepared dishes and drinks with ${subj} in a cozy sunlit home dining room.`,
+      delivery: `Clean neat eco-friendly kraft insulated fresh food parcel box with protective paper cushioning beside ${subj} on a bright clean wooden kitchen table.`
     };
     const roleCue = roleMap[secKey] || roleMap.hero;
     const extraHint = koreanPrompt ? ` Scene context: ${koreanPrompt.slice(0, 140)}.` : '';
@@ -1290,7 +1294,7 @@
         const nameLower = `${cleanName} ${state.category || ''}`.toLowerCase();
         let propsHint = 'warm sunlit natural oak wood Korean kitchen table, artisan ceramic bowls, soft morning window sunlight, natural linen cloth, gentle contact shadows';
         if (/식초|매실|청|액기스|즙|음료|차|꿀|오일|기름|참기름|들기름|간장/.test(nameLower)) {
-          propsHint = 'warm sunlit natural oak wood Korean kitchen table, fresh matching whole fruits/ingredients beside the bottle, a small clear glass pitcher pouring golden liquid, handmade ceramic bowls, soft morning sunlight through sheer window curtains';
+          propsHint = 'warm sunlit natural oak wood Korean kitchen table, fresh matching whole ripe fruits/ingredients with leaves resting naturally beside the bottle, a small clear glass cup and handmade ceramic dish resting flat on the wooden table, soft morning sunlight through sheer window curtains';
         } else if (/땅콩|견과|아몬드|호두|잣|밤|고구마|감자/.test(nameLower)) {
           propsHint = 'warm rustic wooden table with handmade Korean stoneware bowls filled with fresh roasted nuts/produce, woven linen cloth, golden afternoon sunlit kitchen';
         } else if (/과일|사과|배|귤|딸기|포도|복숭아|참외|수박|블루베리|토마토/.test(nameLower)) {
@@ -1302,12 +1306,13 @@
         }
         const compositePrompt = [
           `Create a high-end commercial Korean food e-commerce hero studio photograph featuring the exact product shown in the reference image ("${cleanName}").`,
-          'CRITICAL FIDELITY RULES:',
+          'CRITICAL FIDELITY & PHYSICS RULES:',
           '- Preserve the exact product bottle/package shape, cap, color, illustration, and Korean label design from the reference photo faithfully and naturally.',
           '- Completely remove any white background, rectangular box edge, gray studio border, or flat cutout frame from the input photo.',
           `- Seamlessly place the real product onto a ${propsHint}.`,
+          '- STRICT PHYSICAL REALISM: Every bottle, glass, pitcher, bowl, and prop MUST rest solidly and naturally flat on the wooden table surface. NEVER show floating objects or liquid pouring from a floating pitcher/bottle without a visible human hand holding it.',
           '- Natural realistic lighting, authentic contact shadow on the table surface, shallow depth of field (f/2.0), crisp commercial photography, editorial Korean food brand aesthetic.',
-          '- Strictly NO added promotional text, NO badges, NO watermarks, NO collage frames.'
+          '- Strictly NO added promotional text, NO unrelated English-labeled jars, NO badges, NO watermarks, NO collage frames.'
         ].join('\n');
 
         const orImg = await window.RuahAiRouter.callOpenRouterImage('detail_designer', {
@@ -2317,17 +2322,25 @@
     let geminiErrMsg = '';
 
     // 1순위: OpenRouter 통합 이미지 라우터 (detail_designer -> Nano Banana 2.1 / OpenAI Image 2)
-    // 제품 노출이 중요한 섹션(hero/solution/story/trust)은 실제 첨부 상품 사진을 레퍼런스로 전달해 제품 일관성 확보!
+    // 순수 산지 자연풍경(origin)을 제외한 모든 섹션(hero/problem/checkpoints/freshness/recipe/reviews/delivery)에
+    // 실제 첨부 상품 사진을 레퍼런스로 전달해 라벨 없는 가짜 병 대신 실제 상품이 자연스럽게 등장하도록 일관성 확보!
     if (orKey && window.RuahAiRouter?.callOpenRouterImage) {
       try {
-        const productFeaturedSlots = new Set(['hero', 'solution', 'story', 'trust']);
+        const productFeaturedSlots = new Set(['hero', 'problem', 'checkpoints', 'freshness', 'recipe', 'reviews', 'delivery']);
         const refImgObj = productFeaturedSlots.has(secKey)
           ? (state.images || []).find(im => im && !im.isDefaultSample && (im.originalSrc || im.src))
           : null;
         const refDataUrl = refImgObj ? (refImgObj.originalSrc || refImgObj.src) : '';
         const baseEngPrompt = buildHighGradeSectionEnglishPrompt(secKey, state.productName, state.category, prompt);
         const engPrompt = refDataUrl
-          ? `${baseEngPrompt}\nREFERENCE PRODUCT CONSISTENCY: Feature the exact real product packaging/bottle from the attached reference photo faithfully inside this natural commercial editorial scene with realistic lighting and shadows. Remove any white box or cutout edge from the reference photo. Zero added text or watermarks.`
+          ? [
+              baseEngPrompt,
+              'MANDATORY REAL PRODUCT CONSISTENCY:',
+              '- Whenever a bottle, jar, or product package appears in this scene, you MUST depict the EXACT real product from the attached reference photo (preserving its exact shape, cap, color, illustration, and Korean label faithfully).',
+              '- NEVER replace it with a blank unlabeled generic bottle or an unrelated English-labeled jar.',
+              '- Place the real product naturally resting flat on the table/counter alongside the scene ingredients/dish with realistic daylight and contact shadows.',
+              '- Remove any white box or cutout edge from the reference photo. STRICTLY NO floating objects or mid-air pouring without a visible human hand holding the vessel.'
+            ].join('\n')
           : baseEngPrompt;
         const orImg = await window.RuahAiRouter.callOpenRouterImage('detail_designer', {
           prompt: engPrompt,
