@@ -353,38 +353,39 @@
               <span class="px-md py-xs rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-md whitespace-nowrap">9:16 HD</span>
             </header>
 
-            <!-- Vertical Phone Frame -->
-            <div class="w-full max-w-[300px] aspect-[9/16] rounded-xl overflow-hidden border border-light-outline-variant bg-light-inverse-surface text-light-inverse-on-surface relative flex flex-col justify-between p-lg select-none">
+            <!-- Vertical Phone Frame (4-Platform Safe-Zone Upper Caption Layout) -->
+            <div class="w-full max-w-[300px] aspect-[9/16] rounded-xl overflow-hidden border border-light-outline-variant bg-light-inverse-surface text-light-inverse-on-surface relative flex flex-col justify-between p-md select-none">
               <img id="player-img" src="./assets/images/product_eggs_yolk.jpg" alt="숏츠 영상 미리보기 장면" class="absolute inset-0 w-full h-full object-cover transition-transform duration-1000 ease-out">
-              <!-- Scrim for text contrast -->
-              <div class="absolute inset-0 bg-gradient-to-t from-light-inverse-surface/90 via-light-inverse-surface/20 to-light-inverse-surface/65 pointer-events-none"></div>
+              <!-- Scrim for text contrast (upper captions + clean center product) -->
+              <div class="absolute inset-0 bg-gradient-to-b from-light-inverse-surface/75 via-light-inverse-surface/15 to-light-inverse-surface/50 pointer-events-none"></div>
 
-              <!-- Player Top Progress & Overlay -->
-              <div class="relative z-10 flex flex-col gap-sm">
-                <div id="playerProgressBars" class="grid grid-cols-4 gap-xs"></div>
-                <div class="flex items-center justify-between gap-sm">
-                  <span id="player-time" class="px-sm py-xs rounded bg-light-inverse-surface/80 font-mono text-mono-md text-light-inverse-on-surface tabular-nums">00:00 / 00:15</span>
-                  <button type="button" id="player-mute-btn" aria-label="음성 미리듣기 전환" class="w-9 h-9 rounded-full bg-light-inverse-surface/70 text-light-inverse-on-surface flex items-center justify-center hover:bg-light-inverse-surface">
-                    <span id="player-mute-icon" class="material-symbols-outlined text-title-md" aria-hidden="true">volume_up</span>
+              <!-- Player Top Controls + Safe-Zone Brand Pill & Caption -->
+              <div class="relative z-10 flex flex-col gap-xs pt-2">
+                <div class="flex items-center justify-between gap-xs mb-1">
+                  <span id="player-time" class="px-xs py-0.5 rounded bg-light-inverse-surface/75 font-mono text-[10px] text-light-inverse-on-surface tabular-nums">00:00 / 00:15</span>
+                  <button type="button" id="player-mute-btn" aria-label="음성 미리듣기 전환" class="w-7 h-7 rounded-full bg-light-inverse-surface/70 text-light-inverse-on-surface flex items-center justify-center hover:bg-light-inverse-surface">
+                    <span id="player-mute-icon" class="material-symbols-outlined text-body-md" aria-hidden="true">volume_up</span>
                   </button>
+                </div>
+                <div id="playerProgressBars" class="grid grid-cols-4 gap-xs"></div>
+                <div class="px-sm py-1.5 rounded-full bg-light-primary/95 text-light-on-primary text-center border border-white/15">
+                  <span id="player-cta" class="font-label text-[11px] font-semibold tabular-nums truncate block">밥상충전소 · 유정란 20구 11,900원</span>
+                </div>
+                <div class="px-sm py-xs rounded-lg bg-light-inverse-surface/85 text-center backdrop-blur-sm border border-white/10">
+                  <p id="player-caption" class="font-body text-[12px] font-semibold text-light-inverse-on-surface text-balance break-keep leading-snug"></p>
                 </div>
               </div>
 
-              <!-- Center Play/Pause Button -->
-              <div class="relative z-10 flex items-center justify-center">
+              <!-- Center Play/Pause Button (over clean product area) -->
+              <div class="relative z-10 flex items-center justify-center my-auto">
                 <button type="button" id="player-play-btn" aria-label="영상 미리보기 재생" class="w-14 h-14 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center hover:bg-light-primary-container transition-colors duration-state-change shadow-md">
                   <span id="player-play-icon" class="material-symbols-outlined text-headline-lg" style="font-variation-settings: 'FILL' 1;" aria-hidden="true">play_arrow</span>
                 </button>
               </div>
 
-              <!-- Player Bottom Caption & CTA -->
-              <div class="relative z-10 flex flex-col gap-sm">
-                <div class="px-sm py-sm rounded bg-light-inverse-surface/88 text-center backdrop-blur-sm max-h-[46%] overflow-y-auto">
-                  <p id="player-caption" class="font-body text-[13px] text-light-inverse-on-surface text-balance break-keep leading-snug"></p>
-                </div>
-                <div class="px-md py-sm rounded-full bg-light-primary text-light-on-primary text-center">
-                  <span id="player-cta" class="font-label text-label-md tabular-nums truncate block">밥상충전소 · 유정란 20구 11,900원</span>
-                </div>
+              <!-- Bottom 4-Platform Safe Zone Guide (preview only, kept empty in rendered MP4) -->
+              <div class="relative z-10 h-[22%] flex items-end justify-center pb-1 pointer-events-none">
+                <span class="px-sm py-0.5 rounded-full bg-light-inverse-surface/55 text-[10px] text-light-inverse-on-surface/80 font-label">하단 4채널 UI 안전 여백 (겹침 방지)</span>
               </div>
             </div>
 
@@ -426,6 +427,6 @@
   <script src="./assets/archive-hub.js"></script>
   <script src="./assets/sample-images-data.js"></script>
   <script src="./assets/api-settings.js?v=20261221b"></script>
-  <script src="./assets/shorts-generator.js?v=20261221n"></script>
+  <script src="./assets/shorts-generator.js?v=20261221o"></script>
 </body>
 </html>
