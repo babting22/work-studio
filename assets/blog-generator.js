@@ -1552,7 +1552,7 @@
           systemPrompt: '당신은 한국 네이버 블로그 SEO 전문 작성 에이전트입니다. 현재 날짜와 대한민국 계절에 완벽하게 맞는 시의성 있는 자연스러운 도입부와 레시피/활용법을 작성하며, 반드시 요청된 순수 JSON 객체만 출력하세요.',
           userPrompt: seasonedPrompt,
           temperature: 0.45,
-          maxTokens: 4096
+          maxTokens: 6500
         });
         return { parsed: orRes.parsed, sources: [], queries: [], grounded: false, model: orRes.model };
       } catch (orErr) {
@@ -2427,12 +2427,13 @@
       `- 반드시 자연스럽게 녹여낼 네이버 인기/트렌드 키워드: ${selectedTrends.join(', ') || (subKeywords || []).join(', ')}`,
       '',
       '[절대 준수 작성 규칙]',
+      `0. [필수 계절·시점 준수 — 기준일: ${currentDateStr}] 반드시 현재 대한민국 계절(${now.getMonth() + 1}월)에 맞는 도입부·날씨·추천 메뉴로 작성하세요. 겨울(12~2월)에는 "날씨가 포근해지면서", "시원한 여름 음료", "무더위", "봄나들이" 같은 계절 불일치 표현을 절대 쓰지 말고, 찬 바람·추운 겨울·따뜻한 집밥·따뜻한 차/국물·겨울철 건강 관리에 어울리게 작성하세요.`,
       '1. AI 번역투("~에 대해 알아보겠습니다", "결론적으로", "혁신적인", 과장된 느낌표 남발)를 완전히 배제하고, 실제 한국 주부/요리 블로거가 정성껏 쓴 자연스러운 한국어로 작성하세요.',
-      '2. 전체 분량은 공백 제외 1,800~2,800자 수준으로 충분히 풍성하고 실속 있게 작성하세요. 짧게 쓰지 마세요.',
-      '3. 제목 앞 18자 이내에 대표 SEO 키워드를 자연스럽게 배치하고, 제목 후보 3안도 함께 제안하세요.',
+      '2. 전체 분량은 공백 제외 1,800~2,600자 수준으로 충분히 풍성하고 실속 있게 작성하세요. 짧게 쓰지 마세요.',
+      '3. 제목 앞 18자 이내에 대표 SEO 키워드를 자연스럽게 배치하고, 제목 후보 3안도 현재 계절에 맞게 함께 제안하세요.',
       '4. 본문 전체에 대표 SEO 키워드를 5~8회, 선택된 인기/트렌드 키워드를 최소 5개 이상 문맥에 자연스럽게 녹여 쓰세요.',
       '5. 상품의 실제 식품 유형에 완벽히 맞는 5단계 즐기는 법/레시피(recipe.steps)를 작성하세요. 조리용 식재료라면 계량·불 세기·시간을 구체적으로 쓰고, 팝콘·과자·스낵·음료처럼 바로 먹는 완제품이라면 절대 대파·마늘·간장에 볶거나 끓이는 엉뚱한 조리법을 쓰지 말고 바삭함 유지·에어프라이어/전자레인지 워밍·토핑·홈카페 응용·보관 팁으로 현실적이고 맛있게 작성하세요.',
-      '6. 더 풍성하게 먹는 노하우(pairings)는 상품 성격에 맞는 서로 다른 매력의 조합 3~4가지(요리 식재료는 추가 식재료 조합, 간식/스낵은 우유·아이스크림·요거트·견과류·영화 간식 페어링, 음료는 에이드·라떼·디저트 페어링)로 구체적으로 작성하세요.',
+      '6. 더 풍성하게 먹는 노하우(pairings)는 상품 성격과 현재 계절에 맞는 서로 다른 매력의 조합 3~4가지(겨울에는 따뜻한 차/국물/무침/구이, 여름에는 시원한 응용 등 계절 맞춤)로 구체적으로 작성하세요.',
       '7. 네이버 블로그 가독성을 위해 문장 끝(. ? !)마다 반드시 줄바꿈(\\n)을 넣고, 문단이 바뀔 때는 빈 줄(\\n\\n)을 넣으세요. 문장 중간에는 임의로 줄바꿈하지 마세요.',
       '8. 마무리(outro)는 광고 티가 덜 나면서도 밥상충전소 자사몰 링크를 클릭하고 싶게 만드는 자연스러운 구매 전환 문구로 작성하세요.',
       '',
@@ -7558,7 +7559,11 @@
               state.trendData.grounded = true;
               state.trendData.updatedAt = new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
             }
-            showToast('실시간 웹서치 키워드와 단계별 레시피를 반영한 장문 블로그 원고를 생성했습니다!');
+            const writerBadge = orKey
+              ? window.RuahAiRouter.getModelMeta(window.RuahAiRouter.getAgentModel('blog_writer')).label
+              : 'Gemini AI';
+            showToast(`✅ [${writerBadge}] 현재 계절에 맞춘 장문 블로그 원고를 새로 작성했습니다!`);
+            document.getElementById('blogPreview')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
           } catch (err) {
             state.post = generateActiveBlogPost();
             const isTravelTopic = state.sourceMode === 'topic' && state.topic?.category === 'travel';
