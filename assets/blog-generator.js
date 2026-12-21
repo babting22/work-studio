@@ -3405,9 +3405,10 @@
       chip.classList.toggle('border-light-outline-variant', !active);
     });
 
-    const hasApiKey = Boolean((localStorage.getItem(API_KEY_STORAGE) || '').trim());
+    const hasOrKey = Boolean(window.RuahAiRouter?.getOpenRouterKey());
+    const hasApiKey = Boolean(hasOrKey || (localStorage.getItem(API_KEY_STORAGE) || '').trim());
     const enginePill = $('#blog-engine-pill');
-    enginePill.textContent = hasApiKey ? 'Gemini 웹서치 AI' : '기본 장문 SEO 엔진';
+    enginePill.textContent = hasOrKey ? 'OpenRouter AI (Claude)' : hasApiKey ? 'Gemini 웹서치 AI' : '기본 장문 SEO 엔진';
     enginePill.className = hasApiKey
       ? 'px-sm py-0.5 rounded-full bg-light-success-container text-light-on-success-container font-label text-label-sm shrink-0'
       : 'px-sm py-0.5 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm shrink-0';
