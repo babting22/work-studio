@@ -312,11 +312,11 @@
           <div class="grid grid-cols-1 md:grid-cols-12 gap-sm">
             <div class="md:col-span-5 flex flex-col gap-1">
               <label class="font-label text-label-sm text-light-on-surface-variant">숏츠·릴스·틱톡 게시 제목</label>
-              <input type="text" data-rev-field="publishTitle" data-rev-id="${escapeHtml(it.id)}" value="${escapeHtml(it.publishTitle || `${it.productName} #Shorts`)}" class="w-full px-sm py-xs rounded bg-light-surface-container-low border border-light-outline-variant font-body text-body-sm text-light-on-surface">
+              <input type="text" data-rev-field="publishTitle" data-rev-id="${escapeHtml(it.id)}" value="${escapeHtml(it.publishTitle || `${it.productName}`)}" class="w-full px-sm py-xs rounded bg-light-surface-container-low border border-light-outline-variant font-body text-body-sm text-light-on-surface">
             </div>
             <div class="md:col-span-4 flex flex-col gap-1">
               <label class="font-label text-label-sm text-light-on-surface-variant">해시태그 (공백 구분)</label>
-              <input type="text" data-rev-field="publishTags" data-rev-id="${escapeHtml(it.id)}" value="${escapeHtml(it.publishTags || '#밥상충전소 #Shorts #건강먹거리')}" class="w-full px-sm py-xs rounded bg-light-surface-container-low border border-light-outline-variant font-body text-body-sm text-light-on-surface">
+              <input type="text" data-rev-field="publishTags" data-rev-id="${escapeHtml(it.id)}" value="${escapeHtml(it.publishTags || '#밥상충전소 #건강먹거리')}" class="w-full px-sm py-xs rounded bg-light-surface-container-low border border-light-outline-variant font-body text-body-sm text-light-on-surface">
             </div>
             <div class="md:col-span-3 flex flex-col gap-1">
               <label class="font-label text-label-sm text-light-on-surface-variant">숏츠·블로그 공개 범위</label>
