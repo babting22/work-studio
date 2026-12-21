@@ -923,8 +923,12 @@
       [/쌀|현미|잡곡|오곡|귀리/, 'fresh korean white rice grains'],
       [/만두|교자/, 'steamed korean mandu dumplings'],
       [/떡갈비|함박|동그랑땡/, 'grilled korean tteokgalbi beef patties'],
+      [/콩기름|대두유|식용유/, 'organic golden cold-pressed soybean cooking oil'],
+      [/올리브유|올리브오일/, 'extra virgin organic olive oil'],
+      [/아보카도유|아보카도오일/, 'pure organic avocado cooking oil'],
+      [/포도씨유|카놀라유|해바라기유|유채유|현미유|코코넛오일|오일/, 'pure organic culinary cooking oil'],
       [/국밥|설렁탕|갈비탕|곰탕|육개장|미역국|된장찌개|김치찌개|밀키트/, 'warm traditional korean soup stew in ceramic bowl'],
-      [/두부|순두부|콩/, 'fresh soft tofu soybeans'],
+      [/두부|순두부|메주|청국장|콩나물|검은콩|서리태|백태|콩국수/, 'fresh soft tofu and organic soybeans'],
       [/땅콩|알땅콩|생땅콩|피땅콩/, 'fresh raw red-skin shelled Korean peanuts'],
       [/견과|아몬드|호두|캐슈넛/, 'roasted mixed nuts almonds walnuts'],
       [/황금매실.*식초|매실.*식초/, 'organic Korean golden plum fermented vinegar with fresh ripe yellow plums'],
@@ -945,21 +949,101 @@
     return 'fresh premium korean farm food ingredients';
   }
 
+  function detectOriginVisualContext(productName, extraText = '') {
+    const combined = `${productName || ''} ${extraText || ''}`;
+    const isTraditionalKoreanFerment = /된장|고추장|간장|청국장|메주|두부|순두부|김치|젓갈|막걸리|전통장|전통식초/.test(combined);
+    const noKoreanTraditionalProps = 'STRICTLY FORBIDDEN: Korean hanok tiled-roof houses, Korean stone mills (맷돌), Korean earthenware crocks (항아리/장독대), tofu blocks, or unrelated traditional Asian village props.';
+
+    if (/프랑스|france|french/i.test(combined)) {
+      return {
+        isImported: true,
+        regionLabel: '프랑스',
+        originPrompt: `Expansive sunlit organic agricultural fields in the French countryside (rolling green European organic farmland in golden morning light with clean modern European countryside landscape in the far distance). ${noKoreanTraditionalProps}`
+      };
+    }
+    if (/이탈리아|스페인|그리스|포르투갈|지중해|italy|spain|greece/i.test(combined)) {
+      return {
+        isImported: true,
+        regionLabel: '유럽 지중해',
+        originPrompt: `Sun-drenched Mediterranean European organic farmland and rolling countryside hills under warm golden sunlight. ${noKoreanTraditionalProps}`
+      };
+    }
+    if (/유럽|독일|스위스|네덜란드|덴마크|영국|오스트리아|벨기에|노르웨이|폴란드|europe|eu\b|organic/i.test(combined) && !/국내산|국산|우리농촌|한국|제주|강화|해남|나주|청송|의성|영광/.test(combined) && /유럽|독일|스위스|네덜란드|덴마크|영국|오스트리아|벨기에|노르웨이|폴란드|europe/i.test(combined)) {
+      return {
+        isImported: true,
+        regionLabel: '유럽',
+        originPrompt: `Clean sunlit European organic farmland and modern eco-friendly European countryside landscape in bright morning daylight. ${noKoreanTraditionalProps}`
+      };
+    }
+    if (/미국|캐나다|호주|뉴질랜드|칠레|페루|브라질|아르헨티나|멕시코|usa|canada|australia|new zealand/i.test(combined)) {
+      return {
+        isImported: true,
+        regionLabel: '해외 청정 산지',
+        originPrompt: `Wide sunlit sustainable organic agricultural fields and clean modern countryside landscape under crisp natural daylight. ${noKoreanTraditionalProps}`
+      };
+    }
+    if (/일본|북해도|홋카이도|japan/i.test(combined)) {
+      return {
+        isImported: true,
+        regionLabel: '일본',
+        originPrompt: `Clean sunlit Japanese countryside organic farm landscape in gentle morning light. ${noKoreanTraditionalProps}`
+      };
+    }
+    return {
+      isImported: false,
+      regionLabel: '한국',
+      originPrompt: isTraditionalKoreanFerment
+        ? 'Serene scenic Korean countryside farm and sunlit green mountains in golden morning light representing clean authentic local origin.'
+        : 'Serene scenic Korean countryside farm fields and sunlit green mountains in golden morning light representing clean local origin. Strictly NO stone mill (맷돌) or clay crocks (항아리) unless directly relevant to the product.'
+    };
+  }
+
+  function isCookingOilOrPantryIngredient(productName, category = '') {
+    const src = `${productName || ''} ${category || ''}`;
+    return /콩기름|대두유|식용유|올리브유|올리브오일|아보카도유|아보카도오일|포도씨유|카놀라유|해바라기유|유채유|현미유|코코넛오일|오일|부침가루|튀김가루|밀가루/.test(src);
+  }
+
   function buildHighGradeSectionEnglishPrompt(secKey, productName, category, koreanPrompt) {
     const subj = translateDetailSubjectToEnglish(productName, category);
-    const baseStyle = 'High-end Korean commercial food magazine editorial photography, shot on 50mm DSLR lens, crisp authentic texture, natural window daylight. STRICT PHYSICS & CLEANLINESS RULES: Every bottle, cup, pitcher, bowl, and utensil MUST rest solidly flat on the table surface (ZERO floating objects, ZERO self-pouring pitchers or bottles in mid-air without a visible human hand holding them). ZERO unrelated English-labeled jars, ZERO generic blank bottles, ZERO added text overlays, ZERO watermarks.';
-    const roleMap = {
-      hero: `Hero studio food photography of ${subj} arranged neatly on a warm natural oak wooden table with handmade stoneware and soft morning sunlight.`,
-      problem: `Warm authentic Korean home kitchen counter showing ${subj} neatly arranged beside a wooden cutting board, fresh whole ingredients, and stoneware bowls in bright natural morning daylight.`,
-      checkpoints: `Editorial macro close-up quality showcase of ${subj}, crisp fresh natural detail on clean minimalist light stone surface.`,
-      freshness: `Ultra-detailed appetizing macro close-up highlighting peak freshness, pure clarity, and natural glistening texture of ${subj}.`,
-      origin: `Serene scenic Korean countryside farm orchard and sunlit green mountains in golden morning light representing clean local origin of ${subj}.`,
-      recipe: `Mouthwatering freshly prepared Korean home dish or refreshing drink made with ${subj} served neatly on a warm oak dining table with ceramic stoneware and subtle garnishes.`,
-      reviews: `Warm inviting Korean family dining table spread featuring freshly prepared dishes and drinks with ${subj} in a cozy sunlit home dining room.`,
-      delivery: `Clean neat eco-friendly kraft insulated fresh food parcel box with protective paper cushioning beside ${subj} on a bright clean wooden kitchen table.`
-    };
+    const originCtx = detectOriginVisualContext(
+      productName,
+      `${state.brand || ''} ${state.notes || ''} ${state.sections?.origin?.title || ''} ${state.sections?.origin?.body || ''} ${koreanPrompt || ''}`
+    );
+    const isCookingOil = isCookingOilOrPantryIngredient(productName, category);
+    const stylePrefix = originCtx.isImported
+      ? 'High-end modern commercial food magazine editorial photography (clean contemporary kitchen & European organic aesthetic), shot on 50mm DSLR lens, crisp authentic texture, natural window daylight.'
+      : 'High-end Korean commercial food magazine editorial photography, shot on 50mm DSLR lens, crisp authentic texture, natural window daylight.';
+    const extraCleanRules = isCookingOil
+      ? ' COOKING OIL REALISM RULES: A cooking oil bottle belongs ONLY on a clean kitchen prep counter or beside a stovetop/cutting board — NEVER standing upright in the middle of a dining table next to rice bowls, soup, and people eating with chopsticks! NEVER put raw dry soybeans in eating bowls, NEVER show tofu blocks unless the recipe is specifically pan-fried tofu, and NEVER show a Korean stone mill (맷돌) or clay jar (항아리).'
+      : '';
+    const baseStyle = `${stylePrefix}${extraCleanRules} STRICT PHYSICS & CLEANLINESS RULES: Every bottle, cup, pitcher, bowl, and utensil MUST rest solidly flat on the surface (ZERO floating objects, ZERO self-pouring bottles or pitchers in mid-air without a visible human hand holding them). ZERO unrelated English-labeled jars, ZERO generic blank bottles, ZERO added text overlays, ZERO watermarks.`;
+
+    const roleMap = isCookingOil
+      ? {
+          hero: `Hero studio culinary photography of ${subj} resting neatly on a bright clean modern stone or light oak kitchen counter with subtle culinary prep accents and soft natural morning sunlight.`,
+          problem: `Bright clean modern home kitchen prep counter beside a stovetop showing fresh seasonal vegetables and cooking ingredients prepped on a wooden cutting board with ${subj} neatly placed on the kitchen counter.`,
+          checkpoints: `Editorial macro close-up quality showcase of ${subj} highlighting pure golden translucent oil clarity in a clean modern kitchen setting on minimalist light stone surface.`,
+          freshness: `Ultra-detailed appetizing studio macro close-up of pure glistening golden ${subj} in a small clear glass prep bowl or gently drizzled by a visible human hand holding the bottle into a clean skillet.`,
+          origin: `${originCtx.originPrompt} Clean modern organic raw ingredient harvest ambiance for ${subj}.`,
+          recipe: `Mouthwatering modern home kitchen cooking scene: golden crispy pan-fried vegetables, jeon, or home-cooked dish sizzling neatly in a clean frying pan on a sunlit kitchen counter, with ${subj} standing neatly in the kitchen prep zone beside the cutting board.`,
+          reviews: `Warm bright modern sunlit home kitchen counter lifestyle scene showing freshly pan-cooked golden crispy dishes beautifully plated on ceramic plates ready to serve, with ${subj} neatly stored on the kitchen counter/prep area in the soft-focus background (NOT on a dining table beside rice and chopsticks).`,
+          delivery: `Clean neat eco-friendly kraft insulated protective parcel box with corrugated bottle cushioning beside ${subj} on a bright clean kitchen counter.`
+        }
+      : {
+          hero: `Hero studio food photography of ${subj} arranged neatly on a warm natural oak wooden table with handmade stoneware and soft morning sunlight.`,
+          problem: `Warm authentic home kitchen counter showing ${subj} neatly arranged beside a wooden cutting board, fresh whole ingredients, and stoneware bowls in bright natural morning daylight.`,
+          checkpoints: `Editorial macro close-up quality showcase of ${subj}, crisp fresh natural detail on clean minimalist light stone surface.`,
+          freshness: `Ultra-detailed appetizing macro close-up highlighting peak freshness, pure clarity, and natural glistening texture of ${subj}.`,
+          origin: `${originCtx.originPrompt} Clean authentic origin showcase for ${subj}.`,
+          recipe: `Mouthwatering freshly prepared home dish or refreshing drink made with ${subj} served neatly on a warm oak dining table with ceramic stoneware and subtle garnishes.`,
+          reviews: `Warm inviting family dining table spread featuring freshly prepared dishes and drinks with ${subj} in a cozy sunlit home dining room.`,
+          delivery: `Clean neat eco-friendly kraft insulated fresh food parcel box with protective paper cushioning beside ${subj} on a bright clean wooden kitchen table.`
+        };
     const roleCue = roleMap[secKey] || roleMap.hero;
-    const extraHint = koreanPrompt ? ` Scene context: ${koreanPrompt.slice(0, 140)}.` : '';
+    const sanitizedKoHint = originCtx.isImported
+      ? String(koreanPrompt || '').replace(/한국\s*농촌|한옥|장독대|항아리|맷돌/g, '청정 유기농 산지').slice(0, 140)
+      : String(koreanPrompt || '').slice(0, 140);
+    const extraHint = sanitizedKoHint ? ` Scene context: ${sanitizedKoHint}.` : '';
     return `${roleCue}${extraHint} ${baseStyle}`;
   }
 
@@ -1532,16 +1616,30 @@
       .filter(s => s.length >= 2 && s.length <= 12);
     const shortProduct = nameTokens.slice(-2).join('') || cleanName.replace(/\s+/g, '').slice(0, 12);
 
+    const originMeta = detectOriginVisualContext(cleanName, `${brand} ${notes}`);
+    const isOilItem = isCookingOilOrPantryIngredient(cleanName, category);
     // Pure Photographic Prompts (Product / Ingredients / Nature / Recipe / Table / Packaging)
     let photoPrompts = {
-      hero: `따뜻한 자연광이 드는 원목 식탁 위 정갈하게 담긴 ${cleanName} 대표 상품 실물 화보 사진, 고급 한국 프리미엄 식료품 스튜디오 촬영`,
-      problem: `깨끗하고 정돈된 한국 가정 주방 원목 조리대 위 신선한 ${cleanName} 원재료가 준비된 밝은 자연광 라이프스타일 사진`,
-      checkpoints: `신선한 ${cleanName}과 깨끗한 천연 원재료, 린넨 매트가 조화롭게 놓인 와이드 자연광 푸드 화보 사진`,
-      freshness: `${cleanName} 본연의 신선한 색감과 고운 입자·단면 질감이 생생하게 보이는 초근접 매크로 푸드 사진, 부드러운 자연광`,
-      origin: `${cleanName}의 원재료가 자라는 맑은 아침 햇살과 안개가 낀 청정 한국 농촌 들녘과 푸른 자연 산지 풍경 사진`,
-      recipe: `${cleanName}을 활용해 정성스럽게 요리한 먹음직스러운 한국 집밥·홈쿡 완성 요리 플레이팅 사진, 도자기 그릇과 원목 식탁`,
-      reviews: `온 가족이 함께 즐기는 밝고 따뜻한 한국 가정 식탁 위에 차려진 ${cleanName} 활용 요리와 정갈한 상차림 라이프스타일 사진`,
-      delivery: `깨끗한 친환경 택배 박스 안에 완충재와 깔끔한 패키지로 정갈하게 포장된 ${cleanName} 안심 배송 연출 스튜디오 사진`
+      hero: `따뜻한 자연광이 드는 밝은 주방 조리대 위 정갈하게 놓인 ${cleanName} 대표 상품 실물 화보 사진, 고급 프리미엄 식료품 스튜디오 촬영`,
+      problem: isOilItem
+        ? `깨끗하고 현대적인 가정 주방 조리대 위 신선한 채소·요리 재료와 프라이팬 옆에 정갈하게 준비된 ${cleanName} 조리 준비 자연광 사진`
+        : `깨끗하고 정돈된 가정 주방 원목 조리대 위 신선한 ${cleanName} 원재료가 준비된 밝은 자연광 라이프스타일 사진`,
+      checkpoints: isOilItem
+        ? `맑고 투명한 황금빛 ${cleanName}의 깨끗한 오일 질감과 세련된 주방 조리대 자연광 클로즈업 화보 사진`
+        : `신선한 ${cleanName}과 깨끗한 천연 원재료, 린넨 매트가 조화롭게 놓인 와이드 자연광 푸드 화보 사진`,
+      freshness: isOilItem
+        ? `햇살 아래 맑고 깨끗하게 빛나는 황금빛 ${cleanName}의 순수한 질감과 투명함을 보여주는 초근접 매크로 스튜디오 사진`
+        : `${cleanName} 본연의 신선한 색감과 고운 입자·단면 질감이 생생하게 보이는 초근접 매크로 푸드 사진, 부드러운 자연광`,
+      origin: originMeta.isImported
+        ? `${cleanName}의 원재료가 자라는 맑은 아침 햇살 아래 넓게 펼쳐진 ${originMeta.regionLabel} 청정 유기농 농장 들녘 풍경 사진 (한옥·맷돌·항아리 제외)`
+        : `${cleanName}의 원재료가 자라는 맑은 아침 햇살과 안개가 낀 청정 한국 농촌 들녘과 푸른 자연 산지 풍경 사진`,
+      recipe: isOilItem
+        ? `밝은 가정 주방 가스레인지·조리대 위 프라이팬에서 노릇하고 바삭하게 구워지는 부침·볶음 요리와 조리대 옆 ${cleanName} 자연광 홈쿡 사진`
+        : `${cleanName}을 활용해 정성스럽게 요리한 먹음직스러운 집밥·홈쿡 완성 요리 플레이팅 사진, 도자기 그릇과 원목 식탁`,
+      reviews: isOilItem
+        ? `햇살 좋은 현대적 주방 아일랜드 위 ${cleanName}으로 노릇하게 완성한 바삭한 집밥 요리 플레이팅 사진 (조리대 뒤편 배경에 오일 보관, 식탁 위 병 배치 금지)`
+        : `온 가족이 함께 즐기는 밝고 따뜻한 가정 식탁 위에 차려진 ${cleanName} 활용 요리와 정갈한 상차림 라이프스타일 사진`,
+      delivery: `깨끗한 친환경 택배 박스 안에 병 전용 완충재와 깔끔한 패키지로 정갈하게 포장된 ${cleanName} 안심 배송 연출 스튜디오 사진`
     };
 
     let certTitle = `${cleanName} 원산지 · 품질 안전 기준`;
@@ -2326,7 +2424,10 @@
     // 실제 첨부 상품 사진을 레퍼런스로 전달해 라벨 없는 가짜 병 대신 실제 상품이 자연스럽게 등장하도록 일관성 확보!
     if (orKey && window.RuahAiRouter?.callOpenRouterImage) {
       try {
-        const productFeaturedSlots = new Set(['hero', 'problem', 'checkpoints', 'freshness', 'recipe', 'reviews', 'delivery']);
+        const isOilProd = isCookingOilOrPantryIngredient(state.productName, state.category);
+        const productFeaturedSlots = isOilProd
+          ? new Set(['hero', 'problem', 'checkpoints', 'freshness', 'recipe', 'delivery'])
+          : new Set(['hero', 'problem', 'checkpoints', 'freshness', 'recipe', 'reviews', 'delivery']);
         const refImgObj = productFeaturedSlots.has(secKey)
           ? (state.images || []).find(im => im && !im.isDefaultSample && (im.originalSrc || im.src))
           : null;
