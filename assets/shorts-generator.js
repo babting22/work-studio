@@ -1241,7 +1241,11 @@
     const orKey = window.RuahAiRouter?.getOpenRouterKey() || '';
     if (orKey && window.RuahAiRouter?.callOpenRouterImage) {
       try {
-        const orImg = await window.RuahAiRouter.callOpenRouterImage('detail_designer', { prompt: fullPrompt, aspectRatio: '9:16' });
+        const orImg = await window.RuahAiRouter.callOpenRouterImage('detail_designer', {
+          prompt: fullPrompt,
+          aspectRatio: '9:16',
+          referenceImageDataUrl: refMatch ? refDataUrl : ''
+        });
         return await fitPhotoTo9x16(orImg.dataUrl);
       } catch (orErr) {
         if (!apiKey) throw orErr;
@@ -1335,9 +1339,10 @@
   }
 
   async function generateShortsVerticalPhotos(targetIndices = null) {
+    const orKey = window.RuahAiRouter?.getOpenRouterKey() || '';
     const apiKey = (localStorage.getItem(API_KEY_STORAGE) || '').trim();
-    if (!apiKey) {
-      showToast('AI 9:16 씬 이미지 생성을 위해 좌측 [Gemini API 키 설정]에 키를 먼저 입력해 주세요.');
+    if (!orKey && !apiKey) {
+      showToast('AI 9:16 씬 이미지 생성을 위해 좌측 [AI API 키 설정]에서 OpenRouter 또는 Gemini 키를 먼저 입력해 주세요.');
       const apiBtn = document.getElementById('sidebar-api-btn');
       if (apiBtn) apiBtn.click();
       return false;
@@ -1409,23 +1414,15 @@
       }
 
       if (newlyGenerated.length) {
-        if (!isPartial && newlyGenerated.length === state.scenes.length) {
-          // Full 4-cut replacement with 4 strictly distinct scenes
-          const freshList = newlyGenerated.map(x => x.image);
-          if (isTopic) state.topic.images = freshList;
-          else state.product.images = freshList;
-          state.scenes.forEach((sc, idx) => { sc.imgIdx = idx; });
-        } else {
-          // Append newly generated distinct scenes and assign each straight to its target scene!
-          const updatedList = [...existingList];
-          for (const item of newlyGenerated) {
-            updatedList.push(item.image);
-            state.scenes[item.sceneIdx].imgIdx = updatedList.length - 1;
-          }
-          if (isTopic) state.topic.images = updatedList;
-          else state.product.images = updatedList;
-          enforceUniqueSceneImages(state.scenes, updatedList);
+        // ALWAYS preserve existing real product & detail-page images instead of wiping them out!
+        const updatedList = [...existingList];
+        for (const item of newlyGenerated) {
+          updatedList.push(item.image);
+          state.scenes[item.sceneIdx].imgIdx = updatedList.length - 1;
         }
+        if (isTopic) state.topic.images = updatedList;
+        else state.product.images = updatedList;
+        enforceUniqueSceneImages(state.scenes, updatedList);
         renderAll();
         saveShortsDraft();
         showToast(
