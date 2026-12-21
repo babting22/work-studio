@@ -1024,9 +1024,9 @@
           problem: `Bright clean modern home kitchen prep counter beside a stovetop showing fresh seasonal vegetables and cooking ingredients prepped on a wooden cutting board with ${subj} neatly placed on the kitchen counter.`,
           checkpoints: `Editorial macro close-up quality showcase of ${subj} highlighting pure golden translucent oil clarity in a clean modern kitchen setting on minimalist light stone surface.`,
           freshness: `Ultra-detailed appetizing studio macro close-up of pure glistening golden ${subj} in a small clear glass prep bowl or gently drizzled by a visible human hand holding the bottle into a clean skillet.`,
-          origin: `${originCtx.originPrompt} Clean modern organic raw ingredient harvest ambiance for ${subj}.`,
+          origin: `${originCtx.originPrompt} Clean modern organic raw ingredient harvest ambiance. STRICTLY ZERO product bottles, ZERO jars, ZERO text labels anywhere in the landscape.`,
           recipe: `Mouthwatering modern home kitchen cooking scene: golden crispy pan-fried vegetables, jeon, or home-cooked dish sizzling neatly in a clean frying pan on a sunlit kitchen counter, with ${subj} standing neatly in the kitchen prep zone beside the cutting board.`,
-          reviews: `Warm bright modern sunlit home kitchen counter lifestyle scene showing freshly pan-cooked golden crispy dishes beautifully plated on ceramic plates ready to serve, with ${subj} neatly stored on the kitchen counter/prep area in the soft-focus background (NOT on a dining table beside rice and chopsticks).`,
+          reviews: `Warm bright sunlit modern home kitchen island and dining spread showcasing freshly pan-cooked golden crispy dishes (crispy savory jeon, golden pan-seared tofu, sautéed seasonal vegetables) beautifully plated on handmade ceramic plates ready to enjoy. STRICTLY ZERO oil bottles, ZERO jars, ZERO product packaging anywhere in the frame — focus 100% on the delicious finished dishes.`,
           delivery: `Clean neat eco-friendly kraft insulated protective parcel box with corrugated bottle cushioning beside ${subj} on a bright clean kitchen counter.`
         }
       : {
@@ -1034,7 +1034,7 @@
           problem: `Warm authentic home kitchen counter showing ${subj} neatly arranged beside a wooden cutting board, fresh whole ingredients, and stoneware bowls in bright natural morning daylight.`,
           checkpoints: `Editorial macro close-up quality showcase of ${subj}, crisp fresh natural detail on clean minimalist light stone surface.`,
           freshness: `Ultra-detailed appetizing macro close-up highlighting peak freshness, pure clarity, and natural glistening texture of ${subj}.`,
-          origin: `${originCtx.originPrompt} Clean authentic origin showcase for ${subj}.`,
+          origin: `${originCtx.originPrompt} Clean authentic origin showcase. STRICTLY ZERO product bottles, ZERO jars, ZERO text labels anywhere in the landscape.`,
           recipe: `Mouthwatering freshly prepared home dish or refreshing drink made with ${subj} served neatly on a warm oak dining table with ceramic stoneware and subtle garnishes.`,
           reviews: `Warm inviting family dining table spread featuring freshly prepared dishes and drinks with ${subj} in a cozy sunlit home dining room.`,
           delivery: `Clean neat eco-friendly kraft insulated fresh food parcel box with protective paper cushioning beside ${subj} on a bright clean wooden kitchen table.`
@@ -1637,7 +1637,7 @@
         ? `밝은 가정 주방 가스레인지·조리대 위 프라이팬에서 노릇하고 바삭하게 구워지는 부침·볶음 요리와 조리대 옆 ${cleanName} 자연광 홈쿡 사진`
         : `${cleanName}을 활용해 정성스럽게 요리한 먹음직스러운 집밥·홈쿡 완성 요리 플레이팅 사진, 도자기 그릇과 원목 식탁`,
       reviews: isOilItem
-        ? `햇살 좋은 현대적 주방 아일랜드 위 ${cleanName}으로 노릇하게 완성한 바삭한 집밥 요리 플레이팅 사진 (조리대 뒤편 배경에 오일 보관, 식탁 위 병 배치 금지)`
+        ? `햇살 좋은 현대적 주방 아일랜드 위 노릇하고 바삭하게 완성된 전·볶음·구이 집밥 요리 플레이팅 사진 (오일 병·패키지 전혀 넣지 말고 완성 요리만 촬영)`
         : `온 가족이 함께 즐기는 밝고 따뜻한 가정 식탁 위에 차려진 ${cleanName} 활용 요리와 정갈한 상차림 라이프스타일 사진`,
       delivery: `깨끗한 친환경 택배 박스 안에 병 전용 완충재와 깔끔한 패키지로 정갈하게 포장된 ${cleanName} 안심 배송 연출 스튜디오 사진`
     };
@@ -2174,8 +2174,8 @@
 
     const promptText = [
       '당신은 친환경 식품 자사몰 "밥상충전소"의 수석 상세페이지 기획자입니다. 모든 카피에 법인명이나 회사명은 사용하지 말고 브랜드명 "밥상충전소"만 사용하세요.',
-      `첨부된 상품 사진(앞면 패키지 및 뒷면 원재료 표시사항 포함)을 정밀 분석하고 Google 검색으로 "${searchQueryTitle}"의 실제 스펙·인증·소비자 인기 검색 키워드·활용 레시피를 조사해 8단계 고전환 상세페이지 구조와 각 섹션용 순수 실사 사진 프롬프트를 한국어 JSON으로 작성하세요.`,
-      `브랜드 / 제조사: ${brandName || '미입력 (이미지·웹서치로 확인)'}`,
+      `첨부된 상품 사진(앞면 패키지 및 뒷면 원재료 표시사항 포함)과 아래 제공된 상품 정보를 정밀 분석해 "${searchQueryTitle}"의 8단계 고전환 상세페이지 구조와 각 섹션용 순수 실사 사진 프롬프트를 한국어 JSON으로 작성하세요.`,
+      `브랜드 / 제조사: ${brandName || '미입력 (첨부된 사진에 적힌 내용만 사용, 안 보이면 추정 금지)'}`,
       `상품명: ${cleanName}`,
       `가격: ${state.productPrice || '미입력'}`,
       `카테고리: ${state.category}`,
@@ -2187,8 +2187,9 @@
       `1. 모든 문구·인증 정보·관심 키워드·레시피·고객 후기·배송 보관 안내·imagePrompt는 반드시 현재 상품("${searchQueryTitle}")과 첨부된 사진의 사실에만 100% 맞춰 새로 작성하세요.`,
       isEgg ? '' : '2. 현재 상품은 계란/유정란/축산물이 아닙니다. 관련 없는 품목(계란·유정란·밀가루 반죽 등) 언급을 절대 혼입하지 마세요.',
       '3. 뒷면 표시사항 팩트가 주어진 경우 원재료 함량·제조원·보관방법·조리법을 delivery.rows와 certBody에 사실 그대로 정확히 반영하세요.',
-      '4. keywords 배열에는 네이버/구글에서 소비자가 이 상품을 찾을 때 실제로 많이 검색하는 핵심 구매·활용 키워드 6개를 # 없이 넣으세요.',
-      '5. 모든 imagePrompt는 인포그래픽/텍스트 카드가 아니라 순수 실사 사진(상품 화보, 원재료 클로즈업, 원재료가 자라는 청정 자연·산지 풍경, 완성 요리 레시피 플레이팅, 따뜻한 식탁, 안전한 패키지 사진) 묘사로 작성하세요.',
+      '4. [허위 제조사·착유소·공장명 창작 절대 금지] 상품명·브랜드·추가 메모·첨부된 패키지 사진(앞면/뒷면 표시사항)에 실제로 적혀 있지 않은 특정 회사명·외국 착유소명·농장명·공장명(예: 임의 추정 해외 브랜드/착유소명)을 절대 지어내거나 사전 지식에서 추측해 적지 마세요! 확인되지 않은 고유명사 대신 "유기농 인증 원물 선별", "위생 착유·정제 공정", "엄격한 품질 검수"처럼 검증 가능한 표현만 사용하세요.',
+      '5. keywords 배열에는 네이버/구글에서 소비자가 이 상품을 찾을 때 실제로 많이 검색하는 핵심 구매·활용 키워드 6개를 # 없이 넣으세요.',
+      '6. 모든 imagePrompt는 인포그래픽/텍스트 카드가 아니라 순수 실사 사진(상품 화보, 원재료 클로즈업, 실제 원산지 국가에 맞는 청정 자연·산지 풍경, 완성 요리 레시피 플레이팅, 안전한 패키지 사진) 묘사로 작성하세요. 해외 산지(프랑스·유럽 등)에 한옥·맷돌·항아리를 넣지 말고, 식용유/콩기름은 식탁 위 병 배치 대신 주방 조리대 또는 완성 요리 중심으로 묘사하세요.',
       '',
       '반드시 마크다운 코드블록 없이 아래 순수 JSON 스키마로만 응답하세요:',
       '{',
@@ -2267,16 +2268,30 @@
     let parsedSources = [];
     const errors = [];
 
-    // 0. OpenRouter Unified Multi-Agent Router (detail_writer -> Claude Sonnet 4.6 by default!)
+    // 0. OpenRouter Unified Multi-Agent Router (detail_writer -> Vision with real product/label photos so it never hallucinates manufacturers!)
     const orKey = window.RuahAiRouter?.getOpenRouterKey() || '';
-    if (orKey && window.RuahAiRouter?.callOpenRouterJson) {
+    const visionImageUrls = [
+      ...relevant.slice(0, 2).map(img => img.originalSrc || img.src),
+      ...(state.labelPhoto ? [state.labelPhoto] : [])
+    ].filter(u => u && /^data:image\//i.test(u));
+
+    if (orKey && (window.RuahAiRouter?.callOpenRouterMultiVisionJson || window.RuahAiRouter?.callOpenRouterJson)) {
       try {
-        const orRes = await window.RuahAiRouter.callOpenRouterJson('detail_writer', {
-          systemPrompt: '당신은 한국 식품 전문 브랜드 "밥상충전소"의 수석 상세페이지 카피라이터입니다. 요청된 순수 JSON 스키마만 정확히 반환하세요.',
-          userPrompt: promptText,
-          temperature: 0.4,
-          maxTokens: 4096
-        });
+        const sysPrompt = '당신은 한국 식품 전문 브랜드 "밥상충전소"의 수석 상세페이지 카피라이터입니다. 첨부된 실제 상품 사진과 입력 팩트에 없는 제조사명·착유소명·공장명을 절대 추측하거나 지어내지 말고, 요청된 순수 JSON 스키마만 정확히 반환하세요.';
+        const orRes = (visionImageUrls.length > 0 && window.RuahAiRouter.callOpenRouterMultiVisionJson)
+          ? await window.RuahAiRouter.callOpenRouterMultiVisionJson('detail_writer', {
+              systemPrompt: sysPrompt,
+              userText: promptText,
+              imageUrls: visionImageUrls,
+              temperature: 0.3,
+              maxTokens: 4096
+            })
+          : await window.RuahAiRouter.callOpenRouterJson('detail_writer', {
+              systemPrompt: sysPrompt,
+              userPrompt: promptText,
+              temperature: 0.3,
+              maxTokens: 4096
+            });
         if (orRes?.parsed && (orRes.parsed.hero || orRes.parsed.keywords || orRes.parsed.certBody)) {
           data = { openrouter: true, model: orRes.model };
           parsedJson = orRes.parsed;
