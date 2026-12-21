@@ -4989,6 +4989,143 @@
     });
   }
 
+  function getRealProductRefDataUrlForBlog() {
+    if (state.sourceMode === 'topic') return '';
+    const isEgg = /유정란|계란|달걀|난각/.test(state.product?.productName || '');
+    const samples = window.RUAH_SAMPLE_IMAGES || {};
+    const found = (state.product?.images || []).find(img => {
+      if (!img || img.isDefaultSample) return false;
+      const src = resolveSampleDataUrl(img.originalSrc || img.src);
+      if (!/^data:image\//i.test(src)) return false;
+      if (!isEgg && (src === samples.eggsMain || src === samples.eggsYolk)) return false;
+      return true;
+    });
+    return found ? resolveSampleDataUrl(found.originalSrc || found.src) : '';
+  }
+
+  function buildContextMatchedBlogPhotoPrompt(captionIdx) {
+    const isTopic = state.sourceMode === 'topic';
+    const cleanName = isTopic
+      ? (state.topic?.title || state.mainKeyword || '추천 테마').trim()
+      : (state.product?.productName || state.mainKeyword || '프리미엄 한국 식품').replace(/\[[^\]]*\]/g, '').trim();
+    const p = state.post || {};
+    const recTitle = (p.recipe?.title || `${cleanName} 활용 요리`).trim();
+    const recIngs = (p.recipe?.ingredients || []).slice(0, 6).join(', ');
+    const recStepSummary = (p.recipe?.steps || []).slice(0, 3).map(s => s.title).join(' -> ');
+    const pair0 = p.pairings?.[0];
+    const pairText = pair0
+      ? `${pair0.name}${pair0.extraIngredients?.length ? ` (${pair0.extraIngredients.join(', ')})` : ''} — ${String(pair0.howTo || '').slice(0, 100)}`
+      : `${cleanName} 집밥 조합`;
+    const capText = (p.captions?.[captionIdx] || '').trim();
+    const hasRef = Boolean(!isTopic && getRealProductRefDataUrlForBlog());
+    const realismRules = [
+      'High-end Korean commercial food magazine editorial photography, shot on 50mm DSLR lens, crisp authentic texture, natural warm window daylight.',
+      'STRICT PHYSICS & FIDELITY RULES:',
+      '- Every bowl, plate, bottle, jar, cup, and utensil MUST rest solidly flat on the wooden table surface (ZERO floating objects, ZERO self-pouring pitchers/bottles without a visible human hand).',
+      hasRef ? '- Feature the EXACT real product bottle/package from the attached reference photo resting naturally beside the dish on the table (preserving its exact shape, cap, illustration, and Korean label faithfully; NEVER substitute a generic blank bottle or unrelated English-labeled jar).' : '',
+      '- Strictly match the exact Korean dish/scene described above (do NOT substitute an iced drink or unrelated food if the recipe is a side dish/soup/salad!).',
+      '- ZERO overlaid text, ZERO promotional badges, ZERO watermarks.'
+    ].filter(Boolean).join('\n');
+
+    if (captionIdx === 0) {
+      return `Hero Korean editorial tabletop food photograph of "${cleanName}". Context: ${capText || p.title || cleanName}.\n${realismRules}`;
+    }
+    if (captionIdx === 1) {
+      return `Close-up Korean editorial food photograph highlighting fresh raw ingredients, texture, and quality of "${cleanName}". Section context: ${p.sections?.[0]?.heading || ''} / ${capText}.\n${realismRules}`;
+    }
+    if (captionIdx === 2) {
+      return [
+        `Appetizing finished Korean home-cooked dish photograph specifically depicting the EXACT recipe: "${recTitle}".`,
+        recIngs ? `Visible ingredients & garnish in the dish: ${recIngs}.` : '',
+        recStepSummary ? `Preparation style: ${recStepSummary}.` : '',
+        capText ? `Photo caption target: "${capText}".` : '',
+        'Plated neatly in handmade Korean stoneware ceramic bowls on a warm sunlit oak dining table with chopsticks and cozy home-table warmth. The finished dish described in the recipe title MUST be the clear hero subject in the foreground!',
+        realismRules
+      ].filter(Boolean).join('\n');
+    }
+    if (captionIdx === 3) {
+      return [
+        `Inviting Korean home dining tabletop photograph specifically depicting this exact pairing menu: "${pairText}".`,
+        capText ? `Photo caption target: "${capText}".` : '',
+        'Served neatly in Korean ceramic tableware on a warm wooden dining table with realistic morning daylight.',
+        realismRules
+      ].filter(Boolean).join('\n');
+    }
+    return [
+      `Clean Korean kitchen countertop photograph showing proper neat storage and packaging care for "${cleanName}".`,
+      p.storageTip ? `Context: ${String(p.storageTip).slice(0, 120)}.` : '',
+      capText ? `Photo caption target: "${capText}".` : '',
+      realismRules
+    ].filter(Boolean).join('\n');
+  }
+
+  async function regenerateSingleBlogPhoto(captionIdx, silent = false) {
+    const orKey = window.RuahAiRouter?.getOpenRouterKey() || '';
+    const apiKey = (localStorage.getItem(API_KEY_STORAGE) || '').trim();
+    const openaiKey = (localStorage.getItem(OPENAI_KEY_STORAGE) || '').trim();
+    if (!orKey && !apiKey && !openaiKey) {
+      if (!silent) {
+        showToast('내용 맞춤 AI 사진을 생성하려면 좌측 [AI API 키 설정]에서 OpenRouter 키를 등록해 주세요.');
+        document.getElementById('sidebar-api-btn')?.click();
+      }
+      return false;
+    }
+
+    const prompt = buildContextMatchedBlogPhotoPrompt(captionIdx);
+    const refDataUrl = getRealProductRefDataUrlForBlog();
+    const slotNames = ['hero', 'freshness', 'recipe', 'origin', 'delivery'];
+    const labels = ['대표이미지', '품질디테일', '레시피완성컷', '식재료조합컷', '보관포장컷'];
+    const slot = slotNames[captionIdx] || 'recipe';
+    let compressed = '';
+
+    if (orKey && window.RuahAiRouter?.callOpenRouterImage) {
+      const orImg = await window.RuahAiRouter.callOpenRouterImage('detail_designer', {
+        prompt,
+        aspectRatio: '4:3',
+        referenceImageDataUrl: refDataUrl
+      });
+      compressed = await compressDataUrlForBlog(orImg.dataUrl, 1080, 0.86);
+    } else if (apiKey) {
+      compressed = await callGeminiSingleBlogPhoto(apiKey, prompt, refDataUrl || null);
+    } else if (openaiKey) {
+      const rawUrl = await callOpenAiSingleBlogPhoto(openaiKey, prompt);
+      compressed = await compressDataUrlForBlog(rawUrl, 1080, 0.86);
+    }
+
+    if (!compressed) return false;
+
+    const newImgObj = {
+      id: `blog-ctx-${slot}-${Date.now()}-${captionIdx}`,
+      name: `AI실사_${labels[captionIdx] || '맞춤컷'}`,
+      src: compressed,
+      slot,
+      isAiGenerated: true
+    };
+
+    if (state.sourceMode === 'topic') {
+      const imgs = Array.isArray(state.topic.images) ? [...state.topic.images] : [];
+      imgs[captionIdx] = newImgObj;
+      state.topic.images = imgs;
+    } else {
+      const imgs = Array.isArray(state.product.images) ? [...state.product.images] : [];
+      // Replace any existing image occupying this exact slot (e.g. 'recipe' or 'origin') so getPhotos() ALWAYS picks the new photo!
+      const existingSlotIdx = imgs.findIndex(im => im && im.slot === slot);
+      if (existingSlotIdx >= 0) {
+        imgs[existingSlotIdx] = newImgObj;
+      } else {
+        imgs.push(newImgObj);
+      }
+      state.product.images = imgs.filter(Boolean);
+    }
+
+    renderAll();
+    saveBlogDraft(true);
+    if (!silent) {
+      showToast(`✅ [${labels[captionIdx] || `사진 ${captionIdx + 1}`}] 본문 설명에 딱 맞는 실사 이미지로 교체했습니다!`);
+    }
+    return true;
+  }
+
   async function generateBlogPhotosWithGemini() {
     const apiKey = (localStorage.getItem(API_KEY_STORAGE) || '').trim();
     const openaiKey = (localStorage.getItem(OPENAI_KEY_STORAGE) || '').trim();
@@ -5125,26 +5262,10 @@
       }
 
       plan = [
-        {
-          slot: 'hero',
-          name: 'AI실사_대표이미지',
-          prompt: `Hero product presentation of ${cleanName} beautifully arranged on a warm Korean wooden kitchen table with soft morning light and natural linen cloth.`
-        },
-        {
-          slot: 'freshness',
-          name: 'AI실사_품질디테일',
-          prompt: `Close-up macro food photography highlighting the fresh texture, rich natural color, and premium ingredient quality of ${cleanName}.`
-        },
-        {
-          slot: 'recipe',
-          name: 'AI실사_단계별레시피',
-          prompt: `Steaming freshly cooked Korean home dish (${recipeTitle}) plated in a handmade ceramic bowl on a cozy wooden dining table with chopsticks and garnish.`
-        },
-        {
-          slot: 'origin',
-          name: 'AI실사_식재료조합',
-          prompt: `Generous Korean home-cooked meal featuring ${firstPairing} with colorful fresh side ingredients and toppings, appetizing natural daylight food styling.`
-        }
+        { slot: 'hero', name: 'AI실사_대표이미지', prompt: buildContextMatchedBlogPhotoPrompt(0) },
+        { slot: 'freshness', name: 'AI실사_품질디테일', prompt: buildContextMatchedBlogPhotoPrompt(1) },
+        { slot: 'recipe', name: 'AI실사_단계별레시피', prompt: buildContextMatchedBlogPhotoPrompt(2) },
+        { slot: 'origin', name: 'AI실사_식재료조합', prompt: buildContextMatchedBlogPhotoPrompt(3) }
       ];
     }
 
@@ -5173,7 +5294,11 @@
 
         if (useOpenRouterImg && !usedFreeSafeFallback) {
           try {
-            const orImg = await window.RuahAiRouter.callOpenRouterImage('detail_designer', { prompt: step.prompt, aspectRatio: '4:3' });
+            const orImg = await window.RuahAiRouter.callOpenRouterImage('detail_designer', {
+              prompt: step.prompt,
+              aspectRatio: '4:3',
+              referenceImageDataUrl: !isTopic ? (refSrc || '') : ''
+            });
             const compressed = await compressDataUrlForBlog(orImg.dataUrl, 1080, 0.86);
             generated.push({
               id: `blog-or-${step.slot}-${Date.now()}-${i}`,
@@ -5436,7 +5561,10 @@
     if (!photo) return '';
     return `
       <figure class="flex flex-col gap-xs items-center my-xs">
-        <img src="${safeText(photo.src)}" alt="${safeText(getCaption(captionIdx))}" class="w-full h-auto rounded-md border border-light-outline-variant">
+        <div class="relative w-full group">
+          <img src="${safeText(photo.src)}" alt="${safeText(getCaption(captionIdx))}" class="w-full h-auto rounded-md border border-light-outline-variant">
+          <button type="button" data-regen-blog-photo="${captionIdx}" title="이 섹션의 실제 레시피·본문 설명에 딱 맞는 AI 실사 사진으로 새로 생성" class="absolute top-2.5 right-2.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#171D18]/80 hover:bg-[#335337] text-white font-label text-[11px] font-bold shadow-sm transition-colors cursor-pointer">🔄 내용 맞춤 AI 사진</button>
+        </div>
         <figcaption contenteditable="true" data-edit-caption="${captionIdx}" class="font-label text-label-md text-light-on-surface-variant text-center rounded px-sm py-0.5 focus:outline-none focus:bg-light-surface-container-low focus:ring-1 focus:ring-light-primary">${safeText(getCaption(captionIdx))}</figcaption>
       </figure>`;
   }
@@ -5765,6 +5893,24 @@
         });
       });
     }
+
+    canvas.querySelectorAll('[data-regen-blog-photo]').forEach(btn => {
+      btn.addEventListener('click', async e => {
+        e.preventDefault();
+        e.stopPropagation();
+        const idx = Number(btn.dataset.regenBlogPhoto);
+        if (!Number.isInteger(idx) || idx < 0) return;
+        btn.disabled = true;
+        btn.textContent = '🎨 본문 맞춤 생성 중…';
+        try {
+          await regenerateSingleBlogPhoto(idx, false);
+        } catch (err) {
+          showToast(`내용 맞춤 사진 생성 오류: ${err?.message || '실패'}`);
+          btn.disabled = false;
+          btn.textContent = '🔄 내용 맞춤 AI 사진';
+        }
+      });
+    });
   }
 
   function syncViewMode() {
@@ -7562,7 +7708,23 @@
             const writerBadge = orKey
               ? window.RuahAiRouter.getModelMeta(window.RuahAiRouter.getAgentModel('blog_writer')).label
               : 'Gemini AI';
-            showToast(`✅ [${writerBadge}] 현재 계절에 맞춘 장문 블로그 원고를 새로 작성했습니다!`);
+            renderAll();
+            saveBlogDraft(true);
+
+            // Auto-sync photo 3 (Recipe) & photo 4 (Pairing) to match the newly generated blog recipe/pairings!
+            if (state.sourceMode !== 'topic' && orKey && window.RuahAiRouter?.callOpenRouterImage && getRealProductRefDataUrlForBlog()) {
+              label.textContent = '레시피·조합 설명에 맞는 실사 사진 자동 교체 중…';
+              showToast(`✅ [${writerBadge}] 장문 원고 작성 완료! 이제 새 레시피·조합에 딱 맞는 실사 사진 2장도 자동 생성합니다…`);
+              try {
+                await regenerateSingleBlogPhoto(2, true);
+              } catch {}
+              try {
+                await regenerateSingleBlogPhoto(3, true);
+              } catch {}
+              showToast(`✅ [${writerBadge}] 현재 계절 장문 원고 + 레시피·조합 맞춤 실사 사진까지 모두 완료했습니다!`);
+            } else {
+              showToast(`✅ [${writerBadge}] 현재 계절에 맞춘 장문 블로그 원고를 새로 작성했습니다!`);
+            }
             document.getElementById('blogPreview')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
           } catch (err) {
             state.post = generateActiveBlogPost();
