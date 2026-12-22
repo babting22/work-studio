@@ -379,6 +379,7 @@
         return '<option' + (v.proposalStatus === s ? ' selected' : '') + '>' + s + '</option>';
       }).join('');
       return '<div class="flex flex-wrap items-center gap-md border border-light-outline-variant rounded-md p-md">' +
+        vendorCheckbox(v) +
         '<div class="min-w-[220px]"><strong>' + esc(v.productName) + '</strong> · ' + esc(v.company) +
         '<br><span class="font-label text-label-md text-light-on-surface-variant">' + esc(v.contact.email || '이메일 없음') + ' · ' + esc(v.contact.phone || '') + '</span></div>' +
         '<label class="font-label text-label-md">진행 상태 <select data-proposal-status="' + v.id + '" class="px-md py-sm rounded bg-light-surface-container-low border border-light-outline-variant">' + opts + '</select></label>' +
@@ -965,6 +966,22 @@
     renderManualForm(); renderManualLinks(); renderAll();
     document.getElementById('mail-settings-save-btn').addEventListener('click', function () { saveMailSettingsFromForm(); toast('발송 설정을 저장했습니다.'); });
     document.getElementById('send-selected-btn').addEventListener('click', function () { saveMailSettingsFromForm(); openSendConfirm(); });
+    var bulkStatusSel = document.getElementById('bulk-proposal-status');
+    if (bulkStatusSel) {
+      bulkStatusSel.innerHTML = PROPOSAL_STATUSES.map(function (s) { return '<option>' + s + '</option>'; }).join('');
+    }
+    var bulkStatusBtn = document.getElementById('bulk-status-btn');
+    if (bulkStatusBtn) bulkStatusBtn.addEventListener('click', function () {
+      var list = selectedVendors();
+      if (!list.length) { toast('먼저 업체를 선택하세요.'); return; }
+      var status = bulkStatusSel ? bulkStatusSel.value : '';
+      if (PROPOSAL_STATUSES.indexOf(status) < 0) { toast('변경할 진행상태를 선택하세요.'); return; }
+      list.forEach(function (v) { v.proposalStatus = status; });
+      save(); renderAll();
+      toast('선택 업체 ' + list.length + '곳의 진행 상태를 ‘' + status + '’(으)로 변경했습니다.');
+    });
+    var bulkSendBtn = document.getElementById('bulk-send-btn');
+    if (bulkSendBtn) bulkSendBtn.addEventListener('click', function () { saveMailSettingsFromForm(); openSendConfirm(); });
     document.getElementById('send-confirm-btn').addEventListener('click', sendSelectedEmails);
     document.getElementById('send-confirm-cancel').addEventListener('click', closeSendConfirm);
     document.getElementById('send-confirm-close').addEventListener('click', closeSendConfirm);

@@ -195,6 +195,16 @@
 
         <section id="proposal" class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-lg flex flex-col gap-lg scroll-mt-24">
           <h2 class="font-title text-title-lg">입점 제안 관리 · 이메일 초안</h2>
+          <div class="flex flex-wrap items-center gap-md">
+            <span class="selected-count font-label text-label-md text-light-on-surface-variant">선택 0곳</span>
+            <button type="button" data-select-all class="px-md py-sm rounded bg-light-surface-container-low border border-light-outline-variant font-label text-label-md">전체선택</button>
+            <button type="button" data-clear-selection class="px-md py-sm rounded bg-light-surface-container-low border border-light-outline-variant font-label text-label-md">전체해제</button>
+            <label class="flex items-center gap-sm font-label text-label-md">진행상태
+              <select id="bulk-proposal-status" class="px-md py-sm rounded bg-light-surface-container-low border border-light-outline-variant"></select>
+            </label>
+            <button id="bulk-status-btn" type="button" class="px-md py-sm rounded bg-light-surface-container-low border border-light-outline-variant font-label text-label-md">선택 업체 상태 일괄 변경</button>
+            <button id="bulk-send-btn" type="button" class="px-lg py-md rounded bg-light-primary text-light-on-primary font-label text-label-lg">선택 업체 일괄 이메일 발송</button>
+          </div>
           <div id="proposal-list" class="flex flex-col gap-md"></div>
           <div class="border-t border-light-outline-variant pt-lg flex flex-col gap-lg">
             <div class="flex flex-wrap items-center justify-between gap-md">
