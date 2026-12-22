@@ -91,7 +91,7 @@
       version: 1, periodDays: 15, lastResearchAt: '',
       weights: { sales: 25, quality: 25, producer: 20, supply: 20, contact: 10 },
       schedule: { weekday: '2', time: '09:00' },
-      settings: { managerName: '', managerContact: '' }, selectedVendorIds: [],
+      settings: { managerName: '', managerContact: '', shopUrl: 'https://ruahfnb848.flexg.shop/' }, selectedVendorIds: [],
       mailSettings: { endpoint: '', apiKey: '', fromName: '', replyTo: '' },
       products: products, vendors: vendors, runs: [], snsRecords: []
     };
@@ -104,7 +104,7 @@
     if (!state || !Array.isArray(state.vendors)) state = seedState();
   } catch (e) { state = seedState(); }
   function normalizeState() {
-    state.settings = state.settings || { managerName: '', managerContact: '' };
+    state.settings = Object.assign({ managerName: '', managerContact: '', shopUrl: 'https://ruahfnb848.flexg.shop/' }, state.settings || {});
     state.selectedVendorIds = Array.isArray(state.selectedVendorIds) ? state.selectedVendorIds : [];
     state.mailSettings = Object.assign({ endpoint: '', apiKey: '', fromName: '', replyTo: '' }, state.mailSettings || {});
     state.vendors.forEach(function (v) {
@@ -426,6 +426,8 @@
       '<input id="set-manager-name" type="text" value="' + esc(state.settings.managerName) + '" class="px-md py-sm rounded bg-light-surface-container-low border border-light-outline-variant"></label>' +
       '<label class="flex flex-col gap-xs"><span class="font-label text-label-md text-light-on-surface-variant">담당자 연락처 (이메일/전화)</span>' +
       '<input id="set-manager-contact" type="text" value="' + esc(state.settings.managerContact) + '" class="px-md py-sm rounded bg-light-surface-container-low border border-light-outline-variant"></label>' +
+      '<label class="flex flex-col gap-xs"><span class="font-label text-label-md text-light-on-surface-variant">쇼핑몰 주소 (이메일 하단 표시)</span>' +
+      '<input id="set-shop-url" type="url" value="' + esc(state.settings.shopUrl || '') + '" class="px-md py-sm rounded bg-light-surface-container-low border border-light-outline-variant"></label>' +
       '<label class="flex flex-col gap-xs"><span class="font-label text-label-md text-light-on-surface-variant">기본 조사 기간 (최근 N일)</span>' +
       '<input id="set-period" type="number" min="1" max="365" value="' + state.periodDays + '" class="px-md py-sm rounded bg-light-surface-container-low border border-light-outline-variant"></label>' +
       '<div class="md:col-span-3"><button id="settings-save-btn" type="button" class="px-md py-sm rounded bg-light-primary text-light-on-primary font-label text-label-md">설정 저장</button></div>';
@@ -668,7 +670,8 @@
       '',
       '감사합니다.',
       '밥상충전소 ' + (state.settings.managerName || ''),
-      state.settings.managerContact || ''
+      state.settings.managerContact || '',
+      state.settings.shopUrl ? '밥상충전소 쇼핑몰: ' + state.settings.shopUrl : ''
     ];
     return { subject: subject, body: lines.join('\n') };
   }
@@ -1041,6 +1044,7 @@
       } else if (t.id === 'settings-save-btn') {
         state.settings.managerName = document.getElementById('set-manager-name').value.trim();
         state.settings.managerContact = document.getElementById('set-manager-contact').value.trim();
+        state.settings.shopUrl = document.getElementById('set-shop-url').value.trim();
         state.periodDays = Math.max(1, Number(document.getElementById('set-period').value) || 15);
         document.getElementById('research-period').value = state.periodDays;
         save(); renderAll(); toast('설정을 저장했습니다.');
