@@ -215,7 +215,7 @@
     el.innerHTML =
       badge(aiKeyConnected() ? 'AI 조사 키 연결됨' : 'AI 조사 키 미연결', aiKeyConnected() ? 'ok' : 'warn') +
       badge('SNS·쇼핑몰 직접 연동 미연결', 'warn') +
-      badge('주간 조사: 밥이 매주 화요일 오전 9시에 조사해 갱신', 'ok');
+      badge('주간 조사: 밥이 매주 월요일 오전 9시에 조사해 갱신', 'ok');
   }
 
   function renderDashboard() {
@@ -390,7 +390,7 @@
       '<label class="flex flex-col gap-xs"><span class="font-label text-label-md text-light-on-surface-variant">시간 (한국 시간)</span>' +
       '<input id="schedule-time" type="time" value="' + esc(state.schedule.time) + '" class="px-md py-sm rounded bg-light-surface-container-low border border-light-outline-variant"></label>' +
       '<button id="schedule-save-btn" type="button" class="px-md py-sm rounded bg-light-primary text-light-on-primary font-label text-label-md">일정 저장</button>' +
-      badge('밥이 매주 화요일 오전 9시에 조사해 갱신', 'ok');
+      badge('밥이 매주 월요일 오전 9시에 조사해 갱신', 'ok');
     document.getElementById('official-links').innerHTML = OFFICIAL_LINKS.map(function (l) {
       return '<a target="_blank" rel="noopener" href="' + l[1] + '" class="px-md py-sm rounded bg-light-surface-container-low border border-light-outline-variant font-label text-label-md text-light-primary">' + esc(l[0]) + '</a>';
     }).join('');
@@ -820,7 +820,7 @@
       } else if (t.id === 'schedule-save-btn') {
         state.schedule.weekday = document.getElementById('schedule-weekday').value;
         state.schedule.time = document.getElementById('schedule-time').value || '09:00';
-        save(); renderAll(); toast('일정을 저장했습니다. 밥이 매주 화요일 오전 9시에 조사해 갱신합니다.');
+        save(); renderAll(); toast('일정을 저장했습니다. 밥이 매주 월요일 오전 9시에 조사해 갱신합니다.');
       }
     });
     document.body.addEventListener('change', function (e) {
