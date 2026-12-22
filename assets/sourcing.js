@@ -103,6 +103,88 @@
     if (!state || !Array.isArray(state.vendors)) state = seedState();
   } catch (e) { state = seedState(); }
   function save() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) { toast('저장 실패: ' + e.message); } }
+
+  /* --- 주간 조사 공용 데이터 병합 (assets/sourcing-data.js) ---
+   * version 이 appliedResearchVersion 보다 클 때만 병합하므로 멱등하다.
+   * 운영자 입력 필드(상태/메모/점수/순위/고정/이메일 초안)는 보존하고,
+   * 조사 필드는 비어 있지 않은 값만 덮어쓴다. */
+  var OPERATOR_VENDOR_FIELDS = ['stage', 'proposalStatus', 'memo', 'scores', 'rankOrder', 'emailDraft'];
+  function isFilled(v) {
+    if (v == null || v === '') return false;
+    if (Array.isArray(v)) return v.length > 0;
+    if (typeof v === 'object') return Object.keys(v).some(function (k) { return isFilled(v[k]); });
+    return true;
+  }
+  function mergeResearchFields(target, incoming, preserve) {
+    Object.keys(incoming || {}).forEach(function (k) {
+      if (k === 'id' || preserve.indexOf(k) >= 0) return;
+      var val = incoming[k];
+      if (!isFilled(val)) return;
+      if (val && typeof val === 'object' && !Array.isArray(val) &&
+          target[k] && typeof target[k] === 'object' && !Array.isArray(target[k])) {
+        mergeResearchFields(target[k], val, []);
+      } else {
+        target[k] = val;
+      }
+    });
+    return target;
+  }
+  function mergeSupply(target, incoming) {
+    if (!incoming || typeof incoming !== 'object') return;
+    target.supply = target.supply || emptySupply();
+    Object.keys(incoming).forEach(function (k) {
+      var cur = target.supply[k];
+      var operatorFilled = cur && (cur.value || (cur.status && cur.status !== '문의 필요'));
+      if (!operatorFilled && isFilled(incoming[k])) target.supply[k] = incoming[k];
+    });
+  }
+  function mergeResearch(st, research) {
+    if (!research || typeof research.version !== 'number') return false;
+    if (research.version <= (st.appliedResearchVersion || 0)) return false;
+    st.products = Array.isArray(st.products) ? st.products : [];
+    st.vendors = Array.isArray(st.vendors) ? st.vendors : [];
+    st.runs = Array.isArray(st.runs) ? st.runs : [];
+
+    (research.products || []).forEach(function (p) {
+      if (!p || !p.id) return;
+      var cur = st.products.find(function (x) { return x.id === p.id; });
+      if (!cur) {
+        st.products.push(Object.assign({ pinned: false, provisional: true, prevRank: null, note: '' }, p));
+      } else {
+        if (p.rank != null && cur.rank != null && p.rank !== cur.rank) cur.prevRank = cur.rank;
+        mergeResearchFields(cur, p, ['pinned', 'rank', 'note']);
+      }
+    });
+    (research.suppliers || []).forEach(function (s) {
+      if (!s || !s.id) return;
+      var cur = st.vendors.find(function (x) { return x.id === s.id; });
+      if (!cur) {
+        var fresh = seedVendor(s.productName || '', s.company || '', s.region || '', '', '', [], []);
+        fresh.id = s.id;
+        fresh.rankOrder = st.vendors.length + 1;
+        mergeResearchFields(fresh, s, OPERATOR_VENDOR_FIELDS.concat(['supply']));
+        mergeSupply(fresh, s.supply);
+        st.vendors.push(fresh);
+      } else {
+        mergeResearchFields(cur, s, OPERATOR_VENDOR_FIELDS.concat(['supply']));
+        mergeSupply(cur, s.supply);
+      }
+    });
+    (research.runs || []).forEach(function (r) {
+      if (!r || !r.id) return;
+      if (!st.runs.some(function (x) { return x.id === r.id; })) st.runs.push(r);
+    });
+    if (research.researchedAt) {
+      st.lastWeeklyResearchAt = research.researchedAt;
+      if (!st.lastResearchAt || research.researchedAt > st.lastResearchAt) st.lastResearchAt = research.researchedAt;
+    }
+    if (research.periodDays) st.researchPeriodDays = research.periodDays;
+    st.researchNotes = research.notes || '';
+    st.appliedResearchVersion = research.version;
+    return true;
+  }
+  try { mergeResearch(state, window.RUAH_SOURCING_RESEARCH); } catch (e) { /* 병합 실패 시 기존 데이터 유지 */ }
+  if (typeof window !== 'undefined') window.__sourcingMergeResearch = mergeResearch;
   save();
 
   function scoreSummary(v) {
@@ -133,13 +215,14 @@
     el.innerHTML =
       badge(aiKeyConnected() ? 'AI 조사 키 연결됨' : 'AI 조사 키 미연결', aiKeyConnected() ? 'ok' : 'warn') +
       badge('SNS·쇼핑몰 직접 연동 미연결', 'warn') +
-      badge('자동 일정: 설정 저장만 (외부 연결 필요)', 'warn');
+      badge('주간 조사: 밥이 매주 화요일 오전 9시에 조사해 갱신', 'ok');
   }
 
   function renderDashboard() {
     var vs = state.vendors;
     var stats = [
       ['최근 조사일', state.lastResearchAt || '아직 없음'],
+      ['최근 주간 조사', state.lastWeeklyResearchAt || '미실행'],
       ['조사 기간', '최근 ' + state.periodDays + '일'],
       ['후보 상품 수', state.products.length],
       ['공급업체 수', vs.length],
@@ -307,7 +390,7 @@
       '<label class="flex flex-col gap-xs"><span class="font-label text-label-md text-light-on-surface-variant">시간 (한국 시간)</span>' +
       '<input id="schedule-time" type="time" value="' + esc(state.schedule.time) + '" class="px-md py-sm rounded bg-light-surface-container-low border border-light-outline-variant"></label>' +
       '<button id="schedule-save-btn" type="button" class="px-md py-sm rounded bg-light-primary text-light-on-primary font-label text-label-md">일정 저장</button>' +
-      badge('자동 실행 미연결', 'warn');
+      badge('밥이 매주 화요일 오전 9시에 조사해 갱신', 'ok');
     document.getElementById('official-links').innerHTML = OFFICIAL_LINKS.map(function (l) {
       return '<a target="_blank" rel="noopener" href="' + l[1] + '" class="px-md py-sm rounded bg-light-surface-container-low border border-light-outline-variant font-label text-label-md text-light-primary">' + esc(l[0]) + '</a>';
     }).join('');
@@ -737,7 +820,7 @@
       } else if (t.id === 'schedule-save-btn') {
         state.schedule.weekday = document.getElementById('schedule-weekday').value;
         state.schedule.time = document.getElementById('schedule-time').value || '09:00';
-        save(); renderAll(); toast('일정을 저장했습니다. 자동 실행은 외부 연결이 필요합니다.');
+        save(); renderAll(); toast('일정을 저장했습니다. 밥이 매주 화요일 오전 9시에 조사해 갱신합니다.');
       }
     });
     document.body.addEventListener('change', function (e) {
