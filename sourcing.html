@@ -122,7 +122,14 @@
             <p class="font-label text-label-md text-light-on-surface-variant">순위는 조사 실행 결과와 운영자 고정 후보를 반영해 갱신됩니다. SNS 관심도·좋아요·구매 건수·상품평은 서로 다른 지표로 구분해 평가합니다.</p>
           </div>
           <div class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-lg flex flex-col gap-md">
-            <h2 class="font-title text-title-lg">입점 우선순위</h2>
+            <div class="flex flex-wrap items-center justify-between gap-md">
+              <h2 class="font-title text-title-lg">입점 우선순위</h2>
+              <div class="flex flex-wrap items-center gap-sm">
+                <span class="selected-count font-label text-label-md text-light-on-surface-variant">선택 0곳</span>
+                <button type="button" data-select-all class="px-md py-sm rounded bg-light-surface-container-low border border-light-outline-variant font-label text-label-md">전체 선택</button>
+                <button type="button" data-clear-selection class="px-md py-sm rounded bg-light-surface-container-low border border-light-outline-variant font-label text-label-md">전체 해제</button>
+              </div>
+            </div>
             <div id="priority-table" class="overflow-x-auto"></div>
           </div>
         </section>
@@ -165,7 +172,10 @@
         <section id="compare" class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-lg flex flex-col gap-lg scroll-mt-24">
           <div class="flex flex-wrap items-center justify-between gap-md">
             <h2 class="font-title text-title-lg">후보 비교</h2>
-            <div class="flex flex-wrap gap-sm">
+            <div class="flex flex-wrap items-center gap-sm">
+              <span class="selected-count font-label text-label-md text-light-on-surface-variant">선택 0곳</span>
+              <button type="button" data-select-all class="px-md py-sm rounded bg-light-surface-container-low border border-light-outline-variant font-label text-label-md">전체 선택</button>
+              <button type="button" data-clear-selection class="px-md py-sm rounded bg-light-surface-container-low border border-light-outline-variant font-label text-label-md">전체 해제</button>
               <button id="add-vendor-btn" type="button" class="px-md py-sm rounded bg-light-primary text-light-on-primary font-label text-label-md">업체 추가</button>
               <button id="export-csv-btn" type="button" class="px-md py-sm rounded bg-light-surface-container-low border border-light-outline-variant font-label text-label-md">CSV 내보내기</button>
             </div>
@@ -186,6 +196,30 @@
         <section id="proposal" class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-lg flex flex-col gap-lg scroll-mt-24">
           <h2 class="font-title text-title-lg">입점 제안 관리 · 이메일 초안</h2>
           <div id="proposal-list" class="flex flex-col gap-md"></div>
+          <div class="border-t border-light-outline-variant pt-lg flex flex-col gap-lg">
+            <div class="flex flex-wrap items-center justify-between gap-md">
+              <h3 class="font-title text-title-md">선택 업체 이메일</h3>
+              <span id="mail-connection-status" class="font-label text-label-md text-light-warning">발송 서버 미연결</span>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-md">
+              <label class="flex flex-col gap-xs"><span class="font-label text-label-md text-light-on-surface-variant">발송 엔드포인트 URL</span>
+                <input id="mail-endpoint" type="url" placeholder="https://example.com/send-email" class="px-md py-sm rounded bg-light-surface-container-low border border-light-outline-variant"></label>
+              <label class="flex flex-col gap-xs"><span class="font-label text-label-md text-light-on-surface-variant">API 키</span>
+                <input id="mail-api-key" type="password" autocomplete="off" placeholder="저장된 키는 화면에 표시되지 않습니다" class="px-md py-sm rounded bg-light-surface-container-low border border-light-outline-variant"></label>
+              <label class="flex flex-col gap-xs"><span class="font-label text-label-md text-light-on-surface-variant">발신자 이름</span>
+                <input id="mail-from-name" type="text" placeholder="밥상충전소 담당자" class="px-md py-sm rounded bg-light-surface-container-low border border-light-outline-variant"></label>
+              <label class="flex flex-col gap-xs"><span class="font-label text-label-md text-light-on-surface-variant">회신 이메일</span>
+                <input id="mail-reply-to" type="email" placeholder="reply@example.com" class="px-md py-sm rounded bg-light-surface-container-low border border-light-outline-variant"></label>
+            </div>
+            <div class="flex flex-wrap items-center gap-md">
+              <button id="mail-settings-save-btn" type="button" class="px-md py-sm rounded bg-light-surface-container-low border border-light-outline-variant font-label text-label-md">발송 설정 저장</button>
+              <label class="inline-flex items-center gap-xs font-label text-label-md"><input id="force-resend" type="checkbox"> 이미 발송된 업체도 강제 재발송</label>
+              <button id="send-selected-btn" type="button" class="px-lg py-md rounded bg-light-primary text-light-on-primary font-label text-label-lg">선택 업체에 이메일 발송</button>
+            </div>
+            <p class="font-label text-label-md text-light-on-surface-variant">엔드포인트가 설정된 경우에만 서버로 발송합니다. 미설정 시 자동 발송되지 않으며, 메일 앱으로 여는 대안을 제공합니다.</p>
+            <div id="send-result" class="flex flex-col gap-md" role="status"></div>
+            <div id="selected-email-list" class="flex flex-col gap-md"></div>
+          </div>
           <div class="border-t border-light-outline-variant pt-lg flex flex-col gap-md">
             <div class="flex flex-wrap items-center gap-md">
               <label class="flex items-center gap-sm font-label text-label-md">업체 선택
@@ -193,7 +227,7 @@
               </label>
               <button id="email-generate-btn" type="button" class="px-md py-sm rounded bg-light-primary text-light-on-primary font-label text-label-md">초안 생성</button>
               <button id="email-copy-btn" type="button" class="px-md py-sm rounded bg-light-surface-container-low border border-light-outline-variant font-label text-label-md">복사</button>
-              <span class="font-label text-label-md text-light-warning">자동 발송 기능은 없습니다. 발송은 운영자가 직접 실행하고 상태를 기록하세요.</span>
+              <span class="font-label text-label-md text-light-on-surface-variant">개별 초안 생성·수정·복사용입니다. 일괄 발송은 위 ‘선택 업체 이메일’에서 확인 후 실행합니다.</span>
             </div>
             <input id="email-subject" type="text" placeholder="이메일 제목" class="px-md py-sm rounded bg-light-surface-container-low border border-light-outline-variant">
             <textarea id="email-body" rows="16" placeholder="업체를 선택하고 초안 생성을 누르면 본문이 만들어집니다. 수정 후 저장됩니다." class="px-md py-sm rounded bg-light-surface-container-low border border-light-outline-variant"></textarea>
@@ -245,6 +279,22 @@
     </div>
   </div>
 
+  <div id="send-confirm-modal" class="hidden fixed inset-0 z-50 bg-black/50 overflow-y-auto p-md" role="dialog" aria-modal="true" aria-labelledby="send-confirm-title">
+    <div class="max-w-3xl mx-auto my-xl bg-light-surface-container-lowest rounded-md border border-light-outline-variant p-lg flex flex-col gap-lg">
+      <div class="flex items-center justify-between gap-md">
+        <h2 id="send-confirm-title" class="font-title text-title-lg">이메일 발송 확인</h2>
+        <button id="send-confirm-close" type="button" aria-label="닫기" class="w-10 h-10 rounded bg-light-surface-container-low border border-light-outline-variant">
+          <span class="material-symbols-outlined" aria-hidden="true">close</span>
+        </button>
+      </div>
+      <div id="send-confirm-body" class="flex flex-col gap-md"></div>
+      <div class="flex flex-wrap justify-end gap-md">
+        <button id="send-confirm-cancel" type="button" class="px-lg py-md rounded border border-light-outline-variant font-label text-label-lg">취소</button>
+        <button id="send-confirm-btn" type="button" class="px-lg py-md rounded bg-light-primary text-light-on-primary font-label text-label-lg">확인하고 발송</button>
+      </div>
+    </div>
+  </div>
+
   <div id="toast" role="status" aria-live="polite" class="toast-banner hidden-toast fixed bottom-xl right-xl z-50 flex items-center gap-sm px-lg py-md rounded-md bg-light-inverse-surface text-light-inverse-on-surface shadow-lg max-w-md">
     <span class="material-symbols-outlined text-light-inverse-primary text-title-md shrink-0" aria-hidden="true">info</span>
     <span id="toastText" class="font-label text-label-lg"></span>
@@ -258,6 +308,6 @@
   <script src="./assets/archive-hub.js"></script>
   <script src="./assets/api-settings.js?v=20261221b"></script>
   <script src="./assets/sourcing-data.js?v=20261223a"></script>
-  <script src="./assets/sourcing.js?v=20261223b"></script>
+  <script src="./assets/sourcing.js?v=20261223c"></script>
 </body>
 </html>

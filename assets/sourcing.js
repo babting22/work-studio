@@ -57,7 +57,7 @@
       supply: emptySupply(), scores: emptyScores(),
       stage: '추가 조사 필요', proposalStatus: '조사 중', verifyStatus: '재검증 필요',
       producerConfirmed: false, unknowns: unknowns, memo: '', rankOrder: 0,
-      sources: sources, emailDraft: { subject: '', body: '' }, updatedAt: ''
+      sources: sources, emailDraft: { subject: '', body: '' }, emailSentAt: '', lastEmailError: '', updatedAt: ''
     };
   }
   function seedState() {
@@ -91,7 +91,8 @@
       version: 1, periodDays: 15, lastResearchAt: '',
       weights: { sales: 25, quality: 25, producer: 20, supply: 20, contact: 10 },
       schedule: { weekday: '2', time: '09:00' },
-      settings: { managerName: '', managerContact: '' },
+      settings: { managerName: '', managerContact: '' }, selectedVendorIds: [],
+      mailSettings: { endpoint: '', apiKey: '', fromName: '', replyTo: '' },
       products: products, vendors: vendors, runs: [], snsRecords: []
     };
   }
@@ -102,13 +103,28 @@
     state = raw ? JSON.parse(raw) : seedState();
     if (!state || !Array.isArray(state.vendors)) state = seedState();
   } catch (e) { state = seedState(); }
+  function normalizeState() {
+    state.settings = state.settings || { managerName: '', managerContact: '' };
+    state.selectedVendorIds = Array.isArray(state.selectedVendorIds) ? state.selectedVendorIds : [];
+    state.mailSettings = Object.assign({ endpoint: '', apiKey: '', fromName: '', replyTo: '' }, state.mailSettings || {});
+    state.vendors.forEach(function (v) {
+      v.contact = v.contact || { email: '', phone: '', homepage: '', form: '' };
+      v.emailDraft = v.emailDraft || { subject: '', body: '' };
+      v.emailSentAt = v.emailSentAt || '';
+      v.lastEmailError = v.lastEmailError || '';
+    });
+    var ids = {};
+    state.vendors.forEach(function (v) { ids[v.id] = true; });
+    state.selectedVendorIds = state.selectedVendorIds.filter(function (id, i, arr) { return ids[id] && arr.indexOf(id) === i; });
+  }
+  normalizeState();
   function save() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) { toast('저장 실패: ' + e.message); } }
 
   /* --- 주간 조사 공용 데이터 병합 (assets/sourcing-data.js) ---
    * version 이 appliedResearchVersion 보다 클 때만 병합하므로 멱등하다.
    * 운영자 입력 필드(상태/메모/점수/순위/고정/이메일 초안)는 보존하고,
    * 조사 필드는 비어 있지 않은 값만 덮어쓴다. */
-  var OPERATOR_VENDOR_FIELDS = ['stage', 'proposalStatus', 'memo', 'scores', 'rankOrder', 'emailDraft'];
+  var OPERATOR_VENDOR_FIELDS = ['stage', 'proposalStatus', 'memo', 'scores', 'rankOrder', 'emailDraft', 'emailSentAt', 'lastEmailError'];
   function isFilled(v) {
     if (v == null || v === '') return false;
     if (Array.isArray(v)) return v.length > 0;
@@ -185,6 +201,7 @@
   }
   try { mergeResearch(state, window.RUAH_SOURCING_RESEARCH); } catch (e) { /* 병합 실패 시 기존 데이터 유지 */ }
   if (typeof window !== 'undefined') window.__sourcingMergeResearch = mergeResearch;
+  normalizeState();
   save();
 
   function scoreSummary(v) {
@@ -198,6 +215,39 @@
   }
   function sortedVendors() {
     return state.vendors.slice().sort(function (a, b) { return (a.rankOrder || 999) - (b.rankOrder || 999); });
+  }
+  function isSelected(id) { return state.selectedVendorIds.indexOf(id) >= 0; }
+  function vendorCheckbox(v) {
+    return '<label class="inline-flex items-center gap-xs align-middle mr-sm" title="이메일 발송 대상으로 선택">' +
+      '<input type="checkbox" data-select-vendor="' + v.id + '"' + (isSelected(v.id) ? ' checked' : '') +
+      ' aria-label="' + esc(v.company) + ' 선택"></label>';
+  }
+  function hasEmail(v) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String((v.contact && v.contact.email) || '').trim()); }
+  function ensureEmailDraft(v) {
+    if (!v.emailDraft || (!v.emailDraft.subject && !v.emailDraft.body)) {
+      v.emailDraft = generateEmail(v);
+      return true;
+    }
+    return false;
+  }
+  function selectedVendors() {
+    return sortedVendors().filter(function (v) { return isSelected(v.id); });
+  }
+  function getSendTargets(forceResend) {
+    var eligible = [], noEmail = [], alreadySent = [];
+    selectedVendors().forEach(function (v) {
+      ensureEmailDraft(v);
+      if (!hasEmail(v)) noEmail.push(v);
+      else if ((v.emailSentAt || v.proposalStatus === '제안 발송') && !forceResend) alreadySent.push(v);
+      else eligible.push(v);
+    });
+    return { eligible: eligible, noEmail: noEmail, alreadySent: alreadySent };
+  }
+  function mailtoUrl(v) {
+    ensureEmailDraft(v);
+    return 'mailto:' + encodeURIComponent(v.contact.email.trim()) +
+      '?subject=' + encodeURIComponent(v.emailDraft.subject || '') +
+      '&body=' + encodeURIComponent(v.emailDraft.body || '');
   }
   function badge(text, tone) {
     var cls = tone === 'warn' ? 'bg-light-warning-container text-light-on-warning-container'
@@ -215,7 +265,8 @@
     el.innerHTML =
       badge(aiKeyConnected() ? 'AI 조사 키 연결됨' : 'AI 조사 키 미연결', aiKeyConnected() ? 'ok' : 'warn') +
       badge('SNS·쇼핑몰 직접 연동 미연결', 'warn') +
-      badge('주간 조사: 밥이 매주 월요일 오전 9시에 조사해 갱신', 'ok');
+      badge('주간 조사: 밥이 매주 월요일 오전 9시에 조사해 갱신', 'ok') +
+      badge(state.mailSettings.endpoint ? '이메일 발송 서버 연결됨' : '이메일 발송 서버 미연결', state.mailSettings.endpoint ? 'ok' : 'warn');
   }
 
   function renderDashboard() {
@@ -257,7 +308,7 @@
       var s = scoreSummary(v);
       return '<tr class="border-t border-light-outline-variant">' +
         '<td class="px-md py-sm">' + (i + 1) + '</td>' +
-        '<td class="px-md py-sm"><strong>' + esc(v.productName) + '</strong><br><span class="text-light-on-surface-variant">' + esc(v.company) + '</span></td>' +
+        '<td class="px-md py-sm">' + vendorCheckbox(v) + '<strong>' + esc(v.productName) + '</strong><br><span class="text-light-on-surface-variant">' + esc(v.company) + '</span></td>' +
         '<td class="px-md py-sm">' + s.confirmed + ' / ' + s.total + '점<br><span class="text-light-on-surface-variant">자료 충족률 ' + s.fillRate + '%</span></td>' +
         '<td class="px-md py-sm">' + badge(v.stage, v.stage === '우선 제안' ? 'ok' : 'warn') + '</td>' +
         '<td class="px-md py-sm">' + badge(v.verifyStatus, v.verifyStatus === '확인 완료' ? 'ok' : 'warn') + '</td>' +
@@ -300,7 +351,7 @@
       var supplyConfirmed = SUPPLY_ITEMS.filter(function (it) { return v.supply[it[0]] && v.supply[it[0]].status === '확인됨'; }).length;
       return '<tr class="border-t border-light-outline-variant align-top">' +
         '<td class="px-md py-sm"><strong>' + esc(v.productName) + '</strong></td>' +
-        '<td class="px-md py-sm"><button type="button" data-open-vendor="' + v.id + '" class="text-light-primary underline">' + esc(v.company) + '</button><br><span class="text-light-on-surface-variant">' + esc(v.region) + '</span></td>' +
+        '<td class="px-md py-sm">' + vendorCheckbox(v) + '<button type="button" data-open-vendor="' + v.id + '" class="text-light-primary underline">' + esc(v.company) + '</button><br><span class="text-light-on-surface-variant">' + esc(v.region) + '</span></td>' +
         '<td class="px-md py-sm">' + v.roles.map(function (r) { return badge(r, r === '역할 확인 필요' ? 'warn' : ''); }).join(' ') + '</td>' +
         '<td class="px-md py-sm">' + esc(v.origin || '확인 불가') + '</td>' +
         '<td class="px-md py-sm">' + fmtNum(v.metrics.purchases) + (v.metrics.purchasesPeriod ? '<br><span class="text-light-on-surface-variant">' + esc(v.metrics.purchasesPeriod) + '</span>' : '') + '</td>' +
@@ -587,6 +638,7 @@
     if (del) del.addEventListener('click', function () {
       if (!confirm('이 업체를 삭제할까요?')) return;
       state.vendors = state.vendors.filter(function (x) { return x.id !== editingVendorId; });
+      state.selectedVendorIds = state.selectedVendorIds.filter(function (x) { return x !== editingVendorId; });
       save(); closeVendor(); renderAll(); toast('삭제했습니다.');
     });
   }
@@ -730,15 +782,198 @@
     toast('CSV를 내보냈습니다.');
   }
 
+  function renderSelectedEmails() {
+    document.querySelectorAll('.selected-count').forEach(function (el) {
+      el.textContent = '선택 ' + state.selectedVendorIds.length + '곳';
+    });
+    var statusEl = document.getElementById('mail-connection-status');
+    if (statusEl) {
+      statusEl.textContent = state.mailSettings.endpoint ? '발송 서버 연결됨' : '발송 서버 미연결';
+      statusEl.className = 'font-label text-label-md ' + (state.mailSettings.endpoint ? 'text-light-success' : 'text-light-warning');
+    }
+    var listEl = document.getElementById('selected-email-list');
+    if (!listEl) return;
+    var list = selectedVendors();
+    var changed = false;
+    list.forEach(function (v) { if (ensureEmailDraft(v)) changed = true; });
+    if (changed) save();
+    if (!list.length) {
+      listEl.innerHTML = '<p class="font-label text-label-md text-light-on-surface-variant">업체명 앞 체크박스를 선택하면 이메일 초안이 자동으로 생성되어 여기에 표시됩니다.</p>';
+      return;
+    }
+    listEl.innerHTML = list.map(function (v) {
+      var emailOk = hasEmail(v);
+      var contactLine = emailOk
+        ? '수신: ' + esc(v.contact.email)
+        : '이메일 없음 - 전화/문의폼' + (v.contact.phone ? ' · ' + esc(v.contact.phone) : '') +
+          (v.contact.form ? ' · <a class="text-light-primary underline" target="_blank" rel="noopener" href="' + esc(v.contact.form) + '">문의폼</a>' : '');
+      return '<article class="border border-light-outline-variant rounded-md p-md flex flex-col gap-md">' +
+        '<div class="flex flex-wrap items-center gap-sm justify-between">' +
+        '<div>' + vendorCheckbox(v) + '<strong>' + esc(v.company) + '</strong> · ' + esc(v.productName) +
+        '<br><span class="font-label text-label-md ' + (emailOk ? 'text-light-on-surface-variant' : 'text-light-warning') + '">' + contactLine + '</span></div>' +
+        '<div class="flex flex-wrap gap-sm">' + badge(v.proposalStatus, v.proposalStatus === '제안 발송' ? 'ok' : '') +
+        (v.emailSentAt ? badge('발송 ' + v.emailSentAt.slice(0, 16).replace('T', ' '), 'ok') : '') +
+        (!emailOk ? badge('발송 대상 제외', 'warn') : '') + '</div></div>' +
+        (v.lastEmailError ? '<p class="font-label text-label-md text-light-warning">최근 발송 실패: ' + esc(v.lastEmailError) + '</p>' : '') +
+        '<label class="flex flex-col gap-xs"><span class="font-label text-label-md text-light-on-surface-variant">제목</span>' +
+        '<input type="text" data-selected-subject="' + v.id + '" value="' + esc(v.emailDraft.subject) + '" class="px-md py-sm rounded bg-light-surface-container-low border border-light-outline-variant"></label>' +
+        '<label class="flex flex-col gap-xs"><span class="font-label text-label-md text-light-on-surface-variant">본문</span>' +
+        '<textarea rows="8" data-selected-body="' + v.id + '" class="px-md py-sm rounded bg-light-surface-container-low border border-light-outline-variant">' + esc(v.emailDraft.body) + '</textarea></label>' +
+        '</article>';
+    }).join('');
+  }
+
+  function populateMailSettings() {
+    var m = state.mailSettings;
+    document.getElementById('mail-endpoint').value = m.endpoint || '';
+    document.getElementById('mail-api-key').value = m.apiKey || '';
+    document.getElementById('mail-from-name').value = m.fromName || '';
+    document.getElementById('mail-reply-to').value = m.replyTo || '';
+  }
+  function saveMailSettingsFromForm() {
+    state.mailSettings = {
+      endpoint: document.getElementById('mail-endpoint').value.trim(),
+      apiKey: document.getElementById('mail-api-key').value,
+      fromName: document.getElementById('mail-from-name').value.trim(),
+      replyTo: document.getElementById('mail-reply-to').value.trim()
+    };
+    save(); renderBadges(); renderSelectedEmails();
+  }
+
+  var pendingSendTargets = null;
+  function excludedSummary(targets) {
+    var parts = [];
+    if (targets.noEmail.length) parts.push('이메일 없음 제외: ' + targets.noEmail.map(function (v) { return v.company; }).join(', '));
+    if (targets.alreadySent.length) parts.push('이미 발송되어 제외(강제 재발송 체크 시 포함): ' + targets.alreadySent.map(function (v) { return v.company; }).join(', '));
+    return parts;
+  }
+  function showMailtoFallback(targets) {
+    var resultEl = document.getElementById('send-result');
+    var links = targets.eligible.map(function (v) {
+      return '<a href="' + esc(mailtoUrl(v)) + '" class="px-md py-sm rounded bg-light-surface-container-low border border-light-outline-variant font-label text-label-md text-light-primary">' +
+        esc(v.company) + ' 메일 앱으로 열기</a>';
+    }).join('');
+    var excluded = excludedSummary(targets).map(function (x) {
+      return '<p class="font-label text-label-md text-light-on-surface-variant">' + esc(x) + '</p>';
+    }).join('');
+    resultEl.innerHTML =
+      '<div class="border border-light-warning rounded-md p-md flex flex-col gap-md">' +
+      '<strong>발송 서버가 연결되지 않았습니다.</strong>' +
+      '<p class="font-body text-body-md">자동으로 발송되지 않았습니다. 발송 엔드포인트를 설정하거나, 아래 버튼으로 업체별 메일 앱을 열어 직접 보내세요. 메일 앱으로 보낸 경우 진행 상태를 ‘제안 발송’으로 직접 기록해 주세요.</p>' +
+      (links ? '<div class="flex flex-wrap gap-sm">' + links + '</div>' : '<p class="font-label text-label-md text-light-warning">메일 앱으로 열 수 있는 업체가 없습니다.</p>') +
+      excluded + '</div>';
+    resultEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+  function openSendConfirm() {
+    if (!state.selectedVendorIds.length) { toast('먼저 업체를 선택하세요.'); return; }
+    var force = document.getElementById('force-resend').checked;
+    var targets = getSendTargets(force);
+    save();
+    if (!state.mailSettings.endpoint) { showMailtoFallback(targets); return; }
+    if (!targets.eligible.length) {
+      document.getElementById('send-result').innerHTML =
+        '<div class="border border-light-warning rounded-md p-md"><strong>발송할 업체가 없습니다.</strong>' +
+        excludedSummary(targets).map(function (x) { return '<p class="font-label text-label-md">' + esc(x) + '</p>'; }).join('') + '</div>';
+      return;
+    }
+    pendingSendTargets = targets;
+    document.getElementById('send-confirm-body').innerHTML =
+      '<p class="font-body text-body-md">아래 <strong>총 ' + targets.eligible.length + '곳</strong>에 업체별 개별 이메일로 발송합니다.</p>' +
+      targets.eligible.map(function (v) {
+        var summary = String(v.emailDraft.body || '').replace(/\s+/g, ' ').slice(0, 180);
+        return '<article class="border border-light-outline-variant rounded-md p-md flex flex-col gap-xs">' +
+          '<strong>' + esc(v.company) + '</strong><span class="font-label text-label-md text-light-on-surface-variant">' + esc(v.contact.email) + '</span>' +
+          '<span class="font-label text-label-md">제목: ' + esc(v.emailDraft.subject) + '</span>' +
+          '<p class="font-body text-body-md text-light-on-surface-variant">' + esc(summary) + (v.emailDraft.body.length > 180 ? '…' : '') + '</p></article>';
+      }).join('') +
+      excludedSummary(targets).map(function (x) {
+        return '<p class="font-label text-label-md text-light-warning">' + esc(x) + '</p>';
+      }).join('');
+    document.getElementById('send-confirm-modal').classList.remove('hidden');
+  }
+  function closeSendConfirm() {
+    document.getElementById('send-confirm-modal').classList.add('hidden');
+    pendingSendTargets = null;
+  }
+  async function sendSelectedEmails() {
+    if (!pendingSendTargets) return;
+    var targets = pendingSendTargets;
+    var btn = document.getElementById('send-confirm-btn');
+    btn.disabled = true; btn.textContent = '발송 중…';
+    var results = [];
+    for (var i = 0; i < targets.eligible.length; i++) {
+      var v = targets.eligible[i];
+      try {
+        // Apps Script 웹 앱은 CORS 사전 요청을 처리하지 못하므로 text/plain으로 보내고
+        // 토큰은 본문에 담는다 (발송기 코드가 본문의 token을 검사).
+        var res = await fetch(state.mailSettings.endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({
+            token: state.mailSettings.apiKey || '',
+            to: v.contact.email.trim(),
+            subject: v.emailDraft.subject,
+            body: v.emailDraft.body,
+            fromName: state.mailSettings.fromName || state.settings.managerName || '밥상충전소',
+            replyTo: state.mailSettings.replyTo || ''
+          })
+        });
+        var resText = '';
+        try { resText = await res.text(); } catch (e) { /* 본문 없음 */ }
+        if (!res.ok) {
+          throw new Error('HTTP ' + res.status + (resText ? ' · ' + resText.slice(0, 200) : ''));
+        }
+        var resJson = null;
+        try { resJson = JSON.parse(resText); } catch (e) { /* JSON이 아니면 성공으로 간주하지 않음 */ }
+        if (!resJson || resJson.ok !== true) {
+          throw new Error((resJson && resJson.error) || '발송 서버 응답을 확인하지 못했습니다.');
+        }
+        v.proposalStatus = '제안 발송';
+        v.emailSentAt = new Date().toISOString();
+        v.lastEmailError = '';
+        results.push({ vendor: v, ok: true, message: '발송 성공' });
+      } catch (err) {
+        v.lastEmailError = (err && err.message) ? err.message : '발송 실패';
+        results.push({ vendor: v, ok: false, message: v.lastEmailError });
+      }
+      save();
+    }
+    btn.disabled = false; btn.textContent = '확인하고 발송';
+    closeSendConfirm();
+    renderAll();
+    var okCount = results.filter(function (r) { return r.ok; }).length;
+    document.getElementById('send-result').innerHTML =
+      '<div class="border border-light-outline-variant rounded-md p-md flex flex-col gap-sm">' +
+      '<strong>발송 결과: 성공 ' + okCount + '곳 · 실패 ' + (results.length - okCount) + '곳</strong>' +
+      results.map(function (r) {
+        return '<p class="font-label text-label-md ' + (r.ok ? 'text-light-success' : 'text-light-warning') + '">' +
+          esc(r.vendor.company) + ' — ' + esc(r.message) + (r.ok ? ' · 상태를 ‘제안 발송’으로 변경했습니다.' : ' · 상태는 유지했습니다.') + '</p>';
+      }).join('') +
+      excludedSummary(targets).map(function (x) {
+        return '<p class="font-label text-label-md text-light-on-surface-variant">' + esc(x) + '</p>';
+      }).join('') + '</div>';
+    toast('이메일 발송이 끝났습니다. 성공 ' + okCount + '곳, 실패 ' + (results.length - okCount) + '곳');
+  }
+  if (typeof window !== 'undefined') {
+    window.__sourcingMail = { getSendTargets: getSendTargets, ensureEmailDraft: ensureEmailDraft, mailtoUrl: mailtoUrl, hasEmail: hasEmail };
+  }
+
   function renderAll() {
-    renderBadges(); renderDashboard(); renderCompare(); renderProposal(); renderHistory(); renderSettings();
+    renderBadges(); renderDashboard(); renderCompare(); renderProposal(); renderSelectedEmails(); renderHistory(); renderSettings();
   }
 
   document.addEventListener('DOMContentLoaded', function () {
     var stageSel = document.getElementById('compare-stage-filter');
     stageSel.innerHTML = '<option value="">평가 단계 전체</option>' + STAGES.map(function (s) { return '<option>' + s + '</option>'; }).join('');
     document.getElementById('research-period').value = state.periodDays;
+    populateMailSettings();
     renderManualForm(); renderManualLinks(); renderAll();
+    document.getElementById('mail-settings-save-btn').addEventListener('click', function () { saveMailSettingsFromForm(); toast('발송 설정을 저장했습니다.'); });
+    document.getElementById('send-selected-btn').addEventListener('click', function () { saveMailSettingsFromForm(); openSendConfirm(); });
+    document.getElementById('send-confirm-btn').addEventListener('click', sendSelectedEmails);
+    document.getElementById('send-confirm-cancel').addEventListener('click', closeSendConfirm);
+    document.getElementById('send-confirm-close').addEventListener('click', closeSendConfirm);
+    document.getElementById('send-confirm-modal').addEventListener('click', function (e) { if (e.target === this) closeSendConfirm(); });
 
     document.getElementById('research-keyword').addEventListener('input', renderManualLinks);
     document.getElementById('research-run-btn').addEventListener('click', runResearch);
@@ -777,7 +1012,12 @@
 
     document.body.addEventListener('click', function (e) {
       var t = e.target.closest('button'); if (!t) return;
-      if (t.dataset.openVendor) openVendor(t.dataset.openVendor);
+      if (t.dataset.selectAll !== undefined) {
+        state.selectedVendorIds = state.vendors.map(function (v) { return v.id; });
+        state.vendors.forEach(ensureEmailDraft); save(); renderAll(); toast('전체 업체를 선택하고 이메일 초안을 생성했습니다.');
+      } else if (t.dataset.clearSelection !== undefined) {
+        state.selectedVendorIds = []; save(); renderAll(); toast('선택을 해제했습니다. 생성된 초안은 보존됩니다.');
+      } else if (t.dataset.openVendor) openVendor(t.dataset.openVendor);
       else if (t.dataset.pinProduct) {
         var p = state.products.find(function (x) { return x.id === t.dataset.pinProduct; });
         if (p) { p.pinned = !p.pinned; save(); renderAll(); }
@@ -825,12 +1065,34 @@
     });
     document.body.addEventListener('change', function (e) {
       var t = e.target;
-      if (t.dataset && t.dataset.proposalStatus) {
+      if (t.dataset && t.dataset.selectVendor) {
+        var sv = state.vendors.find(function (x) { return x.id === t.dataset.selectVendor; });
+        if (t.checked) {
+          if (!isSelected(t.dataset.selectVendor)) state.selectedVendorIds.push(t.dataset.selectVendor);
+          if (sv) ensureEmailDraft(sv);
+        } else {
+          state.selectedVendorIds = state.selectedVendorIds.filter(function (x) { return x !== t.dataset.selectVendor; });
+        }
+        save(); renderAll();
+        if (t.checked && sv) toast(sv.company + ' 이메일 초안을 생성했습니다.');
+      } else if (t.dataset && t.dataset.proposalStatus) {
         var v = state.vendors.find(function (x) { return x.id === t.dataset.proposalStatus; });
         if (v) { v.proposalStatus = t.value; save(); toast('진행 상태를 저장했습니다.'); }
       }
     });
 
+    document.body.addEventListener('input', function (e) {
+      var t = e.target;
+      if (!t.dataset) return;
+      var id = t.dataset.selectedSubject || t.dataset.selectedBody;
+      if (!id) return;
+      var v = state.vendors.find(function (x) { return x.id === id; });
+      if (!v) return;
+      ensureEmailDraft(v);
+      if (t.dataset.selectedSubject) v.emailDraft.subject = t.value;
+      if (t.dataset.selectedBody) v.emailDraft.body = t.value;
+      save();
+    });
     document.getElementById('email-generate-btn').addEventListener('click', function () {
       var v = state.vendors.find(function (x) { return x.id === document.getElementById('email-vendor-select').value; });
       if (!v) { toast('업체를 먼저 선택하세요.'); return; }
@@ -838,7 +1100,7 @@
       v.emailDraft = draft; save();
       document.getElementById('email-subject').value = draft.subject;
       document.getElementById('email-body').value = draft.body;
-      toast('이메일 초안을 생성했습니다. 자동 발송은 되지 않습니다.');
+      renderSelectedEmails(); toast('이메일 초안을 생성했습니다.');
     });
     ['email-subject', 'email-body'].forEach(function (id) {
       document.getElementById(id).addEventListener('input', function () {
