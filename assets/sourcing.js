@@ -904,10 +904,12 @@
     for (var i = 0; i < targets.eligible.length; i++) {
       var v = targets.eligible[i];
       try {
-        // Apps Script 웹 앱은 CORS 사전 요청을 처리하지 못하므로 text/plain으로 보내고
-        // 토큰은 본문에 담는다 (발송기 코드가 본문의 token을 검사).
-        var res = await fetch(state.mailSettings.endpoint, {
+        // Apps Script 웹 앱은 브라우저 CORS 제한으로 응답을 읽을 수 없어
+        // no-cors로 요청만 전송한다. 토큰은 본문에 담고 발송기가 검사한다.
+        // 응답을 읽지 못하므로 성공 확정 대신 '발송 요청 전송됨'으로 기록한다.
+        await fetch(state.mailSettings.endpoint, {
           method: 'POST',
+          mode: 'no-cors',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify({
             token: state.mailSettings.apiKey || '',
@@ -918,20 +920,10 @@
             replyTo: state.mailSettings.replyTo || ''
           })
         });
-        var resText = '';
-        try { resText = await res.text(); } catch (e) { /* 본문 없음 */ }
-        if (!res.ok) {
-          throw new Error('HTTP ' + res.status + (resText ? ' · ' + resText.slice(0, 200) : ''));
-        }
-        var resJson = null;
-        try { resJson = JSON.parse(resText); } catch (e) { /* JSON이 아니면 성공으로 간주하지 않음 */ }
-        if (!resJson || resJson.ok !== true) {
-          throw new Error((resJson && resJson.error) || '발송 서버 응답을 확인하지 못했습니다.');
-        }
         v.proposalStatus = '제안 발송';
         v.emailSentAt = new Date().toISOString();
         v.lastEmailError = '';
-        results.push({ vendor: v, ok: true, message: '발송 성공' });
+        results.push({ vendor: v, ok: true, message: '발송 요청 전송됨 (Gmail 보낸편지함에서 확인)' });
       } catch (err) {
         v.lastEmailError = (err && err.message) ? err.message : '발송 실패';
         results.push({ vendor: v, ok: false, message: v.lastEmailError });
@@ -944,7 +936,7 @@
     var okCount = results.filter(function (r) { return r.ok; }).length;
     document.getElementById('send-result').innerHTML =
       '<div class="border border-light-outline-variant rounded-md p-md flex flex-col gap-sm">' +
-      '<strong>발송 결과: 성공 ' + okCount + '곳 · 실패 ' + (results.length - okCount) + '곳</strong>' +
+      '<strong>발송 결과: 요청 전송 ' + okCount + '곳 · 실패 ' + (results.length - okCount) + '곳</strong>' +
       results.map(function (r) {
         return '<p class="font-label text-label-md ' + (r.ok ? 'text-light-success' : 'text-light-warning') + '">' +
           esc(r.vendor.company) + ' — ' + esc(r.message) + (r.ok ? ' · 상태를 ‘제안 발송’으로 변경했습니다.' : ' · 상태는 유지했습니다.') + '</p>';
