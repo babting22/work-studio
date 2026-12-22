@@ -22,6 +22,7 @@ function doPost(e) {
     const data = JSON.parse(e.postData.contents || '{}');
 
     if (!data.token || data.token !== SECRET_TOKEN) {
+      Logger.log('거부: 토큰 불일치');
       return jsonResponse({ ok: false, error: '인증 토큰이 일치하지 않습니다.' });
     }
 
@@ -40,7 +41,9 @@ function doPost(e) {
     if (data.fromName) options.name = String(data.fromName);
     if (data.replyTo) options.replyTo = String(data.replyTo);
 
+    Logger.log('발송 시도: ' + to);
     GmailApp.sendEmail(to, subject, body, options);
+    Logger.log('발송 완료: ' + to);
 
     return jsonResponse({ ok: true, to: to, sentAt: new Date().toISOString() });
   } catch (err) {
@@ -56,4 +59,11 @@ function jsonResponse(obj) {
   return ContentService
     .createTextOutput(JSON.stringify(obj))
     .setMimeType(ContentService.MimeType.JSON);
+}
+
+/** 편집기에서 이 함수를 실행하면 본인 계정으로 테스트 메일을 보내 권한을 확인합니다. */
+function testSend() {
+  const me = Session.getActiveUser().getEmail();
+  GmailApp.sendEmail(me, '[밥상충전소] 발송기 테스트', '이 메일이 보이면 발송 권한이 정상입니다.');
+  Logger.log('테스트 발송 완료: ' + me);
 }
