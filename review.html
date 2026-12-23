@@ -137,6 +137,65 @@
           </div>
         </section>
 
+        <!-- 0. External Finished Video Upload -->
+        <section class="p-lg rounded-md bg-light-surface-container-lowest border border-light-outline-variant flex flex-col gap-md">
+          <div>
+            <h2 class="font-title text-title-md text-light-on-surface">완성 영상 업로드 (외부 제작 숏폼 등록)</h2>
+            <p class="font-label text-label-sm text-light-on-surface-variant">이미 완성된 MP4를 올리면 검수 대기 항목으로 등록됩니다. 아래 검수 카드에서 채널을 확인하고 <strong>[최종 승인 · 자동 발행]</strong>을 누르면 PC 워커가 발행합니다.</p>
+          </div>
+
+          <form id="ext-upload-form" class="grid grid-cols-1 md:grid-cols-12 gap-sm">
+            <div class="md:col-span-12">
+              <div id="ext-dropzone" class="p-lg rounded-md border-2 border-dashed border-light-outline-variant bg-light-surface-container-low text-center flex flex-col items-center gap-xs cursor-pointer hover:border-light-primary transition-colors" role="button" tabindex="0" aria-label="MP4 파일 선택">
+                <span class="material-symbols-outlined text-[36px] text-light-primary" aria-hidden="true">upload_file</span>
+                <span id="ext-file-label" class="font-label text-label-md text-light-on-surface">MP4 파일을 여기에 끌어다 놓거나 클릭해서 선택하세요</span>
+                <span class="font-label text-label-sm text-light-on-surface-variant">세로 9:16 숏폼 권장 · 파일은 Firebase Storage에 저장됩니다</span>
+              </div>
+              <input id="ext-video-file" type="file" accept="video/mp4,.mp4" class="hidden">
+            </div>
+            <div class="md:col-span-5 flex flex-col gap-1">
+              <label for="ext-title" class="font-label text-label-sm text-light-on-surface-variant">제목 (필수)</label>
+              <input id="ext-title" type="text" required placeholder="예: 메리 크리스마스! 밥충이가 전하는 성탄 인사" class="w-full px-md py-sm rounded bg-light-surface-container-low border border-light-outline-variant font-body text-body-md text-light-on-surface focus:outline-none focus:border-light-primary">
+            </div>
+            <div class="md:col-span-4 flex flex-col gap-1">
+              <label for="ext-tags" class="font-label text-label-sm text-light-on-surface-variant">해시태그 (공백 구분)</label>
+              <input id="ext-tags" type="text" placeholder="#밥상충전소 #밥충이" class="w-full px-md py-sm rounded bg-light-surface-container-low border border-light-outline-variant font-body text-body-md text-light-on-surface focus:outline-none focus:border-light-primary">
+            </div>
+            <div class="md:col-span-3 flex flex-col gap-1">
+              <label for="ext-privacy" class="font-label text-label-sm text-light-on-surface-variant">공개 범위</label>
+              <select id="ext-privacy" class="w-full px-md py-sm rounded bg-light-surface-container-low border border-light-outline-variant font-body text-body-md text-light-on-surface focus:outline-none focus:border-light-primary">
+                <option value="public" selected>전체 공개 (즉시 발행 · 기본)</option>
+                <option value="unlisted">일부공개 / 비공개 (안전 테스트)</option>
+              </select>
+            </div>
+            <div class="md:col-span-12 flex flex-col gap-1">
+              <label for="ext-desc" class="font-label text-label-sm text-light-on-surface-variant">게시 설명</label>
+              <textarea id="ext-desc" rows="2" placeholder="게시 설명을 입력하세요 (비우면 제목과 자사몰 링크가 들어갑니다)" class="w-full px-md py-sm rounded bg-light-surface-container-low border border-light-outline-variant font-body text-body-md text-light-on-surface focus:outline-none focus:border-light-primary"></textarea>
+            </div>
+            <div class="md:col-span-9 flex flex-wrap items-center gap-sm">
+              <span class="font-label text-label-sm text-light-on-surface-variant font-bold">발행 채널:</span>
+              <label class="inline-flex items-center gap-1.5 px-sm py-1 rounded border border-light-outline-variant bg-light-surface-container-low cursor-pointer font-label text-label-sm text-light-on-surface"><input type="checkbox" name="ext-channel" value="youtube" checked class="rounded text-light-primary focus:ring-light-primary"><span>▶ YouTube Shorts</span></label>
+              <label class="inline-flex items-center gap-1.5 px-sm py-1 rounded border border-light-outline-variant bg-light-surface-container-low cursor-pointer font-label text-label-sm text-light-on-surface"><input type="checkbox" name="ext-channel" value="instagram" checked class="rounded text-light-primary focus:ring-light-primary"><span>◎ Instagram Reels</span></label>
+              <label class="inline-flex items-center gap-1.5 px-sm py-1 rounded border border-light-outline-variant bg-light-surface-container-low cursor-pointer font-label text-label-sm text-light-on-surface"><input type="checkbox" name="ext-channel" value="tiktok" checked class="rounded text-light-primary focus:ring-light-primary"><span>♪ TikTok</span></label>
+              <label class="inline-flex items-center gap-1.5 px-sm py-1 rounded border border-light-outline-variant bg-light-surface-container-low cursor-pointer font-label text-label-sm text-light-on-surface"><input type="checkbox" name="ext-channel" value="facebook" checked class="rounded text-light-primary focus:ring-light-primary"><span>f Facebook Reels</span></label>
+              <label class="inline-flex items-center gap-1.5 px-sm py-1 rounded border border-light-outline-variant bg-light-surface-container-low cursor-pointer font-label text-label-sm text-light-on-surface"><input type="checkbox" name="ext-channel" value="naver_blog" class="rounded text-light-primary focus:ring-light-primary"><span>N 네이버 블로그</span></label>
+            </div>
+            <div class="md:col-span-3 flex flex-col justify-end">
+              <button type="submit" id="ext-upload-btn" class="w-full inline-flex items-center justify-center gap-xs px-md py-sm rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container font-label text-label-lg transition-colors disabled:opacity-50">
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">cloud_upload</span>
+                <span id="ext-upload-btn-label">영상 업로드 · 검수 등록</span>
+              </button>
+            </div>
+            <div class="md:col-span-12 hidden" id="ext-progress-wrap">
+              <div class="w-full h-2 rounded-full bg-light-surface-container overflow-hidden">
+                <div id="ext-progress-bar" class="h-full bg-light-primary transition-all" style="width:0%"></div>
+              </div>
+              <p id="ext-progress-label" class="font-label text-label-sm text-light-on-surface-variant mt-xs">업로드 준비 중…</p>
+            </div>
+            <p id="ext-upload-status" role="status" aria-live="polite" class="md:col-span-12 hidden font-body text-body-sm"></p>
+          </form>
+        </section>
+
         <!-- 1. One-Click Full Auto Production Trigger -->
         <section class="p-lg rounded-md bg-light-surface-container-lowest border border-light-outline-variant flex flex-col gap-md">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-xs">
