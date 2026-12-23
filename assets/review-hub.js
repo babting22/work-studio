@@ -607,6 +607,132 @@
     }
   }
 
+
+  // 파일 업로드와 URL 등록이 같은 필드로 검수 항목을 만들도록 공유한다.
+  // 동기화 실패 시 사유 문자열을 반환하고, 성공하면 빈 문자열을 반환한다.
+  async function registerExternalVideo({ title, selectedChannels, videoUrl, fileName, storagePath, fileSize, summary }) {
+    const m = readMeta();
+    const maxT = (m.tasks || []).reduce((mx, t) => Math.max(mx, Number(t.no) || 0), 0);
+    const maxL = (m.agentLogs || []).reduce((mx, l) => Math.max(mx, Number(l.no) || 0), 0);
+    const nextNo = Math.max(Number(m.lastSeqNo) || 0, maxT, maxL) + 1;
+    m.lastSeqNo = nextNo;
+    const nowIso = new Date().toISOString();
+    const nowLbl = nowKstLabel();
+    const todayKst = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+    const item = {
+      id: `rev_ext_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+      taskNo: nextNo,
+      productName: title,
+      summary,
+      status: 'pending_review',
+      source: 'external_upload',
+      selectedChannels,
+      publishTitle: title,
+      publishTags: ($('#ext-tags')?.value || '').trim() || '#밥상충전소 #밥충이',
+      publishDesc: ($('#ext-desc')?.value || '').trim() || `${title}\n구매 바로가기: https://ruahfnb848.flexg.shop/`,
+      privacy: $('#ext-privacy')?.value || 'public',
+      naverBlogMode: 'publish',
+      externalVideoUrl: videoUrl,
+      externalVideoPath: storagePath || '',
+      externalVideoName: fileName,
+      externalVideoSize: fileSize || 0,
+      files: {
+        shortsVideoName: fileName,
+        shortsDriveUrl: videoUrl
+      },
+      createdAt: nowIso,
+      createdLabel: nowLbl
+    };
+    m.reviewQueue.unshift(item);
+    m.agentLogs = [
+      {
+        id: `ext_upload_${item.id}`,
+        no: nextNo,
+        kind: 'external_upload',
+        status: 'done',
+        summary: `[완성 영상 업로드] ${title} — 검수 대기 등록 (${selectedChannels.length}개 채널 선택)`,
+        links: [{ label: '검수·발행실', href: 'review.html' }],
+        at: nowLbl,
+        iso: nowIso,
+        reportedAt: nowIso,
+        reportedDateKst: todayKst
+      },
+      ...(m.agentLogs || [])
+    ].slice(0, 80);
+    saveMeta(m);
+
+    if (window.RuahWorkspaceSync?.pushKeyNow) {
+      const pushRes = await window.RuahWorkspaceSync.pushKeyNow(META_KEY);
+      if (!pushRes || !pushRes.ok) {
+        return ` 다만 클라우드 동기화에 실패했습니다(${pushRes?.error || '사유 미확인'}). 항목은 이 브라우저에 저장됐으니, 연결 후 새로고침으로 동기화를 확인해 주세요.`;
+      }
+    }
+    return '';
+  }
+
+  function readExtFormBasics() {
+    const title = ($('#ext-title')?.value || '').trim();
+    const selectedChannels = Array.from(document.querySelectorAll('input[name="ext-channel"]:checked')).map(c => c.value);
+    return { title, selectedChannels };
+  }
+
+  function resetExtForm() {
+    extSelectedFile = null;
+    const fileInput = $('#ext-video-file');
+    if (fileInput) fileInput.value = '';
+    const urlInput = $('#ext-video-url');
+    if (urlInput) urlInput.value = '';
+    const label = $('#ext-file-label');
+    if (label) label.textContent = 'MP4 파일을 여기에 끌어다 놓거나 클릭해서 선택하세요';
+    const titleInput = $('#ext-title');
+    if (titleInput) titleInput.value = '';
+    const descInput = $('#ext-desc');
+    if (descInput) descInput.value = '';
+  }
+
+  async function handleExtUrlRegister() {
+    if (extUploading) return;
+    const { title, selectedChannels } = readExtFormBasics();
+    const rawUrl = ($('#ext-video-url')?.value || '').trim();
+    if (!rawUrl) { setExtStatus('영상 URL을 입력해 주세요.', true); return; }
+    let parsed;
+    try { parsed = new URL(rawUrl); } catch { setExtStatus('올바른 URL 형식이 아닙니다. https://로 시작하는 MP4 주소를 입력해 주세요.', true); return; }
+    if (!/^https?:$/.test(parsed.protocol) || !/\.mp4$/i.test(parsed.pathname)) {
+      setExtStatus('http(s) 주소이면서 .mp4로 끝나는 공개 영상 URL만 등록할 수 있습니다.', true);
+      return;
+    }
+    if (!title) { setExtStatus('제목을 입력해 주세요.', true); return; }
+    if (!selectedChannels.length) { setExtStatus('발행할 채널을 최소 1개 이상 선택해 주세요.', true); return; }
+
+    let fileName = 'video.mp4';
+    try { fileName = decodeURIComponent(parsed.pathname.split('/').filter(Boolean).pop() || fileName); } catch { /* 파일명 기본값 유지 */ }
+
+    const btn = $('#ext-url-btn');
+    extUploading = true;
+    if (btn) btn.disabled = true;
+    setExtStatus('', false);
+    try {
+      const syncNote = await registerExternalVideo({
+        title,
+        selectedChannels,
+        videoUrl: rawUrl,
+        fileName,
+        storagePath: '',
+        fileSize: 0,
+        summary: '외부 완성 영상 URL로 등록된 숏폼입니다.'
+      });
+      setExtStatus(`✅ "${title}" 영상을 URL로 검수 대기 항목에 등록했습니다. 아래 카드에서 [최종 승인 · 자동 발행]을 누르면 PC 워커가 발행합니다.${syncNote}`, Boolean(syncNote));
+      showToast(`🎬 "${title}" 검수 대기 등록 완료!`);
+      resetExtForm();
+    } catch (err) {
+      console.error('[완성 영상 URL 등록]', err);
+      setExtStatus(`⚠️ URL 등록에 실패했습니다: ${err?.message || '알 수 없는 오류'}`, true);
+    } finally {
+      extUploading = false;
+      if (btn) btn.disabled = false;
+    }
+  }
+
   async function handleExtUpload(e) {
     e.preventDefault();
     if (extUploading) return;
@@ -646,80 +772,24 @@
       });
 
       // 업로드 성공 후에만 검수 항목을 만든다.
-      const m = readMeta();
-      const maxT = (m.tasks || []).reduce((mx, t) => Math.max(mx, Number(t.no) || 0), 0);
-      const maxL = (m.agentLogs || []).reduce((mx, l) => Math.max(mx, Number(l.no) || 0), 0);
-      const nextNo = Math.max(Number(m.lastSeqNo) || 0, maxT, maxL) + 1;
-      m.lastSeqNo = nextNo;
-      const nowIso = new Date().toISOString();
-      const nowLbl = nowKstLabel();
-      const todayKst = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
-      const item = {
-        id: `rev_ext_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
-        taskNo: nextNo,
-        productName: title,
-        summary: '외부 완성 영상 업로드로 등록된 숏폼입니다.',
-        status: 'pending_review',
-        source: 'external_upload',
+      const syncNote = await registerExternalVideo({
+        title,
         selectedChannels,
-        publishTitle: title,
-        publishTags: ($('#ext-tags')?.value || '').trim() || '#밥상충전소 #밥충이',
-        publishDesc: ($('#ext-desc')?.value || '').trim() || `${title}\n구매 바로가기: https://ruahfnb848.flexg.shop/`,
-        privacy: $('#ext-privacy')?.value || 'public',
-        naverBlogMode: 'publish',
-        externalVideoUrl: downloadUrl,
-        externalVideoPath: storagePath,
-        externalVideoName: file.name,
-        externalVideoSize: file.size,
-        files: {
-          shortsVideoName: file.name,
-          shortsDriveUrl: downloadUrl
-        },
-        createdAt: nowIso,
-        createdLabel: nowLbl
-      };
-      m.reviewQueue.unshift(item);
-      m.agentLogs = [
-        {
-          id: `ext_upload_${item.id}`,
-          no: nextNo,
-          kind: 'external_upload',
-          status: 'done',
-          summary: `[완성 영상 업로드] ${title} — 검수 대기 등록 (${selectedChannels.length}개 채널 선택)`,
-          links: [{ label: '검수·발행실', href: 'review.html' }],
-          at: nowLbl,
-          iso: nowIso,
-          reportedAt: nowIso,
-          reportedDateKst: todayKst
-        },
-        ...(m.agentLogs || [])
-      ].slice(0, 80);
-      saveMeta(m);
-
-      let syncNote = '';
-      if (window.RuahWorkspaceSync?.pushKeyNow) {
-        const pushRes = await window.RuahWorkspaceSync.pushKeyNow(META_KEY);
-        if (!pushRes || !pushRes.ok) {
-          syncNote = ` 다만 클라우드 동기화에 실패했습니다(${pushRes?.error || '사유 미확인'}). 항목은 이 브라우저에 저장됐으니, 연결 후 새로고침으로 동기화를 확인해 주세요.`;
-        }
-      }
+        videoUrl: downloadUrl,
+        fileName: file.name,
+        storagePath,
+        fileSize: file.size,
+        summary: '외부 완성 영상 업로드로 등록된 숏폼입니다.'
+      });
 
       setExtProgress(100, '업로드 완료 · 검수 대기 등록됨');
       setExtStatus(`✅ "${title}" 영상을 업로드하고 검수 대기 항목으로 등록했습니다. 아래 카드에서 [최종 승인 · 자동 발행]을 누르면 PC 워커가 발행합니다.${syncNote}`, Boolean(syncNote));
       showToast(`🎬 "${title}" 검수 대기 등록 완료!`);
-      extSelectedFile = null;
-      const fileInput = $('#ext-video-file');
-      if (fileInput) fileInput.value = '';
-      const label = $('#ext-file-label');
-      if (label) label.textContent = 'MP4 파일을 여기에 끌어다 놓거나 클릭해서 선택하세요';
-      const titleInput = $('#ext-title');
-      if (titleInput) titleInput.value = '';
-      const descInput = $('#ext-desc');
-      if (descInput) descInput.value = '';
+      resetExtForm();
     } catch (err) {
       console.error('[완성 영상 업로드]', err);
       setExtProgress(0, '업로드 실패');
-      setExtStatus(`⚠️ ${describeStorageError(err)} 검수 항목은 만들지 않았습니다.`, true);
+      setExtStatus(`⚠️ ${describeStorageError(err)} 검수 항목은 만들지 않았습니다. 영상 파일이 공개 URL에 있다면 위 '영상 URL' 칸에 주소를 넣고 [URL로 검수 등록]으로 대신 등록할 수 있습니다.`, true);
       showToast('⚠️ 영상 업로드에 실패했습니다. 사유를 확인해 주세요.');
     } finally {
       extUploading = false;
@@ -748,6 +818,8 @@
     }));
     dropzone.addEventListener('drop', e => pickExtFile(e.dataTransfer?.files?.[0] || null));
     form.addEventListener('submit', handleExtUpload);
+    const urlBtn = $('#ext-url-btn');
+    if (urlBtn) urlBtn.addEventListener('click', handleExtUrlRegister);
   }
 
   function renderAll() {

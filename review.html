@@ -153,6 +153,16 @@
               </div>
               <input id="ext-video-file" type="file" accept="video/mp4,.mp4" class="hidden">
             </div>
+            <div class="md:col-span-9 flex flex-col gap-1">
+              <label for="ext-video-url" class="font-label text-label-sm text-light-on-surface-variant">또는 영상 URL로 등록 (공개 MP4 주소)</label>
+              <input id="ext-video-url" type="url" placeholder="https://…/video.mp4" class="w-full px-md py-sm rounded bg-light-surface-container-low border border-light-outline-variant font-body text-body-md text-light-on-surface focus:outline-none focus:border-light-primary">
+            </div>
+            <div class="md:col-span-3 flex flex-col justify-end">
+              <button type="button" id="ext-url-btn" class="w-full inline-flex items-center justify-center gap-xs px-md py-sm rounded bg-light-secondary text-light-on-secondary hover:opacity-90 font-label text-label-lg transition-opacity disabled:opacity-50">
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">link</span>
+                <span>URL로 검수 등록</span>
+              </button>
+            </div>
             <div class="md:col-span-5 flex flex-col gap-1">
               <label for="ext-title" class="font-label text-label-sm text-light-on-surface-variant">제목 (필수)</label>
               <input id="ext-title" type="text" required placeholder="예: 메리 크리스마스! 밥충이가 전하는 성탄 인사" class="w-full px-md py-sm rounded bg-light-surface-container-low border border-light-outline-variant font-body text-body-md text-light-on-surface focus:outline-none focus:border-light-primary">
