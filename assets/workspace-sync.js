@@ -377,7 +377,7 @@
 
   /* ── Cloud Payload Size Guard (< 910 KB for Firestore 1 MiB limit) ── */
   function trimPayloadForFirestore(storageKey, rawJson) {
-    if (utf8ByteLength(rawJson) <= MAX_CLOUD_BYTES) return rawJson;
+    if (utf8ByteLength(rawJson) <= MAX_CLOUD_BYTES) return { payload: rawJson, strippedMedia: false };
     try {
       const parsed = JSON.parse(rawJson);
 
@@ -390,24 +390,24 @@
           return copy;
         });
       }
-      if (Array.isArray(parsed.images)) {
-        parsed.images = parsed.images.map(img => {
-          const copy = { ...img };
-          delete copy.originalSrc;
-          return copy;
-        });
-      }
-      if (parsed.topic && Array.isArray(parsed.topic.images)) {
-        parsed.topic.images = parsed.topic.images.map(img => {
-          const copy = { ...img };
-          delete copy.originalSrc;
-          return copy;
-        });
-      }
+      const stripOriginalSrc = arr => arr.map(img => {
+        if (!img || typeof img !== 'object') return img;
+        const copy = { ...img };
+        delete copy.originalSrc;
+        return copy;
+      });
+      if (Array.isArray(parsed.images)) parsed.images = stripOriginalSrc(parsed.images);
+      if (parsed.topic && Array.isArray(parsed.topic.images)) parsed.topic.images = stripOriginalSrc(parsed.topic.images);
+      if (parsed.product && Array.isArray(parsed.product.images)) parsed.product.images = stripOriginalSrc(parsed.product.images);
       let next = JSON.stringify(parsed);
-      if (utf8ByteLength(next) <= MAX_CLOUD_BYTES) return next;
+      if (utf8ByteLength(next) <= MAX_CLOUD_BYTES) return { payload: next, strippedMedia: false };
 
-      // Step 2: Strip generated images from detail_draft sections if still too large
+      // Step 2: Strip generated images from detail_draft sections & labelPhoto if still too large
+      if (parsed.labelPhoto && /^data:image\//i.test(parsed.labelPhoto)) {
+        parsed.labelPhoto = '';
+        next = JSON.stringify(parsed);
+        if (utf8ByteLength(next) <= MAX_CLOUD_BYTES) return { payload: next, strippedMedia: true };
+      }
       if (parsed.sections && typeof parsed.sections === 'object') {
         for (const secKey of Object.keys(parsed.sections)) {
           if (parsed.sections[secKey]?.generatedImage) {
@@ -415,34 +415,56 @@
           }
         }
         next = JSON.stringify(parsed);
-        if (utf8ByteLength(next) <= MAX_CLOUD_BYTES) return next;
+        if (utf8ByteLength(next) <= MAX_CLOUD_BYTES) return { payload: next, strippedMedia: true };
       }
 
-      // Step 2.5: For topic_blog_draft, if topic.images dataUrls exceed 910 KB, replace src with origUrl where available
-      if (parsed.topic && Array.isArray(parsed.topic.images)) {
-        parsed.topic.images = parsed.topic.images.map(img => {
-          if (!img || typeof img !== 'object') return img;
-          const copy = { ...img };
-          if (copy.origUrl && /^https?:\/\//i.test(copy.origUrl)) {
-            copy.src = copy.origUrl;
+      // Step 2.5: Replace heavy base64 src with HTTP origUrl wherever available (preserves full remote images!)
+      const preferOrigUrl = arr => arr.map(img => {
+        if (!img || typeof img !== 'object') return img;
+        const copy = { ...img };
+        if (copy.origUrl && /^https?:\/\//i.test(copy.origUrl)) {
+          copy.src = copy.origUrl;
+        }
+        return copy;
+      });
+      if (parsed.topic && Array.isArray(parsed.topic.images)) parsed.topic.images = preferOrigUrl(parsed.topic.images);
+      if (parsed.product && Array.isArray(parsed.product.images)) parsed.product.images = preferOrigUrl(parsed.product.images);
+      if (Array.isArray(parsed.images)) parsed.images = preferOrigUrl(parsed.images);
+      next = JSON.stringify(parsed);
+      if (utf8ByteLength(next) <= MAX_CLOUD_BYTES) return { payload: next, strippedMedia: false };
+
+      // Step 2.6: Progressively clear heaviest base64 `src` fields from the tail while preserving all image metadata & text!
+      const stripDataUrlsTailFirst = arr => {
+        if (!Array.isArray(arr)) return false;
+        for (let i = arr.length - 1; i >= 0; i--) {
+          const im = arr[i];
+          if (im && typeof im === 'object' && typeof im.src === 'string' && /^data:image\//i.test(im.src)) {
+            arr[i] = { ...im, src: '', _cloudStripped: true };
+            next = JSON.stringify(parsed);
+            if (utf8ByteLength(next) <= MAX_CLOUD_BYTES) return true;
           }
-          return copy;
-        });
-        next = JSON.stringify(parsed);
-        if (utf8ByteLength(next) <= MAX_CLOUD_BYTES) return next;
-      }
+        }
+        return false;
+      };
+      if (parsed.topic && stripDataUrlsTailFirst(parsed.topic.images)) return { payload: next, strippedMedia: true };
+      if (parsed.product && stripDataUrlsTailFirst(parsed.product.images)) return { payload: next, strippedMedia: true };
+      if (stripDataUrlsTailFirst(parsed.images)) return { payload: next, strippedMedia: true };
 
-      // Step 3: Keep at most 2 images in cloud doc if still over 910 KB
-      if (Array.isArray(parsed.images) && parsed.images.length > 2) {
-        parsed.images = parsed.images.slice(0, 2);
+      // Step 3: Final safety fallback — clear remaining image arrays if still over 910 KB
+      if (parsed.topic && Array.isArray(parsed.topic.images)) {
+        parsed.topic.images = [];
         next = JSON.stringify(parsed);
-        if (utf8ByteLength(next) <= MAX_CLOUD_BYTES) return next;
+        if (utf8ByteLength(next) <= MAX_CLOUD_BYTES) return { payload: next, strippedMedia: true };
       }
-
+      if (parsed.product && Array.isArray(parsed.product.images)) {
+        parsed.product.images = [];
+        next = JSON.stringify(parsed);
+        if (utf8ByteLength(next) <= MAX_CLOUD_BYTES) return { payload: next, strippedMedia: true };
+      }
       if (Array.isArray(parsed.images)) {
         parsed.images = [];
         next = JSON.stringify(parsed);
-        if (utf8ByteLength(next) <= MAX_CLOUD_BYTES) return next;
+        if (utf8ByteLength(next) <= MAX_CLOUD_BYTES) return { payload: next, strippedMedia: true };
       }
       return null;
     } catch {
@@ -492,19 +514,28 @@
           }
         }
       }
-      if (Array.isArray(localObj.images) && localObj.images.length > 0) {
-        const rImgs = Array.isArray(remoteObj.images) ? remoteObj.images : [];
-        if (rImgs.length < localObj.images.length) {
-          remoteObj.images = localObj.images;
+      const mergeImgArray = (localArr, remoteArr) => {
+        if (!Array.isArray(localArr) || !localArr.length) return remoteArr;
+        if (!Array.isArray(remoteArr) || remoteArr.length < localArr.length) {
           preserved = true;
+          return localArr;
         }
+        return remoteArr.map((rIm, idx) => {
+          if (rIm && !rIm.src && localArr[idx]?.src) {
+            preserved = true;
+            return { ...rIm, src: localArr[idx].src, _cloudStripped: false };
+          }
+          return rIm;
+        });
+      };
+      if (Array.isArray(localObj.images) && localObj.images.length > 0) {
+        remoteObj.images = mergeImgArray(localObj.images, remoteObj.images);
       }
       if (localObj.topic && remoteObj.topic && Array.isArray(localObj.topic.images) && localObj.topic.images.length > 0) {
-        const rTImgs = Array.isArray(remoteObj.topic.images) ? remoteObj.topic.images : [];
-        if (rTImgs.length < localObj.topic.images.length) {
-          remoteObj.topic.images = localObj.topic.images;
-          preserved = true;
-        }
+        remoteObj.topic.images = mergeImgArray(localObj.topic.images, remoteObj.topic.images);
+      }
+      if (localObj.product && remoteObj.product && Array.isArray(localObj.product.images) && localObj.product.images.length > 0) {
+        remoteObj.product.images = mergeImgArray(localObj.product.images, remoteObj.product.images);
       }
       return preserved ? JSON.stringify(remoteObj) : remoteRaw;
     } catch {
@@ -521,9 +552,9 @@
   async function pushStorageKeyToCloud(storageKey, rawValue) {
     if (!fbDb || !SYNC_KEY_MAP[storageKey]) return false;
     const docKey = SYNC_KEY_MAP[storageKey];
-    const safePayload = trimPayloadForFirestore(storageKey, rawValue);
-    if (!safePayload) {
-      updateSyncUI('error', `${DOC_FRIENDLY_NAMES[docKey] || docKey} 용량이 1MB를 초과해 클라우드 저장을 건너뛰었습니다.`);
+    const trimmed = trimPayloadForFirestore(storageKey, rawValue);
+    if (!trimmed || !trimmed.payload) {
+      updateSyncUI('error', `${DOC_FRIENDLY_NAMES[docKey] || docKey} 텍스트 용량이 1MB를 초과해 클라우드 저장을 건너뛰었습니다 (현재 브라우저에는 안전하게 보관됨).`);
       return false;
     }
 
@@ -533,12 +564,13 @@
       writeLocalStamp(docKey, stamp);
       await stateCollectionRef().doc(docKey).set({
         key: docKey,
-        payload: safePayload,
+        payload: trimmed.payload,
         updatedAt: stamp,
         updatedBy: `${getEditorName()} (${clientSessionId.slice(-4)})`
       });
       lastSyncTime = new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
-      updateSyncUI('synced', `클라우드 동기화됨 · ${lastSyncTime}`);
+      const suffix = trimmed.strippedMedia ? ' (대용량 원본 사진 일부는 이 브라우저 캐시 보관)' : '';
+      updateSyncUI('synced', `클라우드 동기화됨 · ${lastSyncTime}${suffix}`);
       return true;
     } catch (err) {
       const code = err?.code || '';
@@ -654,7 +686,7 @@
             if (data.updatedAt) remoteStampMap.set(doc.id, String(data.updatedAt));
             return;
           }
-          const trimmedCurrent = trimPayloadForFirestore(storageKey, current);
+          const trimmedCurrent = trimPayloadForFirestore(storageKey, current)?.payload || null;
           if (trimmedCurrent && trimmedCurrent === data.payload) {
             if (data.updatedAt) remoteStampMap.set(doc.id, String(data.updatedAt));
             return;
@@ -808,7 +840,7 @@
               if (String(data.updatedBy || '').includes(clientSessionId.slice(-4))) return;
 
               const current = localStorage.getItem(storageKey);
-              const trimmedCurrent = current ? trimPayloadForFirestore(storageKey, current) : null;
+              const trimmedCurrent = current ? (trimPayloadForFirestore(storageKey, current)?.payload || null) : null;
               if (current !== data.payload && (!trimmedCurrent || trimmedCurrent !== data.payload)) {
                 const remoteMs = Date.parse(data.updatedAt || '') || Date.now();
                 const mergedRaw = mergeRemotePreservingLocalMedia(storageKey, current, data.payload);
