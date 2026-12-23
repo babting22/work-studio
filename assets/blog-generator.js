@@ -2283,7 +2283,7 @@
     return {
       summary: parsed.summary || '실시간 웹서치 결과를 바탕으로 인기 검색 키워드를 추출했습니다.',
       hotKeywords,
-      titleCandidates: Array.isArray(parsed.titleCandidates) ? sanitizeTitleCandidates(parsed.titleCandidates.slice(0, 3)) : null,
+      titleCandidates: Array.isArray(parsed.titleCandidates) ? parsed.titleCandidates.slice(0, 3) : null,
       sources: sources.slice(0, 6),
       grounded,
       updatedAt: new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })
@@ -2486,9 +2486,9 @@
     return {
       post: {
         categoryLabel: parsed.categoryLabel || fallback.categoryLabel,
-        title: sanitizeBlogTitle(parsed.title) || fallback.title,
+        title: parsed.title || fallback.title,
         titleCandidates: Array.isArray(parsed.titleCandidates) && parsed.titleCandidates.length
-          ? sanitizeTitleCandidates(parsed.titleCandidates.slice(0, 3))
+          ? parsed.titleCandidates.slice(0, 3)
           : fallback.titleCandidates,
         intro: parsed.intro || fallback.intro,
         captions: Array.isArray(parsed.captions) && parsed.captions.length >= 2
@@ -2746,24 +2746,6 @@
     }
     if (buf.trim()) sentences.push(buf.trim());
     return sentences;
-  }
-
-  // Naver publishing truncated a title at an emoji (2026-12-23 test), so
-  // generated titles are kept emoji-free before they reach the publisher.
-  function sanitizeBlogTitle(value) {
-    return String(value ?? '')
-      .replace(/\p{Extended_Pictographic}/gu, '')
-      .replace(/[\uFE0F\u200D]/g, '')
-      .replace(/\s{2,}/g, ' ')
-      .replace(/^\s*[\-–—:|·]+\s*/, '')
-      .trim();
-  }
-
-  function sanitizeTitleCandidates(candidates) {
-    if (!Array.isArray(candidates)) return candidates;
-    return candidates
-      .map(c => (c && typeof c === 'object' ? { ...c, title: sanitizeBlogTitle(c.title) } : c))
-      .filter(c => c && c.title);
   }
 
   function formatNaverBlogText(value, mode = 'body') {
@@ -4996,13 +4978,13 @@
       const b64 = data?.data?.[0]?.b64_json;
       if (b64) {
         const rawUrl = `data:image/png;base64,${b64}`;
-        return await compressDataUrlForBlog(rawUrl, 1080, 0.86);
+        return await compressDataUrlForBlog(rawUrl, 860, 0.78);
       }
     }
     throw new Error(lastErr || 'OpenAI 고화질 이미지 생성 실패');
   }
 
-  function compressDataUrlForBlog(dataUrl, maxW = 1080, quality = 0.86) {
+  function compressDataUrlForBlog(dataUrl, maxW = 860, quality = 0.78) {
     return new Promise(resolve => {
       const img = new Image();
       img.onload = () => {
@@ -5115,12 +5097,12 @@
         aspectRatio: '4:3',
         referenceImageDataUrl: refDataUrl
       });
-      compressed = await compressDataUrlForBlog(orImg.dataUrl, 1080, 0.86);
+      compressed = await compressDataUrlForBlog(orImg.dataUrl, 860, 0.78);
     } else if (apiKey) {
       compressed = await callGeminiSingleBlogPhoto(apiKey, prompt, refDataUrl || null);
     } else if (openaiKey) {
       const rawUrl = await callOpenAiSingleBlogPhoto(openaiKey, prompt);
-      compressed = await compressDataUrlForBlog(rawUrl, 1080, 0.86);
+      compressed = await compressDataUrlForBlog(rawUrl, 860, 0.78);
     }
 
     if (!compressed) return false;
@@ -5330,7 +5312,7 @@
               aspectRatio: '4:3',
               referenceImageDataUrl: !isTopic ? (refSrc || '') : ''
             });
-            const compressed = await compressDataUrlForBlog(orImg.dataUrl, 1080, 0.86);
+            const compressed = await compressDataUrlForBlog(orImg.dataUrl, 860, 0.78);
             generated.push({
               id: `blog-or-${step.slot}-${Date.now()}-${i}`,
               name: step.name,
@@ -6240,7 +6222,7 @@
   }
 
   async function copyTitleOnly() {
-    const title = sanitizeBlogTitle(state.post.title);
+    const title = (state.post.title || '').trim();
     if (!title) return;
     try {
       await navigator.clipboard.writeText(title);
@@ -7216,7 +7198,7 @@
           requestId,
           openTab: true,
           payload: {
-            title: sanitizeBlogTitle(state.post.title),
+            title: state.post.title || '',
             richHtml: buildSmartEditorRichHtml(),
             plainText: buildPlainText(),
             useStudioCardMode: isStudioCardMode(),
@@ -7983,7 +7965,6 @@
           target.blogTitle = curTitle;
           target.blogUpdatedLabel = nowLbl;
           target.editedBlogDraft = JSON.parse(JSON.stringify(state.post || {}));
-          target.editedBlogDraft.title = sanitizeBlogTitle(target.editedBlogDraft.title);
           target.editedBlogDraft.naverCategory = targetNaverCat;
           target.editedBlogDraft.sourceMode = state.sourceMode;
           target.editedBlogDraft.topicCategory = isTopicMode ? (state.topic?.category || 'travel') : '';
