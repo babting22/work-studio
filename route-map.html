@@ -281,10 +281,57 @@
         return getMapSearchUrl(stops[stops.length - 1]?.name || region || '여행지', region);
       }
 
+      function inferRegionFromText(text) {
+        const s = String(text || '');
+        const regions = [
+          ['서울', /서울|명동|광화문|청계천|여의도|강남|성수|홍대|이태원|잠실|북촌|서촌|익선동|한남동|남산|더현대\s*서울/],
+          ['제주', /제주|서귀포|애월|성산|우도|협재|한라산/],
+          ['부산', /부산|해운대|광안리|감천|기장|송정|남포동|서면/],
+          ['강릉', /강릉|경포|안목|주문진|정동진/],
+          ['속초', /속초|설악산|양양|고성/],
+          ['경주', /경주|불국사|황리단길|첨성대|보문/],
+          ['여수', /여수|돌산|오동도|향일암/],
+          ['전주', /전주|한옥마을/],
+          ['강화도', /강화도|강화\s|조양방직|동막해변|전등사|마니산|교동도|석모도/],
+          ['인천', /인천|송도|월미도|차이나타운|영종도|을왕리|소래포구/],
+          ['춘천', /춘천|남이섬|소양강/],
+          ['가평', /가평|아침고요수목원|자라섬|쁘띠프랑스/],
+          ['양평', /양평|두물머리|세미원/],
+          ['파주', /파주|헤이리|임진각|마장호수/],
+          ['포천', /포천|아트밸리|산정호수|허브아일랜드/],
+          ['수원', /수원|화성행궁|행리단길/],
+          ['용인', /용인|에버랜드|한국민속촌/],
+          ['통영', /통영|동피랑|미륵산/],
+          ['거제', /거제|외도|바람의언덕/],
+          ['남해', /남해|독일마을|다랭이마을/],
+          ['순천', /순천|순천만/],
+          ['담양', /담양|죽녹원|메타세쿼이아/],
+          ['군산', /군산|선유도/],
+          ['안동', /안동|하회마을/],
+          ['포항', /포항|호미곶|스페이스워크/],
+          ['대전', /대전|성심당|유성/],
+          ['대구', /대구|동성로|팔공산|수성못/],
+          ['광주', /광주|무등산|양림동/],
+          ['태안', /태안|안면도/],
+          ['단양', /단양|도담삼봉|만천하/],
+          ['김포', /김포|애기봉|라베니체/]
+        ];
+        for (const [label, re] of regions) {
+          if (re.test(s)) return label;
+        }
+        return '';
+      }
+
       const params = new URLSearchParams(window.location.search);
-      const region = (params.get('r') || '강화도').trim();
-      const titleParam = (params.get('t') || (region + ' 추천 여행 동선 로드맵')).trim();
+      const rawRegionParam = (params.get('r') || '').trim();
+      const rawTitleParam = (params.get('t') || '').trim();
       const rawStops = (params.get('s') || '').trim();
+      const inferredRegion = inferRegionFromText(`${rawTitleParam} ${rawStops}`);
+      // Use explicit r param unless it's empty or stale '강화도' default conflicting with another inferred region!
+      const region = (rawRegionParam && !(rawRegionParam.includes('강화') && inferredRegion && inferredRegion !== '강화도'))
+        ? rawRegionParam
+        : (inferredRegion || (!rawStops ? '강화도' : ''));
+      const titleParam = (rawTitleParam || (region ? (region + ' 추천 여행 동선 로드맵') : '추천 여행 동선 로드맵')).trim();
 
       let stops = [];
       if (rawStops) {
@@ -404,7 +451,7 @@
             </div>
             <div class="cta-group">
               <a class="btn-primary" href="${esc(fullDirUrl)}" target="_blank" rel="noopener noreferrer">🧭 네이버 전체 자동차 길찾기</a>
-              <a class="btn-secondary" href="${esc(getMapSearchUrl(region || enriched[0].name, ''))}" target="_blank" rel="noopener noreferrer">📍 ${esc(region)} 전체 지도</a>
+              <a class="btn-secondary" href="${esc(getMapSearchUrl(region || enriched[0].name, ''))}" target="_blank" rel="noopener noreferrer">📍 ${esc(region ? (region + ' 전체 지도') : '코스 전체 지도')}</a>
             </div>
           </div>
           <div class="svg-scroll">
