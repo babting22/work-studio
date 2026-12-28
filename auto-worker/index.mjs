@@ -17,6 +17,7 @@ import { isFacebookConfigured, publishToFacebook } from './publishers/facebook.m
 import { isTikTokConfigured, publishToTikTok } from './publishers/tiktok.mjs';
 import { isNaverBlogConnected, publishToNaverBlog } from './publishers/naver-blog.mjs';
 import { isOpenRouterQaConfigured, isOpenAiQaConfigured, isQaReviewerConfigured, reviewProductionWithChatGPT } from './lib/qa-reviewer.mjs';
+import { isBabiAutoFixEnabled, autoFixBabiIssue } from './lib/babi-auto-fixer.mjs';
 
 loadEnvFile();
 
@@ -26,6 +27,7 @@ const BABI_ISSUE_POLL_MS = 60000;
 const BABI_INBOX_FILE = path.join(WORKER_DIR, 'babi-inbox.json');
 let isBusy = false;
 let isPolling = false;
+let isFixingBabiIssue = false;
 let lastHeartbeatAt = 0;
 let lastBabiIssuePollAt = 0;
 
@@ -1438,16 +1440,18 @@ async function pollOnce() {
 async function pollBabiGitHubIssues() {
   const ghToken = String(process.env.GITHUB_TOKEN || '').trim();
   if (!ghToken) return;
+  if (isFixingBabiIssue) return;
   if (Date.now() - lastBabiIssuePollAt < BABI_ISSUE_POLL_MS) return;
   lastBabiIssuePollAt = Date.now();
 
-  let state = { notifiedNumbers: [], openIssues: [], checkedAt: '' };
+  let state = { notifiedNumbers: [], attemptedNumbers: {}, openIssues: [], checkedAt: '' };
   try {
     if (fs.existsSync(BABI_INBOX_FILE)) {
       const parsed = JSON.parse(fs.readFileSync(BABI_INBOX_FILE, 'utf8'));
       if (parsed && typeof parsed === 'object') {
         state = {
           notifiedNumbers: Array.isArray(parsed.notifiedNumbers) ? parsed.notifiedNumbers : [],
+          attemptedNumbers: (parsed.attemptedNumbers && typeof parsed.attemptedNumbers === 'object') ? parsed.attemptedNumbers : {},
           openIssues: Array.isArray(parsed.openIssues) ? parsed.openIssues : [],
           checkedAt: parsed.checkedAt || ''
         };
@@ -1476,28 +1480,72 @@ async function pollBabiGitHubIssues() {
       .map(it => ({
         number: it.number,
         title: it.title,
-        body: String(it.body || '').slice(0, 3000),
+        body: String(it.body || '').slice(0, 4000),
+        labels: (it.labels || []).map(l => String(l.name || '').toLowerCase()),
         url: it.html_url,
         created_at: it.created_at
       }));
 
     const notifiedSet = new Set(state.notifiedNumbers.map(Number));
-    const newlyArrived = pending.filter(it => !notifiedSet.has(Number(it.number)));
+    const autoFixOn = isBabiAutoFixEnabled();
 
-    for (const issue of newlyArrived) {
-      notifiedSet.add(Number(issue.number));
-      const preview = issue.body.replace(/[#*`]/g, '').replace(/\s+/g, ' ').trim().slice(0, 260);
-      console.log(`📬 [바비 새 수정 요청 감지] #${issue.number} ${issue.title}`);
-      await notifyTelegram({
-        type: 'custom',
-        title: `📬 [바비 새 수정 요청 #${issue.number}] ${issue.title}`,
-        detail: [
-          preview || '상세 내용은 GitHub 이슈를 확인해 주세요.',
-          '',
-          '👉 Antigravity 채팅창에 "바비 요청 처리해"라고 말씀해 주시면 즉시 수정·배포 후 이슈 완료 보고합니다!'
-        ].join('\n'),
-        pageUrl: issue.url
-      }).catch(() => {});
+    if (autoFixOn) {
+      // Find first open Babi issue not yet attempted and not labeled auto-fix-deferred
+      const nextAutoIssue = pending.find(it => {
+        const key = String(it.number);
+        if (it.labels.includes('auto-fix-deferred')) return false;
+        if (state.attemptedNumbers[key]) return false;
+        return true;
+      });
+
+      if (nextAutoIssue && !isBusy) {
+        isFixingBabiIssue = true;
+        isBusy = true;
+        notifiedSet.add(Number(nextAutoIssue.number));
+        state.attemptedNumbers[String(nextAutoIssue.number)] = {
+          status: 'running',
+          at: new Date().toISOString()
+        };
+        state.notifiedNumbers = Array.from(notifiedSet).slice(-100);
+        state.openIssues = pending;
+        state.checkedAt = new Date().toISOString();
+        fs.writeFileSync(BABI_INBOX_FILE, JSON.stringify(state, null, 2), 'utf8');
+
+        try {
+          const fixRes = await autoFixBabiIssue(nextAutoIssue);
+          state.attemptedNumbers[String(nextAutoIssue.number)] = {
+            status: fixRes.status || (fixRes.ok ? 'done' : 'error'),
+            at: new Date().toISOString(),
+            note: fixRes.plan || fixRes.reason || ''
+          };
+          if (fixRes.ok) {
+            state.openIssues = pending.filter(it => Number(it.number) !== Number(nextAutoIssue.number));
+          }
+          state.checkedAt = new Date().toISOString();
+          fs.writeFileSync(BABI_INBOX_FILE, JSON.stringify(state, null, 2), 'utf8');
+        } finally {
+          isBusy = false;
+          isFixingBabiIssue = false;
+        }
+        return;
+      }
+    } else {
+      const newlyArrived = pending.filter(it => !notifiedSet.has(Number(it.number)));
+      for (const issue of newlyArrived) {
+        notifiedSet.add(Number(issue.number));
+        const preview = issue.body.replace(/[#*`]/g, '').replace(/\s+/g, ' ').trim().slice(0, 260);
+        console.log(`📬 [바비 새 수정 요청 감지] #${issue.number} ${issue.title}`);
+        await notifyTelegram({
+          type: 'custom',
+          title: `📬 [바비 새 수정 요청 #${issue.number}] ${issue.title}`,
+          detail: [
+            preview || '상세 내용은 GitHub 이슈를 확인해 주세요.',
+            '',
+            '👉 Antigravity 채팅창에 "바비 요청 처리해"라고 말씀해 주시면 즉시 수정·배포 후 이슈 완료 보고합니다!'
+          ].join('\n'),
+          pageUrl: issue.url
+        }).catch(() => {});
+      }
     }
 
     state.notifiedNumbers = Array.from(notifiedSet).slice(-100);
@@ -1523,7 +1571,7 @@ async function boot() {
   console.log(' • TikTok        :', ch.tiktok ? '✅ 연결됨' : '⚪ 키 미등록');
   console.log(' • Facebook Reels:', ch.facebook ? '✅ 연결됨' : '⚪ 키 미등록');
   console.log(' • Naver Blog    :', ch.naver_blog ? `✅ 연결됨 (${process.env.NAVER_BLOG_ID})` : '⚪ 최초 로그인 필요 (네이버_최초로그인.bat)');
-  console.log(' • 바비(뮤즈)감시:', process.env.GITHUB_TOKEN ? '✅ 연결됨 (60초마다 GitHub 이슈 감시 · 텔레그램 알림)' : '⚪ GITHUB_TOKEN 미설정');
+  console.log(' • 바비(뮤즈)자동:', isBabiAutoFixEnabled() ? `✅ 무인 안티 자동수정 활성 (60초 감시 → ${process.env.OPENROUTER_AUTOFIX_MODEL || 'anthropic/claude-sonnet-4.6'} 패치·검증·배포·muse-done)` : (process.env.GITHUB_TOKEN ? '🟡 알림 전용 (BABI_AUTO_FIX=false)' : '⚪ GITHUB_TOKEN 미설정'));
   console.log(' • AI 교차 검수  :', isOpenRouterQaConfigured() ? `✅ OpenRouter(${process.env.OPENROUTER_QA_MODEL || 'openai/gpt-4o'}) 우선 활성화` : (isOpenAiQaConfigured() ? `✅ ChatGPT(${process.env.OPENAI_QA_MODEL || 'gpt-4o'}) + Gemini 무료 자동전환` : (isQaReviewerConfigured() ? '✅ Gemini 무료 교차검수 활성화' : '⚪ 키 미등록')));
   console.log(' • 대기 중… (5초마다 Firebase 작업 큐 확인 · 종료하려면 Ctrl+C)');
   console.log('==================================================================\n');
