@@ -245,6 +245,119 @@
     { role: '구매 유도', badgeClass: 'bg-light-warning-container text-light-on-warning-container' }
   ];
 
+  const DRAMA_ROLE_META = [
+    { role: '기 · 공감 상황', badgeClass: 'bg-light-surface-container text-light-on-surface-variant' },
+    { role: '승 · 제품 등장', badgeClass: 'bg-light-surface-container text-light-on-surface-variant' },
+    { role: '전 · 요리·시식', badgeClass: 'bg-light-secondary-container text-light-on-secondary-container' },
+    { role: '결 · 여운 PPL', badgeClass: 'bg-light-warning-container text-light-on-warning-container' }
+  ];
+
+  const DRAMA_THEMES = {
+    healing_home: {
+      id: 'healing_home',
+      label: '퇴근 후 집밥 힐링',
+      characterSheet: '30대 초반 한국 직장인 여성(단정한 아이보리 니트, 자연스러운 로우 포니테일), 따뜻한 저녁 노란 조명의 모던 한국 아파트 우드 주방 (Korean woman in her early 30s wearing a cozy ivory knit sweater in a warm sunlit/evening-lit modern Korean apartment wood kitchen)'
+    },
+    family_table: {
+      id: 'family_table',
+      label: '아이·가족 식탁 공감',
+      characterSheet: '30대 후반 다정한 한국 엄마(따뜻한 베이지 앞치마와 편안한 홈웨어)와 7살 한국 아이, 햇살이 스며드는 깔끔한 한국 가정집 다이닝 테이블 (Warm Korean mother in her late 30s with a linen apron and cheerful 7-year-old Korean child at a cozy Korean home dining table)'
+    },
+    weekend_brunch: {
+      id: 'weekend_brunch',
+      label: '주말 홈카페·브런치 영화',
+      characterSheet: '20대 후반 감성적인 한국 남녀 또는 1인 크리에이터(밝은 캐주얼 셔츠), 오전 자연광이 길게 들어오는 미니멀 우드 테이블과 세라믹 식기 (Korean young adult in casual cream shirt in a bright morning-sunlit minimalist Seoul apartment kitchen with ceramic tableware)'
+    },
+    warm_gift: {
+      id: 'warm_gift',
+      label: '부모님·소중한 선물 감동',
+      characterSheet: '50대 따뜻한 인상의 한국 부모님과 30대 자녀(단정한 니트 캐주얼), 정갈하고 온기 가득한 한국 거실·식탁 (Warm Korean parents in their 50s and adult child in neat knitwear sharing a heartfelt home meal around a wooden Korean table)'
+    }
+  };
+
+  function normalizeVideoStyle(raw) {
+    return raw === 'drama' ? 'drama' : 'slideshow';
+  }
+
+  function normalizeDramaTheme(raw) {
+    if (raw === 'auto' || DRAMA_THEMES[raw]) return raw;
+    return 'auto';
+  }
+
+  function detectRecommendedDramaTheme() {
+    if (state.sourceMode === 'topic') {
+      const cat = state.topic?.category || 'foodspot';
+      if (cat === 'travel' || cat === 'foodspot') return 'weekend_brunch';
+      if (cat === 'health') return 'warm_gift';
+      return 'healing_home';
+    }
+    const text = `${state.product?.productName || ''} ${state.product?.notes || ''} ${state.product?.tone || ''}`.toLowerCase();
+    if (/선물|명절|부모님|프리미엄|한우|전복|홍삼|보양/.test(text)) return 'warm_gift';
+    if (/아이|키즈|어린이|유정란|계란|달걀|간식|가족|반찬|두부/.test(text)) return 'family_table';
+    if (/과일|딸기|귤|빵|베이커리|커피|청|샐러드|견과|땅콩|디저트/.test(text)) return 'weekend_brunch';
+    return 'healing_home';
+  }
+
+  function resolveEffectiveDramaTheme() {
+    const t = normalizeDramaTheme(state.dramaTheme);
+    return t === 'auto' ? detectRecommendedDramaTheme() : t;
+  }
+
+  function buildDramaScenes(isTopic, product, topic) {
+    const themeKey = resolveEffectiveDramaTheme();
+    const theme = DRAMA_THEMES[themeKey] || DRAMA_THEMES.healing_home;
+    const cleanName = isTopic
+      ? (topic?.title || '오늘의 힐링 코스').trim()
+      : (product?.productName || '밥상충전소 추천 상품').replace(/\[[^\]]*\]/g, '').trim();
+    const cp = product?.checkpoints || defaultProduct().checkpoints;
+    const pickedIndices = pickDiverseSceneIndices((isTopic ? topic?.images : product?.images) || [], 4);
+
+    const captions = isTopic
+      ? [
+          `지친 한 주를 보내고, 문득 어디론가 훌쩍 떠나고 싶은 날이 있잖아요.`,
+          `그래서 찾아낸 오늘의 공간, ${cleanName}에서 진짜 쉼표를 만났어요.`,
+          `한 입, 한 장면마다 마음이 사르르 풀리는 순간이 이어지더라고요.`,
+          `이번 주말엔 소중한 사람과 함께 다녀와 보세요. 자세한 코스는 프로필에 있어요.`
+        ]
+      : [
+          `오늘 하루도 참 길었죠. 지친 저녁, 대충 때우려다 문득 따뜻한 집밥이 그리워졌어요.`,
+          `그럴 때 주방에서 자연스럽게 손이 가는 ${cleanName}, ${cp[0]?.title || '정직한 원재료'}라 마음이 놓여요.`,
+          `지글지글 익어가는 소리와 구수한 향이 퍼지는 순간, 오늘의 피로가 사르르 녹아내려요.`,
+          `특별한 날이 아니어도 괜찮아요. 오늘 저녁 밥상충전소와 따뜻한 한 끼 챙겨보세요.`
+        ];
+
+    const visualActions = isTopic
+      ? [
+          `Single unbroken 6s cinematic handheld shot, 35mm film look: protagonist looking softly out a rain-or-sunlight window after a busy week, sighing gently with a warm hopeful expression, shallow depth of field, natural Korean lifestyle drama lighting.`,
+          `Single unbroken 6s tracking shot: arriving at the inviting entrance and cozy sunlit interior of "${cleanName}", warm architectural depth, protagonist smiling naturally as they step inside, cinematic Korean indie film color grading.`,
+          `Single unbroken 6s intimate medium close-up: protagonist savoring the signature highlight dish/moment of "${cleanName}", genuine delighted expression, rich atmospheric steam and golden sunlight, 50mm f/1.8 lens.`,
+          `Single unbroken 6s serene golden-hour wide pull-back shot: peaceful smiling finale at "${cleanName}", gentle warm breeze, cinematic drama ending mood with clean upper frame for subtitles.`
+        ]
+      : [
+          `Single unbroken 6s Korean drama opening shot, 35mm cinema lens: tired Korean protagonist returning to a warm evening-lit apartment kitchen, gently setting down their bag and opening the refrigerator/pantry with a quiet sigh, realistic lived-in Korean home atmosphere, warm tungsten practical lighting.`,
+          `Single unbroken 6s smooth dolly-in medium shot: protagonist's hands naturally picking up the exact real "${cleanName}" shown in the reference product image from the wooden kitchen counter, calm appreciative look, natural product placement (not holding it awkwardly toward camera), faithful real product appearance.`,
+          `Single unbroken 6s appetizing cinematic close-up into medium shot: freshly preparing and cooking with "${cleanName}" in a real Korean home kitchen, gentle rising steam, warm glistening food texture, then protagonist taking a real bite and closing eyes briefly with a genuine relieved smile.`,
+          `Single unbroken 6s warm Korean drama ending shot: cozy dinner table lit by soft warm lamp light, protagonist enjoying the meal peacefully with the real "${cleanName}" sitting naturally nearby on the kitchen counter/side (never awkwardly staged), gentle slow camera push-out, heartwarming closing atmosphere.`
+        ];
+
+    const soundCues = [
+      '은은한 저녁 실내 공기음, 잔잔한 어쿠스틱 피아노 도입부, 자연스러운 한숨 소리',
+      '주방 식기 닿는 부드러운 소리, 따뜻한 기타 아르페지오가 잔잔하게 시작됨',
+      '요리 익는 지글지글/보글보글 리얼 현장음, 맛있게 한 입 베어 무는 자연스러운 사운드',
+      '따뜻하게 퍼지는 감성 스트링·피아노 여운, 포근하고 편안한 드라마 엔딩 분위기'
+    ];
+
+    return [0, 1, 2, 3].map(idx => ({
+      role: DRAMA_ROLE_META[idx].role,
+      badgeClass: DRAMA_ROLE_META[idx].badgeClass,
+      duration: 6,
+      caption: captions[idx],
+      visualAction: visualActions[idx],
+      soundCue: soundCues[idx],
+      imgIdx: pickedIndices[idx] ?? -1
+    }));
+  }
+
   const SHORTS_TOPIC_PRESETS = {
     foodspot: {
       name: '맛집 탐방',
@@ -614,6 +727,9 @@
   }
 
   function buildActiveScenes() {
+    if (state.videoStyle === 'drama') {
+      return buildDramaScenes(state.sourceMode === 'topic', state.product, state.topic);
+    }
     if (state.sourceMode === 'topic') {
       return buildTopicScenes(state.topic, state.duration);
     }
@@ -667,6 +783,9 @@
         const dedupedScenes = enforceUniqueSceneImages(cleanedScenes, product.images);
         return {
           product,
+          videoStyle: normalizeVideoStyle(saved.videoStyle),
+          dramaTheme: normalizeDramaTheme(saved.dramaTheme),
+          characterSheet: String(saved.characterSheet || ''),
           duration: dur,
           voice: normalizeVoiceId(saved.voice),
           bgmMood: normalizeBgmMood(saved.bgmMood),
@@ -679,6 +798,9 @@
     }
     return {
       product,
+      videoStyle: 'slideshow',
+      dramaTheme: 'auto',
+      characterSheet: '',
       duration: 30,
       voice: 'auto',
       bgmMood: 'auto',
@@ -712,6 +834,9 @@
           const dedupedScenes = enforceUniqueSceneImages(cleanedScenes, mergedTopic.images);
           return {
             topic: mergedTopic,
+            videoStyle: normalizeVideoStyle(saved.videoStyle),
+            dramaTheme: normalizeDramaTheme(saved.dramaTheme),
+            characterSheet: String(saved.characterSheet || ''),
             duration: dur,
             voice: normalizeVoiceId(saved.voice),
             bgmMood: normalizeBgmMood(saved.bgmMood),
@@ -725,6 +850,9 @@
     }
     return {
       topic: sharedTopic,
+      videoStyle: 'slideshow',
+      dramaTheme: 'auto',
+      characterSheet: '',
       duration: 30,
       voice: 'auto',
       bgmMood: 'auto',
@@ -744,6 +872,9 @@
         sourceMode: 'topic',
         product: prod.product,
         topic: top.topic,
+        videoStyle: top.videoStyle,
+        dramaTheme: top.dramaTheme,
+        characterSheet: top.characterSheet,
         duration: top.duration,
         voice: top.voice,
         bgmMood: top.bgmMood,
@@ -756,6 +887,9 @@
       sourceMode: 'product',
       product: prod.product,
       topic: top.topic,
+      videoStyle: prod.videoStyle,
+      dramaTheme: prod.dramaTheme,
+      characterSheet: prod.characterSheet,
       duration: prod.duration,
       voice: prod.voice,
       bgmMood: prod.bgmMood,
@@ -776,6 +910,9 @@
       const top = loadTopicShortsState();
       state.sourceMode = 'topic';
       state.topic = top.topic;
+      state.videoStyle = top.videoStyle;
+      state.dramaTheme = top.dramaTheme;
+      state.characterSheet = top.characterSheet;
       state.duration = top.duration;
       state.voice = top.voice;
       state.bgmMood = top.bgmMood;
@@ -787,6 +924,9 @@
       const prod = loadProductShortsState();
       state.sourceMode = 'product';
       state.product = prod.product;
+      state.videoStyle = prod.videoStyle;
+      state.dramaTheme = prod.dramaTheme;
+      state.characterSheet = prod.characterSheet;
       state.duration = prod.duration;
       state.voice = prod.voice;
       state.bgmMood = prod.bgmMood;
@@ -869,6 +1009,9 @@
     if (state.sourceMode === 'topic') {
       const topicDraft = {
         topic: state.topic,
+        videoStyle: normalizeVideoStyle(state.videoStyle),
+        dramaTheme: normalizeDramaTheme(state.dramaTheme),
+        characterSheet: String(state.characterSheet || ''),
         duration: state.duration,
         voice: state.voice,
         bgmMood: state.bgmMood,
@@ -893,6 +1036,9 @@
     } else {
       const shortsDraft = {
         linkedProductName: state.product.productName,
+        videoStyle: normalizeVideoStyle(state.videoStyle),
+        dramaTheme: normalizeDramaTheme(state.dramaTheme),
+        characterSheet: String(state.characterSheet || ''),
         duration: state.duration,
         voice: state.voice,
         bgmMood: state.bgmMood,
@@ -953,6 +1099,9 @@
           }
           mergedTopic.images = dedupeImageList(mergedTopic.images);
           state.topic = mergedTopic;
+          state.videoStyle = normalizeVideoStyle(cachedTopicShorts.data.videoStyle);
+          state.dramaTheme = normalizeDramaTheme(cachedTopicShorts.data.dramaTheme);
+          state.characterSheet = String(cachedTopicShorts.data.characterSheet || '');
           state.duration = normalizeDuration(cachedTopicShorts.data.duration);
           state.voice = normalizeVoiceId(cachedTopicShorts.data.voice);
           state.bgmMood = normalizeBgmMood(cachedTopicShorts.data.bgmMood);
@@ -999,6 +1148,9 @@
             }
           }
           if (cacheMs >= localMs) {
+            state.videoStyle = normalizeVideoStyle(cachedShorts.data.videoStyle);
+            state.dramaTheme = normalizeDramaTheme(cachedShorts.data.dramaTheme);
+            state.characterSheet = String(cachedShorts.data.characterSheet || '');
             state.duration = normalizeDuration(cachedShorts.data.duration);
             state.voice = normalizeVoiceId(cachedShorts.data.voice);
             state.bgmMood = normalizeBgmMood(cachedShorts.data.bgmMood);
@@ -1065,7 +1217,106 @@
   }
 
   /* ── Multi-Agent Shorts Script Generation (ChatGPT GPT-4o via OpenRouter + Gemini Fallback) ── */
+  async function callDramaStoryboardScript(apiKey) {
+    const isTopic = state.sourceMode === 'topic';
+    const themeKey = resolveEffectiveDramaTheme();
+    const theme = DRAMA_THEMES[themeKey] || DRAMA_THEMES.healing_home;
+    const subject = isTopic
+      ? (state.topic.title || '오늘의 힐링 코스')
+      : (state.product.productName || '밥상충전소 추천 상품').replace(/\[[^\]]*\]/g, '').trim();
+    const notes = isTopic
+      ? (state.topic.notes || '')
+      : [
+          state.product.productBrand ? `브랜드: ${state.product.productBrand}` : '',
+          state.product.labelInfo?.ingredients ? `실제 원재료: ${state.product.labelInfo.ingredients}` : '',
+          `가격: ${state.product.productPrice || '미입력'}`,
+          `특징: ${(state.product.checkpoints || []).map(c => `${c.title}(${c.desc})`).join(', ')}`,
+          state.product.freshnessTitle || ''
+        ].filter(Boolean).join(' / ');
+
+    const userPrompt = [
+      '당신은 한국 감성 숏드라마·영화형 PPL(자연스러운 제품 노출) 전문 감독입니다.',
+      '목표: 광고 티가 나지 않고 시청자가 끝까지 몰입하는 24초(6초×4컷 기·승·전·결) 한국 실사 미니 드라마 시나리오와 Gemini Omni 1.2 Flash 영상 연출 프롬프트를 작성하세요.',
+      `주제/상품: ${subject}`,
+      `참고 정보: ${notes}`,
+      `드라마 테마: ${theme.label}`,
+      state.characterSheet ? `기존 고정 캐릭터 시트(유지 권장): ${state.characterSheet}` : `추천 주인공·배경: ${theme.characterSheet}`,
+      '',
+      '절대 규칙:',
+      '1. 4컷 구조: 1컷(기·공감 일상 상황) → 2컷(승·자연스러운 제품 등장) → 3컷(전·요리/시식 감탄) → 4컷(결·따뜻한 여운 & 은은한 밥상충전소 안내).',
+      '2. [자막] 각 컷 caption은 6초에 알맞은 자연스러운 한국어 1~2문장(28~42자). [자막], [1컷] 같은 라벨 절대 금지. 광고 멘트처럼 딱딱하지 말고 드라마 대사/독백처럼 공감되게 쓰세요.',
+      '3. [영상 연출 visualAction] Gemini Omni 1.2 Flash가 바로 실사 영상을 만들 수 있게 영어로 구체적인 1문단 연출 지시를 작성하세요. 반드시 "Single unbroken 6s shot"으로 시작하고, 4컷 모두 characterSheet의 동일 인물·의상·공간을 유지하세요.',
+      '4. [제품 현실성 엄수] 식용유/콩기름 등을 식탁 위에 올려두고 식사하는 비현실적 장면, 손 없이 병이 공중에 뜨는 장면, 한국 주방과 무관한 엉뚱한 소품(예: 프랑스산 오일에 멧돌/항아리), 가짜 라벨/외부 브랜드명 생성은 절대 금지! 2컷과 4컷에서 실제 첨부된 상품 레퍼런스("the exact real product from the reference image")가 주방 카운터/조리 과정에서 자연스럽게 보이게 연출하세요.',
+      '5. [현장음 soundCue] 각 컷에 어울리는 자연스러운 한국 일상 현장음·요리 소리·감성 음악 흐름을 1줄로 작성하세요.',
+      '6. 법인명(루아에프앤비) 금지, 브랜드 언급은 마지막 4컷에만 "밥상충전소"로 은은하게 넣으세요.',
+      '7. 현재 한국 계절에 어긋나는 표현(겨울에 포근한 봄날 등) 금지.',
+      '',
+      '반드시 아래 순수 JSON 객체만 출력하세요:',
+      '{"characterSheet":"동일 주인공·의상·배경 묘사(한국어 + 영어)","scenes":[{"caption":"1컷 대사/자막","visualAction":"Single unbroken 6s shot ...","soundCue":"현장음·BGM"},{"caption":"2컷","visualAction":"Single unbroken 6s shot ...","soundCue":"..."},{"caption":"3컷","visualAction":"Single unbroken 6s shot ...","soundCue":"..."},{"caption":"4컷","visualAction":"Single unbroken 6s shot ...","soundCue":"..."}]}'
+    ].join('\n');
+
+    const parseDramaPayload = (obj) => {
+      if (!obj || !Array.isArray(obj.scenes) || obj.scenes.length < 4) return null;
+      if (obj.characterSheet && String(obj.characterSheet).trim()) {
+        state.characterSheet = String(obj.characterSheet).trim();
+      }
+      const base = buildDramaScenes(isTopic, state.product, state.topic);
+      return base.map((sc, i) => ({
+        ...sc,
+        duration: 6,
+        caption: sanitizeShortsCaption(obj.scenes[i]?.caption) || sc.caption,
+        visualAction: String(obj.scenes[i]?.visualAction || '').trim() || sc.visualAction,
+        soundCue: String(obj.scenes[i]?.soundCue || '').trim() || sc.soundCue
+      }));
+    };
+
+    const orKey = window.RuahAiRouter?.getOpenRouterKey() || '';
+    if (orKey && window.RuahAiRouter?.callOpenRouterJson) {
+      try {
+        const orRes = await window.RuahAiRouter.callOpenRouterJson('shorts_creator', {
+          systemPrompt: 'You are an award-winning Korean short-form cinema & subtle PPL director. Output ONLY valid JSON matching {"characterSheet":"...","scenes":[{"caption":"...","visualAction":"...","soundCue":"..."}]} with exactly 4 scenes.',
+          userPrompt,
+          temperature: 0.65,
+          maxTokens: 2200
+        });
+        const built = parseDramaPayload(orRes?.parsed);
+        if (built) return built;
+      } catch (orErr) {
+        if (!apiKey) throw orErr;
+      }
+    }
+
+    if (!apiKey) throw new Error('드라마 시나리오 생성을 위해 OpenRouter 또는 Gemini API 키가 필요합니다.');
+    for (const m of [{ name: 'gemini-3.6-flash', thinkingLevel: 'minimal' }, { name: 'gemini-3.5-flash-lite', thinkingLevel: 'minimal' }]) {
+      try {
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${m.name}:generateContent?key=${encodeURIComponent(apiKey)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: userPrompt }] }],
+              generationConfig: { responseMimeType: 'application/json', thinkingConfig: { thinkingLevel: m.thinkingLevel } }
+            })
+          }
+        );
+        if (!res.ok) continue;
+        const data = await res.json();
+        const rawText = (data.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('\n');
+        const jsonMatch = rawText.match(/\{[\s\S]*\}/);
+        if (jsonMatch) {
+          const built = parseDramaPayload(JSON.parse(jsonMatch[0]));
+          if (built) return built;
+        }
+      } catch { /* next model */ }
+    }
+    throw new Error('드라마 시나리오 JSON 생성에 실패했습니다.');
+  }
+
   async function callGeminiShortsScript(apiKey) {
+    if (state.videoStyle === 'drama') {
+      return await callDramaStoryboardScript(apiKey);
+    }
     const safeDur = normalizeDuration(state.duration);
     const splits = DURATION_SPLITS[safeDur] || DURATION_SPLITS[30];
     const isTopic = state.sourceMode === 'topic';
@@ -3380,12 +3631,43 @@
     $('#ai-voice').value = normalizeVoiceId(state.voice);
     if ($('#bgm-mood')) $('#bgm-mood').value = normalizeBgmMood(state.bgmMood);
     $('#player-mute-icon').textContent = state.voice === 'mute' ? 'volume_off' : 'volume_up';
-    $('#total-duration-label').textContent = `총 ${getTotalDuration().toFixed(1)}초`;
+    const isDrama = state.videoStyle === 'drama';
+    $('#total-duration-label').textContent = isDrama
+      ? `총 ${getTotalDuration().toFixed(1)}초 · 🎬 드라마 실사 (6초×4컷)`
+      : `총 ${getTotalDuration().toFixed(1)}초`;
+
+    // Video production style UI (Drama Live-Action vs Slideshow)
+    const styleBadge = $('#video-style-badge');
+    if (styleBadge) {
+      styleBadge.textContent = isDrama ? '🎬 풀 실사 드라마 (6초×4컷 · 24초)' : '📸 기존 슬라이드형';
+      styleBadge.className = isDrama
+        ? 'px-sm py-0.5 rounded-full bg-light-primary text-light-on-primary font-label text-label-sm'
+        : 'px-sm py-0.5 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm';
+    }
+    document.querySelectorAll('.video-style-btn').forEach(btn => {
+      const active = btn.dataset.videoStyle === (isDrama ? 'drama' : 'slideshow');
+      btn.classList.toggle('border-2', active);
+      btn.classList.toggle('border-light-primary', active);
+      btn.classList.toggle('bg-light-surface-container', active);
+      btn.classList.toggle('border', !active);
+      btn.classList.toggle('border-light-outline-variant', !active);
+      btn.classList.toggle('bg-light-surface-container-lowest', !active);
+    });
+    const dramaPanel = $('#dramaDirectorPanel');
+    if (dramaPanel) dramaPanel.classList.toggle('hidden', !isDrama);
+    if ($('#drama-theme')) $('#drama-theme').value = normalizeDramaTheme(state.dramaTheme);
+    if ($('#drama-character-sheet') && document.activeElement !== $('#drama-character-sheet')) {
+      const themeDef = DRAMA_THEMES[resolveEffectiveDramaTheme()] || DRAMA_THEMES.healing_home;
+      $('#drama-character-sheet').value = state.characterSheet || themeDef.characterSheet;
+    }
+
     updateVoiceStatusUI();
     updateBgmStatusUI();
 
     document.querySelectorAll('.dur-chip').forEach(chip => {
-      const active = Number(chip.dataset.dur) === Number(state.duration);
+      const active = !isDrama && Number(chip.dataset.dur) === Number(state.duration);
+      chip.disabled = isDrama;
+      chip.classList.toggle('opacity-50', isDrama);
       chip.classList.toggle('bg-light-primary', active);
       chip.classList.toggle('text-light-on-primary', active);
       chip.classList.toggle('bg-light-surface-container-low', !active);
@@ -3485,6 +3767,12 @@
               <span>${sc.duration}초 권장 분량: ${recMin}~${recMax}자</span>
               <span class="${curLen < recMin ? 'text-light-tertiary font-bold' : 'text-light-primary'}">현재 ${curLen}자</span>
             </div>
+            ${state.videoStyle === 'drama' ? `
+              <div class="mt-1 pt-1.5 border-t border-light-outline-variant/60 flex flex-col gap-1">
+                <label class="font-label text-[11px] text-light-primary">🎬 실사 연출 · 카메라 지시 (Gemini Omni 1.2 Flash 6초 컷)</label>
+                <textarea rows="2" data-scene-visual="${idx}" aria-label="씬 ${idx + 1} 영상 연출 지시" class="w-full px-sm py-xs rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface-variant font-body text-[12px] leading-snug resize-y focus:outline-none focus:border-light-primary">${safeText(sc.visualAction || '')}</textarea>
+                <input type="text" data-scene-sound="${idx}" value="${safeText(sc.soundCue || '')}" placeholder="🔊 현장음·효과음·분위기 (예: 지글지글 요리 소리, 잔잔한 피아노)" aria-label="씬 ${idx + 1} 현장음" class="w-full px-sm py-1 rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface-variant font-body text-[11px] focus:outline-none focus:border-light-primary">
+              </div>` : ''}
           </div>
         </div>`;
     }).join('');
@@ -3534,6 +3822,22 @@
         if (idx === activeSceneIdx) {
           $('#player-caption').textContent = input.value;
         }
+        saveShortsDraft();
+      });
+    });
+
+    list.querySelectorAll('[data-scene-visual]').forEach(input => {
+      input.addEventListener('input', () => {
+        const idx = Number(input.dataset.sceneVisual);
+        state.scenes[idx].visualAction = input.value;
+        saveShortsDraft();
+      });
+    });
+
+    list.querySelectorAll('[data-scene-sound]').forEach(input => {
+      input.addEventListener('input', () => {
+        const idx = Number(input.dataset.sceneSound);
+        state.scenes[idx].soundCue = input.value;
         saveShortsDraft();
       });
     });
@@ -4294,9 +4598,54 @@
       }
     });
 
+    // Video style switcher (Drama Live-Action PPL vs Slideshow)
+    document.querySelectorAll('.video-style-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const nextStyle = normalizeVideoStyle(btn.dataset.videoStyle);
+        if (state.videoStyle === nextStyle) return;
+        stopPlayback();
+        state.videoStyle = nextStyle;
+        if (nextStyle === 'drama') {
+          const themeDef = DRAMA_THEMES[resolveEffectiveDramaTheme()] || DRAMA_THEMES.healing_home;
+          if (!state.characterSheet) state.characterSheet = themeDef.characterSheet;
+          state.scenes = buildDramaScenes(state.sourceMode === 'topic', state.product, state.topic);
+          showToast('🎬 드라마·영화 실사형(6초×4컷 · 24초)으로 전환했습니다! [대본·컷 구성 다시 생성]을 누르면 AI 드라마 시나리오를 새로 씁니다.');
+        } else {
+          state.scenes = buildActiveScenes();
+          showToast('📸 기존 상품 소개 슬라이드형으로 전환했습니다.');
+        }
+        currentElapsed = 0;
+        activeSceneIdx = 0;
+        renderAll();
+        saveShortsDraft();
+      });
+    });
+
+    if ($('#drama-theme')) {
+      $('#drama-theme').addEventListener('change', e => {
+        state.dramaTheme = normalizeDramaTheme(e.target.value);
+        const themeDef = DRAMA_THEMES[resolveEffectiveDramaTheme()] || DRAMA_THEMES.healing_home;
+        state.characterSheet = themeDef.characterSheet;
+        if (state.videoStyle === 'drama') {
+          state.scenes = buildDramaScenes(state.sourceMode === 'topic', state.product, state.topic);
+        }
+        renderAll();
+        saveShortsDraft();
+        showToast(`드라마 테마를 '${themeDef.label}'(으)로 변경했습니다.`);
+      });
+    }
+
+    if ($('#drama-character-sheet')) {
+      $('#drama-character-sheet').addEventListener('input', e => {
+        state.characterSheet = e.target.value;
+        saveShortsDraft();
+      });
+    }
+
     // Duration chips
     document.querySelectorAll('.dur-chip').forEach(chip => {
       chip.addEventListener('click', () => {
+        if (state.videoStyle === 'drama') return;
         stopPlayback();
         state.duration = Number(chip.dataset.dur);
         state.scenes = buildActiveScenes();
@@ -4451,23 +4800,32 @@
 
         const editedDraft = {
           linkedProductName: curName,
-          duration: Number(state.duration) || 30,
+          videoStyle: normalizeVideoStyle(state.videoStyle),
+          dramaTheme: normalizeDramaTheme(state.dramaTheme),
+          characterSheet: String(state.characterSheet || '').trim(),
+          duration: state.videoStyle === 'drama' ? 24 : (Number(state.duration) || 30),
           voice: state.voice || 'female_announcer',
           bgmMood: state.bgmMood || 'auto',
           bgmVolume: Number(state.bgmVolume ?? 24),
           scenes: (state.scenes || []).map(sc => ({
             role: sc.role || '',
             badgeClass: sc.badgeClass || '',
-            duration: Number(sc.duration) || 7,
+            duration: state.videoStyle === 'drama' ? 6 : (Number(sc.duration) || 7),
             caption: String(sc.caption || '').trim(),
+            visualAction: String(sc.visualAction || '').trim(),
+            soundCue: String(sc.soundCue || '').trim(),
             imgIdx: Number.isInteger(sc.imgIdx) ? sc.imgIdx : -1
           }))
         };
 
         const autoPublish = window.confirm(
-          '수정한 숏츠 대사·성우·BGM으로 PC 워커가 새 MP4를 자동 재렌더링합니다.\n\n' +
-          '[확인] = 재렌더링 끝나자마자 4채널 일괄 발행까지 자동 진행\n' +
-          '[취소] = 재렌더링 후 최종 검수실에 대기만 하기'
+          state.videoStyle === 'drama'
+            ? '🎬 [드라마·영화 실사형 6초×4컷]으로 PC 워커가 Gemini Omni 1.2 Flash 실사 영상을 자동 제작합니다.\n(Google AI Studio 유료 결제 미연동 시 기존 시네마 슬라이드 영상으로 안전 자동 전환됩니다)\n\n' +
+              '[확인] = 실사 영상 완성 후 4채널 일괄 발행까지 자동 진행\n' +
+              '[취소] = 실사 영상 완성 후 최종 검수실에 대기만 하기'
+            : '수정한 숏츠 대사·성우·BGM으로 PC 워커가 새 MP4를 자동 재렌더링합니다.\n\n' +
+              '[확인] = 재렌더링 끝나자마자 4채널 일괄 발행까지 자동 진행\n' +
+              '[취소] = 재렌더링 후 최종 검수실에 대기만 하기'
         );
 
         const metaRaw = JSON.parse(localStorage.getItem('ruah_workspace_meta_v1') || '{}') || {};
