@@ -640,6 +640,45 @@
       badge(state.mailSettings.endpoint ? '이메일 발송 서버 연결됨' : '이메일 발송 서버 미연결', state.mailSettings.endpoint ? 'ok' : 'warn');
   }
 
+  function pickVendorPrimarySaleUrl(v) {
+    if (!v) return '';
+    var candidates = [];
+    if (v.metrics && v.metrics.sourceUrl) candidates.push(v.metrics.sourceUrl);
+    if (v.contact && v.contact.sourceUrl) candidates.push(v.contact.sourceUrl);
+    if (Array.isArray(v.sources)) {
+      v.sources.forEach(function (s) { if (s && s.url) candidates.push(s.url); });
+    }
+    var valid = candidates.filter(function (u) { return /^https?:\/\//i.test(String(u || '').trim()); });
+    // 쇼핑몰 실제 상품/판매자 페이지 우선 (우체국쇼핑·G마켓·옥션·스마트스토어·SSG 등)
+    var mall = valid.find(function (u) { return /epost\.go\.kr|gmarket|auction|smartstore|shopping\.naver|ssg\.com|coupang|oasis/i.test(u); });
+    return mall || valid[0] || '';
+  }
+  function naverShoppingSearchUrl(query) {
+    return 'https://search.shopping.naver.com/search/all?query=' + encodeURIComponent(String(query || '').trim());
+  }
+  function vendorSaleLinkButtons(v, compact) {
+    var saleUrl = pickVendorPrimarySaleUrl(v);
+    var homeUrl = (v && v.contact && /^https?:\/\//i.test(v.contact.homepage || '')) ? v.contact.homepage.trim() : '';
+    var searchUrl = naverShoppingSearchUrl(((v.company || '') + ' ' + (v.productName || '').replace(/\([^)]*\)/g, '')).trim());
+    var clsPrimary = compact
+      ? 'inline-flex items-center gap-0.5 px-sm py-0.5 rounded bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm hover:opacity-85 whitespace-nowrap'
+      : 'inline-flex items-center gap-0.5 px-sm py-xs rounded bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm hover:opacity-85 whitespace-nowrap';
+    var clsSub = compact
+      ? 'inline-flex items-center gap-0.5 px-sm py-0.5 rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-primary font-label text-label-sm hover:border-light-primary whitespace-nowrap'
+      : 'inline-flex items-center gap-0.5 px-sm py-xs rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-primary font-label text-label-sm hover:border-light-primary whitespace-nowrap';
+    var parts = [];
+    if (saleUrl) {
+      parts.push('<a target="_blank" rel="noopener" href="' + esc(saleUrl) + '" class="' + clsPrimary + '" title="수집된 실제 판매/출처 페이지로 바로 이동">판매처 ↗</a>');
+    }
+    if (homeUrl && homeUrl !== saleUrl) {
+      parts.push('<a target="_blank" rel="noopener" href="' + esc(homeUrl) + '" class="' + clsSub + '" title="업체 공식 홈페이지 열기">공식 ↗</a>');
+    }
+    if (!saleUrl || !compact) {
+      parts.push('<a target="_blank" rel="noopener" href="' + esc(searchUrl) + '" class="' + clsSub + '" title="네이버 쇼핑에서 이 상품·업체 바로 검색">쇼핑검색 ↗</a>');
+    }
+    return parts.join(' ');
+  }
+
   function renderDashboard() {
     var vs = state.vendors;
     var stats = [
@@ -664,10 +703,16 @@
     }).slice(0, 5);
     document.getElementById('top5-cards').innerHTML = top5.map(function (p, i) {
       var change = p.prevRank == null ? '신규/초기' : (p.prevRank === p.rank ? '순위 유지' : (p.prevRank > p.rank ? '▲ ' + (p.prevRank - p.rank) : '▼ ' + (p.rank - p.prevRank)));
+      var srcUrl = (Array.isArray(p.sources) && p.sources[0] && /^https?:\/\//i.test(p.sources[0].url || '')) ? p.sources[0].url : '';
+      var shopUrl = naverShoppingSearchUrl((p.name || '').replace(/\([^)]*\)/g, '').trim());
       return '<article class="border border-light-outline-variant rounded-md p-md flex flex-col gap-sm bg-light-surface-container-low">' +
         '<div class="flex items-center justify-between"><strong class="font-title text-title-md">' + (i + 1) + '. ' + esc(p.name) + '</strong>' +
         badge(p.provisional ? '잠정' : '확정', p.provisional ? 'warn' : 'ok') + '</div>' +
         '<span class="font-label text-label-md text-light-on-surface-variant">' + esc(change) + ' · ' + esc(p.note || '') + '</span>' +
+        '<div class="flex flex-wrap gap-xs pt-xs">' +
+        '<a target="_blank" rel="noopener" href="' + esc(shopUrl) + '" class="px-sm py-xs rounded bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm hover:opacity-85">판매상품 보기 ↗</a>' +
+        (srcUrl ? '<a target="_blank" rel="noopener" href="' + esc(srcUrl) + '" class="px-sm py-xs rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-primary font-label text-label-sm">근거 출처 ↗</a>' : '') +
+        '</div>' +
         '<div class="flex gap-sm">' +
         '<button type="button" data-pin-product="' + p.id + '" class="px-sm py-xs rounded border border-light-outline-variant font-label text-label-sm">' + (p.pinned ? '고정 해제' : '고정 후보') + '</button>' +
         '<button type="button" data-edit-product="' + p.id + '" class="px-sm py-xs rounded border border-light-outline-variant font-label text-label-sm">수정</button>' +
@@ -683,14 +728,15 @@
         '<td class="px-md py-sm">' + s.confirmed + ' / ' + s.total + '점<br><span class="text-light-on-surface-variant">자료 충족률 ' + s.fillRate + '%</span></td>' +
         '<td class="px-md py-sm">' + badge(v.stage, v.stage === '우선 제안' ? 'ok' : 'warn') + '</td>' +
         '<td class="px-md py-sm">' + badge(v.verifyStatus, v.verifyStatus === '확인 완료' ? 'ok' : 'warn') + '</td>' +
-        '<td class="px-md py-sm whitespace-nowrap">' +
-        '<button type="button" data-move-vendor="' + v.id + '|-1" class="px-sm py-xs rounded border border-light-outline-variant" aria-label="순위 위로">↑</button> ' +
-        '<button type="button" data-move-vendor="' + v.id + '|1" class="px-sm py-xs rounded border border-light-outline-variant" aria-label="순위 아래로">↓</button> ' +
-        '<button type="button" data-open-vendor="' + v.id + '" class="px-sm py-xs rounded border border-light-outline-variant">상세</button></td></tr>';
+        '<td class="px-md py-sm whitespace-nowrap"><div class="flex flex-wrap items-center gap-xs">' +
+        vendorSaleLinkButtons(v, true) +
+        '<button type="button" data-move-vendor="' + v.id + '|-1" class="px-sm py-xs rounded border border-light-outline-variant" aria-label="순위 위로">↑</button>' +
+        '<button type="button" data-move-vendor="' + v.id + '|1" class="px-sm py-xs rounded border border-light-outline-variant" aria-label="순위 아래로">↓</button>' +
+        '<button type="button" data-open-vendor="' + v.id + '" class="px-sm py-xs rounded border border-light-outline-variant">상세</button></div></td></tr>';
     }).join('');
     document.getElementById('priority-table').innerHTML =
       '<table class="w-full text-left font-body text-body-md"><thead><tr class="text-light-on-surface-variant font-label text-label-md">' +
-      '<th class="px-md py-sm">순위</th><th class="px-md py-sm">상품 · 업체</th><th class="px-md py-sm">확인 점수</th><th class="px-md py-sm">단계</th><th class="px-md py-sm">확인 상태</th><th class="px-md py-sm">조정</th></tr></thead><tbody>' +
+      '<th class="px-md py-sm">순위</th><th class="px-md py-sm">상품 · 업체</th><th class="px-md py-sm">확인 점수</th><th class="px-md py-sm">단계</th><th class="px-md py-sm">확인 상태</th><th class="px-md py-sm">검증 링크 · 조정</th></tr></thead><tbody>' +
       (rows || '<tr><td class="px-md py-sm" colspan="6">업체가 없습니다.</td></tr>') + '</tbody></table>' +
       '<p class="font-label text-label-md text-light-on-surface-variant pt-sm">미입력 평가 항목은 임의 점수를 주지 않고 미확인으로 둡니다. 순위는 ↑↓로 운영자가 직접 수정할 수 있습니다.</p>';
   }
@@ -721,7 +767,7 @@
       var s = scoreSummary(v);
       var supplyConfirmed = SUPPLY_ITEMS.filter(function (it) { return v.supply[it[0]] && v.supply[it[0]].status === '확인됨'; }).length;
       return '<tr class="border-t border-light-outline-variant align-top">' +
-        '<td class="px-md py-sm"><strong>' + esc(v.productName) + '</strong></td>' +
+        '<td class="px-md py-sm"><strong>' + esc(v.productName) + '</strong><div class="flex flex-wrap gap-xs pt-xs">' + vendorSaleLinkButtons(v, true) + '</div></td>' +
         '<td class="px-md py-sm">' + vendorCheckbox(v) + '<button type="button" data-open-vendor="' + v.id + '" class="text-light-primary underline">' + esc(v.company) + '</button><br><span class="text-light-on-surface-variant">' + esc(v.region) + '</span></td>' +
         '<td class="px-md py-sm">' + v.roles.map(function (r) { return badge(r, r === '역할 확인 필요' ? 'warn' : ''); }).join(' ') + '</td>' +
         '<td class="px-md py-sm">' + esc(v.origin || '확인 불가') + '</td>' +
@@ -755,6 +801,7 @@
         '<br><span class="font-label text-label-md text-light-on-surface-variant">' + esc(v.contact.email || '이메일 없음') + ' · ' + esc(v.contact.phone || '') + '</span></div>' +
         '<label class="font-label text-label-md">진행 상태 <select data-proposal-status="' + v.id + '" class="px-md py-sm rounded bg-light-surface-container-low border border-light-outline-variant">' + opts + '</select></label>' +
         '<button type="button" data-email-vendor="' + v.id + '" class="px-md py-sm rounded border border-light-outline-variant font-label text-label-md">이메일 초안</button>' +
+        vendorSaleLinkButtons(v, false) +
         '<button type="button" data-open-vendor="' + v.id + '" class="px-md py-sm rounded border border-light-outline-variant font-label text-label-md">상세</button></div>';
     }).join('') || '<p>업체가 없습니다.</p>';
     var sel = document.getElementById('email-vendor-select');
