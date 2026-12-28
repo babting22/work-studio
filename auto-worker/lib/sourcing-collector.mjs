@@ -164,8 +164,8 @@ export async function callNaverHubShoppingInsight(keywords = [], periodDays = 15
     keyword: keywords.slice(0, 5).map(kw => ({ name: kw, param: [kw] }))
   };
   const endpoints = [
-    '/shopping-insight/v1/category/keywords',
     '/shopping/v1/category/keywords',
+    '/shopping-insight/v1/category/keywords',
     '/datalab/v1/shopping/category/keywords'
   ];
   let lastErr = '';
@@ -438,9 +438,9 @@ export async function runLiveSourcingResearch({ keyword = '', periodDays = 15, c
   for (const kw of targetKeywords) {
     await onProgress(`📡 [${kw}] 네이버 블로그·뉴스·카페·웹문서 & YouTube 실측 데이터 수집 중…`);
     const [blogRes, newsRes, cafeRes, webRes, ytRes] = await Promise.all([
-      callNaverHubSearch('blog', `${kw} 산지직송 추천 후기`, 5, 'date'),
-      callNaverHubSearch('news', `${kw} 제철 판매 인기`, 4, 'date'),
-      callNaverHubSearch('cafearticle', `${kw} 맛있고 추천`, 4, 'date'),
+      callNaverHubSearch('blog', `${kw} 산지직송 후기`, 5, 'sim'),
+      callNaverHubSearch('news', `${kw} 제철 판매 인기`, 4, 'sim'),
+      callNaverHubSearch('cafearticle', `${kw} 산지직송 추천`, 4, 'sim'),
       callNaverHubSearch('webkr', `${kw} 생산 농가 영농조합 공식`, 5, 'sim'),
       searchYouTubeRecentMetrics(`${kw} 먹방 추천`, safeDays, 4)
     ]);
