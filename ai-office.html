@@ -153,36 +153,124 @@
       align-items: center;
       position: relative;
     }
+    .char-seat-box {
+      position: relative;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      transition: transform 0.28s ease, margin 0.28s ease;
+    }
     .char-img {
-      height: clamp(60px, 8.6vh, 96px);
+      height: clamp(58px, 8.2vh, 90px);
       width: auto;
       object-fit: contain;
       filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.65));
-      transition: transform 0.15s ease;
+      transition: transform 0.25s ease, clip-path 0.25s ease, filter 0.25s ease;
       pointer-events: none;
     }
     .char-node[data-id="babi"] .char-img {
-      height: clamp(64px, 9.2vh, 102px);
+      height: clamp(62px, 8.8vh, 96px);
+    }
+    /* Seated in office chair at desk: lower legs tucked behind chair/desk edge, leaning toward monitor */
+    .char-node.is-seated-working .char-seat-box {
+      margin-bottom: -14px;
+    }
+    .char-node.is-seated-working .char-img {
+      clip-path: inset(0 0 26% 0 round 0 0 16px 16px);
+      filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.72)) drop-shadow(0 -2px 7px rgba(56, 189, 248, 0.35));
+    }
+    .char-node[data-id="babi"].is-seated-working .char-seat-box {
+      margin-bottom: -4px;
+    }
+    .char-node[data-id="babi"].is-seated-working .char-img {
+      clip-path: inset(0 0 8% 0 round 0 0 12px 12px);
+      filter: drop-shadow(0 5px 10px rgba(0, 0, 0, 0.65)) drop-shadow(0 0 10px rgba(168, 85, 247, 0.45));
+    }
+    /* Seated cozily on coffee lounge sofa */
+    .char-node.is-seated-lounge .char-seat-box {
+      margin-bottom: -10px;
+    }
+    .char-node.is-seated-lounge .char-img {
+      clip-path: inset(0 0 20% 0 round 0 0 14px 14px);
+    }
+    /* Subtle animated typing / working activity pill floating beside desk */
+    .char-work-fx {
+      position: absolute;
+      top: -6px;
+      right: -12px;
+      padding: 1px 5px;
+      border-radius: 9999px;
+      background: rgba(8, 19, 42, 0.90);
+      border: 1px solid rgba(56, 189, 248, 0.55);
+      color: #bae6fd;
+      font-size: 9px;
+      font-weight: 700;
+      display: none;
+      align-items: center;
+      gap: 2px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55), 0 0 8px rgba(56, 189, 248, 0.28);
+      pointer-events: none;
+      animation: fxFloat 1.4s ease-in-out infinite;
+    }
+    .char-node.is-seated-working .char-work-fx {
+      display: inline-flex;
+    }
+    .typing-dots {
+      display: inline-flex;
+      gap: 1.5px;
+      align-items: center;
+    }
+    .typing-dots i {
+      display: inline-block;
+      width: 2.5px;
+      height: 2.5px;
+      border-radius: 9999px;
+      background: #38bdf8;
+      animation: dotBlink 1s ease-in-out infinite;
+    }
+    .typing-dots i:nth-child(2) { animation-delay: 0.2s; }
+    .typing-dots i:nth-child(3) { animation-delay: 0.4s; }
+    @keyframes dotBlink {
+      0%, 80%, 100% { opacity: 0.25; transform: scale(0.8); }
+      40% { opacity: 1; transform: scale(1.2); }
+    }
+    @keyframes fxFloat {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-2.5px); }
     }
     @keyframes walkBob {
-      0%, 100% { transform: translateY(0) rotate(-1.6deg); }
-      50% { transform: translateY(-6px) rotate(1.6deg); }
+      0%, 100% { transform: translateY(0) rotate(-1.8deg); }
+      50% { transform: translateY(-6px) rotate(1.8deg); }
     }
-    @keyframes workPulse {
-      0%, 100% { transform: translateY(0) scale(1); }
-      50% { transform: translateY(-2.5px) scale(1.02); }
+    @keyframes typingLeft {
+      0%, 100% { transform: scale(0.92) rotate(-2.5deg) translateY(0); }
+      25% { transform: scale(0.92) rotate(-1.2deg) translateY(-1.8px); }
+      50% { transform: scale(0.92) rotate(-3.0deg) translateY(0.5px); }
+      75% { transform: scale(0.92) rotate(-1.5deg) translateY(-1.5px); }
+    }
+    @keyframes typingRight {
+      0%, 100% { transform: scale(0.92) scaleX(-1) rotate(-2.5deg) translateY(0); }
+      25% { transform: scale(0.92) scaleX(-1) rotate(-1.2deg) translateY(-1.8px); }
+      50% { transform: scale(0.92) scaleX(-1) rotate(-3.0deg) translateY(0.5px); }
+      75% { transform: scale(0.92) scaleX(-1) rotate(-1.5deg) translateY(-1.5px); }
+    }
+    @keyframes typingCenter {
+      0%, 100% { transform: scale(0.93) translateY(0) rotate(-1deg); }
+      50% { transform: scale(0.94) translateY(-2px) rotate(1deg); }
     }
     @keyframes idleBreathe {
       0%, 100% { transform: translateY(0); }
-      50% { transform: translateY(-2px); }
+      50% { transform: translateY(-1.8px); }
     }
     @keyframes blockedShake {
       0%, 100% { transform: translateX(0); }
       25% { transform: translateX(-3px); }
       75% { transform: translateX(3px); }
     }
-    .char-node.is-walking .char-img { animation: walkBob 0.38s ease-in-out infinite; }
-    .char-node.is-working:not(.is-walking) .char-img { animation: workPulse 0.9s ease-in-out infinite; }
+    .char-node.is-walking .char-img { animation: walkBob 0.36s ease-in-out infinite; }
+    .char-node.is-seated-working[data-face="left"] .char-img { animation: typingLeft 0.72s ease-in-out infinite; }
+    .char-node.is-seated-working[data-face="right"] .char-img { animation: typingRight 0.72s ease-in-out infinite; }
+    .char-node.is-seated-working[data-face="center"] .char-img { animation: typingCenter 0.85s ease-in-out infinite; }
     .char-node.is-idle:not(.is-walking) .char-img { animation: idleBreathe 2.6s ease-in-out infinite; }
     .char-node.is-blocked .char-img { animation: blockedShake 0.45s ease-in-out infinite; }
     .char-dot {
@@ -483,6 +571,6 @@
   <script src="./assets/work-cache.js"></script>
   <script src="./assets/workspace-sync.js?v=20261224a"></script>
   <script src="./assets/ai-router.js?v=20261221l"></script>
-  <script src="./assets/ai-office.js?v=20261228h"></script>
+  <script src="./assets/ai-office.js?v=20261228i"></script>
 </body>
 </html>
