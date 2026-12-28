@@ -19,7 +19,9 @@
       rank: '총괄',
       tierLabel: '총괄 오케스트레이터',
       engine: '대표님 지시 접수 · 담당 배정 · 진행·막힘 보고',
-      sprite: './assets/images/office/babi.png',
+      sprite: './assets/images/office/babi.png?v=20261228f',
+      defaultWorkTask: '대표님 지시 접수 · 8인 팀원 업무 배정 조율 중',
+      defaultIdleTask: '대기 중 · 중앙 콘솔에서 대표님 지시 대기 중',
       dotColor: '#facc15',
       homeX: 52.0, homeY: 53.5,
       loungeX: 52.0, loungeY: 53.5,
@@ -37,6 +39,8 @@
       tierLabel: '개발 · PC 워커',
       engine: '워크스튜디오·오토커머스 코드 개발 · PC 무인 워커·자동 발행',
       sprite: './assets/images/office/anti.png',
+      defaultWorkTask: 'PC 무인 워커·5채널 자동 발행 파이프라인 점검 중',
+      defaultIdleTask: '대기 중 · 개발실에서 다음 코드 요청 대기 중',
       dotColor: '#38bdf8',
       homeX: 48.0, homeY: 75.5,
       loungeX: 45.0, loungeY: 77.5,
@@ -54,6 +58,8 @@
       tierLabel: '대리 · 경량 엔진',
       engine: 'Gemini Flash (이미지·키워드 분석·OCR·단순 분류)',
       sprite: './assets/images/office/research.png',
+      defaultWorkTask: '제철 상품 키워드·경쟁사 리뷰 OCR 분석 중',
+      defaultIdleTask: '대기 중 · 라운지에서 휴식 중',
       dotColor: '#facc15',
       homeX: 23.0, homeY: 49.0,
       loungeX: 23.0, loungeY: 74.5,
@@ -70,6 +76,8 @@
       tierLabel: '과장 · 중간 엔진',
       engine: '중간 모델 + NAVER API HUB · YouTube (상품 조사·후보 검증)',
       sprite: './assets/images/office/sourcing.png',
+      defaultWorkTask: '제철 농수산물 입점 후보 10곳 조건 검증 중',
+      defaultIdleTask: '대기 중 · 라운지에서 휴식 중',
       dotColor: '#34d399',
       homeX: 33.5, homeY: 32.5,
       loungeX: 26.5, loungeY: 68.5,
@@ -86,6 +94,8 @@
       tierLabel: '과장 · 중간 엔진',
       engine: 'Claude Sonnet (상세페이지 8섹션 카피·FAQ 초안)',
       sprite: './assets/images/office/detail.png',
+      defaultWorkTask: '신상품 상세페이지 8섹션 카피·FAQ 초안 작성 중',
+      defaultIdleTask: '대기 중 · 라운지에서 휴식 중',
       dotColor: '#4ade80',
       homeX: 75.5, homeY: 38.0,
       loungeX: 20.0, loungeY: 79.0,
@@ -102,6 +112,8 @@
       tierLabel: '과장 · 이미지 엔진',
       engine: 'Nano Banana (상세 화보·누끼 합성·상품 이미지 편집)',
       sprite: './assets/images/office/design.png',
+      defaultWorkTask: '상세페이지 실사 화보 3장·누끼 합성 제작 중',
+      defaultIdleTask: '대기 중 · 라운지에서 휴식 중',
       dotColor: '#2dd4bf',
       homeX: 74.5, homeY: 57.5,
       loungeX: 15.0, loungeY: 77.5,
@@ -118,6 +130,8 @@
       tierLabel: '과장 · 중간 엔진',
       engine: 'Claude Sonnet (네이버 SEO 장문 원고·스튜디오카드)',
       sprite: './assets/images/office/blog.png',
+      defaultWorkTask: '네이버 SEO 블로그 원고·스튜디오카드 초안 작성 중',
+      defaultIdleTask: '대기 중 · 라운지에서 휴식 중',
       dotColor: '#60a5fa',
       homeX: 26.5, homeY: 54.0,
       loungeX: 16.5, loungeY: 72.5,
@@ -134,6 +148,8 @@
       tierLabel: '과장 · 중간 엔진',
       engine: 'ChatGPT / Claude (숏츠 30초·롱폼 3~10분 시나리오·대본)',
       sprite: './assets/images/office/video_script.png',
+      defaultWorkTask: '숏츠·롱폼 시나리오·내레이션 대본 구성 중',
+      defaultIdleTask: '대기 중 · 라운지에서 휴식 중',
       dotColor: '#60a5fa',
       homeX: 35.5, homeY: 70.0,
       loungeX: 25.0, loungeY: 78.5,
@@ -150,6 +166,8 @@
       tierLabel: '부장 · 상위 엔진',
       engine: 'Gemini Omni / Veo (실사 영상 생성·최종 구성·렌더링)',
       sprite: './assets/images/office/video_dir.png',
+      defaultWorkTask: '밥상충전소 홍보 영상 렌더링·오디오 믹싱 중',
+      defaultIdleTask: '대기 중 · 라운지에서 휴식 중',
       dotColor: '#f472b6',
       homeX: 61.5, homeY: 71.0,
       loungeX: 49.5, loungeY: 27.5,
@@ -166,6 +184,8 @@
       tierLabel: '부장 · 상위 엔진',
       engine: 'ChatGPT 상위 모델 (교차 검수·발행 추천·품질 판정)',
       sprite: './assets/images/office/qa.png',
+      defaultWorkTask: '상세·블로그·영상 교차 검수 및 발행 품질 확인 중',
+      defaultIdleTask: '대기 중 · 라운지에서 휴식 중',
       dotColor: '#f472b6',
       homeX: 58.2, homeY: 27.5,
       loungeX: 58.2, loungeY: 27.5,
@@ -280,8 +300,8 @@
       y: startY,
       targetX: startX,
       targetY: startY,
-      state: initAtLounge ? 'idle' : (def.id === 'detail' || def.id === 'design' || def.id === 'anti' ? 'working' : 'reporting'),
-      taskText: initAtLounge ? '라운지에서 커피 마시며 휴식 중' : initAtMeeting ? '대표님 자리에서 보고·검수 조율 중' : '담당 책상에서 업무 진행 중',
+      state: initAtLounge ? 'idle' : (def.id === 'detail' || def.id === 'design' || def.id === 'anti' || def.id === 'sourcing' || def.id === 'video_script' ? 'working' : (def.isHub ? 'working' : 'reporting')),
+      taskText: initAtLounge ? def.defaultIdleTask : initAtMeeting ? `${def.defaultWorkTask} · 대표님 자리 보고 조율 중` : def.defaultWorkTask,
       bubble: '',
       bubbleTone: 'info',
       bubbleUntil: 0,
@@ -418,24 +438,31 @@
     setViewMode('office');
 
     if (cmd === 'all_work') {
-      setActorState(babi, 'working', { x: babi.homeX, y: babi.homeY, bubble: '전원 자리로! 업무 시작합니다 ✨', tone: 'ok', holdSec: 18 });
+      setActorState(babi, 'working', { x: babi.homeX, y: babi.homeY, taskText: babi.defaultWorkTask, bubble: '전원 자리로! 업무 시작합니다 ✨', tone: 'ok', holdSec: 18 });
       actors.filter(a => !a.isHub).forEach(a => {
         emitPulse(babi, a, a.dotColor);
         setActorState(a, 'working', {
           x: a.homeX, y: a.homeY,
-          taskText: `${a.name} 담당 업무 진행 중`,
-          bubble: a.id === 'anti' ? 'PC 워커 · 코드 점검 중 ⚙️' : '네! 업무 시작합니다 💻',
+          taskText: a.defaultWorkTask,
+          bubble: a.id === 'anti' ? 'PC 워커 · 코드 점검 중 ⚙️' : `${a.defaultWorkTask.slice(0, 18)}…`,
           tone: 'work',
           holdSec: 20
         });
       });
       pushReport('총괄 바비', '전원 업무 시작 지시 — 8인 직원 및 안티 배치 완료', 'ok');
     } else if (cmd === 'autocommerce') {
-      setActorState(babi, 'working', { x: babi.homeX, y: babi.homeY, bubble: '밥상충전소·오토커머스 협업 개시!', tone: 'ok', holdSec: 22 });
+      setActorState(babi, 'working', { x: babi.homeX, y: babi.homeY, taskText: '밥상충전소·오토커머스 전 공정 협업 총괄 중', bubble: '밥상충전소·오토커머스 협업 개시!', tone: 'ok', holdSec: 22 });
       const src = getActor('sourcing'), det = getActor('detail'), des = getActor('design'), vd = getActor('video_dir'), qa = getActor('qa'), anti = getActor('anti');
+      const autoTasksMap = {
+        sourcing: '오토커머스 제철 입점 후보 10곳 검증 중',
+        detail: '오토커머스 신상품 상세페이지 8섹션 카피 작성 중',
+        design: '오토커머스 상세페이지 실사 화보 3장 제작 중',
+        video_dir: '오토커머스 홍보 영상 최종 렌더링 중',
+        anti: '스마트스토어·자사몰 연동 및 자동화 점검 중'
+      };
       [src, det, des, vd, anti].forEach(a => {
         emitPulse(babi, a, a.dotColor);
-        setActorState(a, 'working', { x: a.homeX, y: a.homeY, taskText: '상품 소싱·상세·화보·영상 자동화 작업', bubble: '작업 착수했습니다!', tone: 'work', holdSec: 18 });
+        setActorState(a, 'working', { x: a.homeX, y: a.homeY, taskText: autoTasksMap[a.id] || a.defaultWorkTask, bubble: '작업 착수했습니다!', tone: 'work', holdSec: 18 });
       });
       seqTimers.push(setTimeout(() => {
         emitPulse(src, det, '#34d399');
@@ -452,12 +479,12 @@
       }, 9500));
       pushReport('총괄 바비', '오토커머스 협업 시퀀스 가동 (소싱→상세→디자인→영상→검수)', 'info');
     } else if (cmd === 'rest') {
-      setActorState(babi, 'idle', { x: babi.homeX, y: babi.homeY, bubble: '잠시 쉬면서 재충전해요 🌿', tone: 'info', holdSec: 16 });
+      setActorState(babi, 'idle', { x: babi.homeX, y: babi.homeY, taskText: babi.defaultIdleTask, bubble: '잠시 쉬면서 재충전해요 🌿', tone: 'info', holdSec: 16 });
       actors.filter(a => !a.isHub).forEach((a, i) => {
         setActorState(a, 'idle', {
           x: a.loungeX + ((i % 3) - 1) * 2.2,
           y: a.loungeY + ((i % 2) - 0.5) * 2.0,
-          taskText: '휴식 라운지에서 재충전 중',
+          taskText: a.defaultIdleTask,
           bubble: IDLE_LINES[i % IDLE_LINES.length],
           tone: 'info',
           holdSec: 18
@@ -465,12 +492,12 @@
       });
       pushReport('총괄 바비', '전 직원 휴식 시간 전환 — 라운지 이동', 'info');
     } else if (cmd === 'meeting') {
-      setActorState(babi, 'working', { x: 51.5, y: 44.0, bubble: '전원 회의 소집! 진행 상황 공유해요 📋', tone: 'ok', holdSec: 18 });
+      setActorState(babi, 'working', { x: 51.5, y: 44.0, taskText: '전체 팀 합동 회의 주재 · 우선순위 조율 중', bubble: '전원 회의 소집! 진행 상황 공유해요 📋', tone: 'ok', holdSec: 18 });
       actors.filter(a => !a.isHub).forEach(a => {
         emitPulse(babi, a, '#fbbf24');
         setActorState(a, 'reporting', {
           x: a.meetingX, y: a.meetingY,
-          taskText: '중앙 콘솔 · 대표님 자리 합동 회의 참석',
+          taskText: `합동 회의 참석 · ${a.defaultWorkTask.replace(/ 중$/, '')} 진행 공유 중`,
           bubble: '네, 회의 참석합니다! 📋',
           tone: 'info',
           holdSec: 18
@@ -478,7 +505,7 @@
       });
       pushReport('총괄 바비', '전체 팀 합동 회의 소집', 'info');
     } else if (cmd === 'coffee') {
-      setActorState(babi, 'idle', { x: 35.0, y: 63.0, bubble: '커피 타임! 다 같이 한 잔 해요 ☕', tone: 'ok', holdSec: 18 });
+      setActorState(babi, 'idle', { x: 35.0, y: 63.0, taskText: '대기 중 · 라운지에서 팀원들과 커피 타임 ☕', bubble: '커피 타임! 다 같이 한 잔 해요 ☕', tone: 'ok', holdSec: 18 });
       const spots = [
         [15.5, 72.0], [21.5, 73.0], [18.5, 78.5], [25.5, 76.5],
         [13.5, 76.5], [28.0, 71.0], [22.0, 68.5], [31.0, 74.0], [26.0, 81.0]
@@ -487,7 +514,7 @@
         const sp = spots[i % spots.length];
         setActorState(a, 'idle', {
           x: sp[0], y: sp[1],
-          taskText: '라운지 커피 타임 ☕',
+          taskText: '대기 중 · 라운지에서 커피 타임 휴식 중 ☕',
           bubble: i % 2 === 0 ? '따뜻한 라떼 한 잔 ☕' : '아아 수혈 완료! ✨',
           tone: 'info',
           holdSec: 18
@@ -1257,6 +1284,7 @@
         a.manualUntil = 0;
         if (!a.isHub && a.state !== 'working' && a.state !== 'idle') {
           a.state = 'idle';
+          a.taskText = a.defaultIdleTask;
           a.targetX = a.loungeX;
           a.targetY = a.loungeY;
           countDirty = true;
