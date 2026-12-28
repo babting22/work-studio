@@ -8,30 +8,52 @@
   const AGENT_MODELS_STORAGE = 'ruah_agent_models_v1';
 
   const TEXT_MODEL_OPTIONS = [
-    { id: 'anthropic/claude-sonnet-4.6', label: 'Claude Sonnet 4.6', provider: 'claude', tag: '카피·블로그 추천' },
-    { id: 'anthropic/claude-sonnet-5',   label: 'Claude Sonnet 5',   provider: 'claude', tag: '최신 클로드' },
-    { id: 'openai/gpt-4o',               label: 'ChatGPT GPT-4o',    provider: 'openai', tag: '검수·숏츠 추천' },
-    { id: 'openai/gpt-5.6-terra',        label: 'ChatGPT GPT-5.6',   provider: 'openai', tag: '최신 지피티' },
-    { id: 'google/gemini-3.8-flash',     label: 'Gemini 3.8 Flash',  provider: 'gemini', tag: '리서치·초고속' },
-    { id: 'google/gemini-2.5-flash',     label: 'Gemini 2.5 Flash',  provider: 'gemini', tag: '가성비 안정형' }
+    { id: 'google/gemini-3.8-flash',     label: 'Gemini 3.8 Flash',  provider: 'gemini', tier: 'low',  tag: '대리·단순업무 추천' },
+    { id: 'google/gemini-2.5-flash',     label: 'Gemini 2.5 Flash',  provider: 'gemini', tier: 'low',  tag: '대리·초고속 가성비' },
+    { id: 'anthropic/claude-sonnet-4.6', label: 'Claude Sonnet 4.6', provider: 'claude', tier: 'mid',  tag: '과장·카피/블로그 추천' },
+    { id: 'openai/gpt-4o-mini',          label: 'ChatGPT GPT-4o mini', provider: 'openai', tier: 'mid', tag: '과장·중간 분석' },
+    { id: 'openai/gpt-4o',               label: 'ChatGPT GPT-4o',    provider: 'openai', tier: 'high', tag: '부장·검수/대본 추천' },
+    { id: 'openai/gpt-5.6-terra',        label: 'ChatGPT GPT-5.6',   provider: 'openai', tier: 'high', tag: '부장·최상위 판단' },
+    { id: 'anthropic/claude-sonnet-5',   label: 'Claude Sonnet 5',   provider: 'claude', tier: 'high', tag: '부장·고난이도 작문' }
   ];
 
   const IMAGE_MODEL_OPTIONS = [
-    { id: 'google/gemini-nano-banana-2.1', label: 'Nano Banana 2.1',    provider: 'gemini', tag: '실사 화보 추천' },
-    { id: 'google/gemini-nano-banana-3',   label: 'Nano Banana 3',      provider: 'gemini', tag: '최신 고화질' },
-    { id: 'openai/gpt-5.4-image-2',        label: 'OpenAI Image 2',     provider: 'openai', tag: 'GPT 고화질 실사' },
-    { id: 'google/gemini-3.1-flash-image', label: 'Gemini Flash Image', provider: 'gemini', tag: '고속 실사' }
+    { id: 'google/gemini-nano-banana-2.1', label: 'Nano Banana 2.1',    provider: 'gemini', tier: 'mid', tag: '과장·실사 화보 추천' },
+    { id: 'google/gemini-nano-banana-3',   label: 'Nano Banana 3',      provider: 'gemini', tier: 'mid', tag: '최신 고화질' },
+    { id: 'openai/gpt-5.4-image-2',        label: 'OpenAI Image 2',     provider: 'openai', tier: 'high', tag: '고화질 실사' },
+    { id: 'google/gemini-3.1-flash-image', label: 'Gemini Flash Image', provider: 'gemini', tier: 'low', tag: '고속 실사' }
   ];
 
+  const VIDEO_MODEL_OPTIONS = [
+    { id: 'google/gemini-veo-2',         label: 'Gemini Veo',         provider: 'gemini', tier: 'high', tag: '부장·실사 영상 생성' },
+    { id: 'google/gemini-omni-1.2-flash',label: 'Gemini Omni 1.2',    provider: 'gemini', tier: 'high', tag: '실사 컷 렌더링' }
+  ];
+
+  // 직급 = 엔진 등급 (대리=낮은 엔진, 과장=중간 모델, 부장=높은/전용 모델)
+  const AGENT_PROFILES = {
+    orchestrator:     { name: '워크스튜디오 자동화 순서 담당', rank: '자동화', tier: 'low',  role: '실행 순서 조율 (총괄: 바비)' },
+    researcher:       { name: '리서치 대리',   rank: '대리', tier: 'low',  role: '이미지·키워드 분석, OCR, 단순 분류' },
+    sourcing_manager: { name: '소싱 과장',     rank: '과장', tier: 'mid',  role: '상품 조사, 후보 검증' },
+    detail_writer:    { name: '상세 과장',     rank: '과장', tier: 'mid',  role: '상세페이지 카피, FAQ 초안' },
+    detail_designer:  { name: '디자인 과장',   rank: '과장', tier: 'mid',  role: '상세페이지 이미지, 상품 이미지 편집' },
+    blog_writer:      { name: '블로그 과장',   rank: '과장', tier: 'mid',  role: '블로그 원고 초안' },
+    shorts_creator:   { name: '영상 과장',     rank: '과장', tier: 'mid',  role: '숏츠·롱폼 시나리오와 대본' },
+    video_director:   { name: '영상 부장',     rank: '부장', tier: 'high', role: '실제 영상 생성, 최종 구성 판단' },
+    qa:               { name: '검수 부장',     rank: '부장', tier: 'high', role: '교차 검수, 발행 추천 판단' },
+    settlement:       { name: '정산 브리핑',   rank: '대리', tier: 'low',  role: '정산 요약 · 매일 09:00 보고' }
+  };
+
   const DEFAULT_AGENT_MODELS = {
-    orchestrator:    'google/gemini-3.8-flash',
-    researcher:      'google/gemini-3.8-flash',
-    detail_writer:   'anthropic/claude-sonnet-4.6',
-    detail_designer: 'google/gemini-nano-banana-2.1',
-    blog_writer:     'anthropic/claude-sonnet-4.6',
-    shorts_creator:  'openai/gpt-4o',
-    qa:              'openai/gpt-4o',
-    settlement:      'google/gemini-3.8-flash'
+    orchestrator:     'google/gemini-3.8-flash',
+    researcher:       'google/gemini-3.8-flash',
+    sourcing_manager: 'google/gemini-3.8-flash',
+    detail_writer:    'anthropic/claude-sonnet-4.6',
+    detail_designer:  'google/gemini-nano-banana-2.1',
+    blog_writer:      'anthropic/claude-sonnet-4.6',
+    shorts_creator:   'openai/gpt-4o',
+    video_director:   'google/gemini-veo-2',
+    qa:               'openai/gpt-4o',
+    settlement:       'google/gemini-3.8-flash'
   };
 
   function getOpenRouterKey() {
@@ -74,13 +96,29 @@
   }
 
   function getModelMeta(modelId) {
-    const all = [...TEXT_MODEL_OPTIONS, ...IMAGE_MODEL_OPTIONS];
+    const all = [...TEXT_MODEL_OPTIONS, ...IMAGE_MODEL_OPTIONS, ...VIDEO_MODEL_OPTIONS];
     const found = all.find(m => m.id === modelId);
     if (found) return found;
     const id = String(modelId || '');
+    if (id.includes('veo')) return { id, label: 'Gemini Veo', provider: 'gemini', tier: 'high', tag: '' };
     if (id.includes('claude')) return { id, label: 'Claude', provider: 'claude', tag: '' };
     if (id.includes('openai') || id.includes('gpt')) return { id, label: 'ChatGPT', provider: 'openai', tag: '' };
     return { id, label: 'Gemini', provider: 'gemini', tag: '' };
+  }
+
+  function getAgentProfile(agentKey) {
+    return AGENT_PROFILES[agentKey] || { name: agentKey, rank: '대리', tier: 'low', role: '' };
+  }
+
+  // 난이도별 엔진 라우팅: 단순 업무에는 높은 엔진을 쓰지 않음
+  function routeByDifficulty(difficulty = 'low', agentKey = '') {
+    const d = String(difficulty || 'low').toLowerCase();
+    if (d === 'image') return getAgentModel('detail_designer');
+    if (d === 'video') return getAgentModel('video_director');
+    if (d === 'low' || d === 'simple') return 'google/gemini-3.8-flash';
+    if (d === 'mid' || d === 'medium') return agentKey ? getAgentModel(agentKey) : 'anthropic/claude-sonnet-4.6';
+    if (d === 'high' || d === 'qa') return agentKey ? getAgentModel(agentKey) : 'openai/gpt-4o';
+    return agentKey ? getAgentModel(agentKey) : 'google/gemini-3.8-flash';
   }
 
   function getModelBadge(agentKey) {
@@ -468,12 +506,16 @@
     AGENT_MODELS_STORAGE,
     TEXT_MODEL_OPTIONS,
     IMAGE_MODEL_OPTIONS,
+    VIDEO_MODEL_OPTIONS,
+    AGENT_PROFILES,
     DEFAULT_AGENT_MODELS,
     getOpenRouterKey,
     setOpenRouterKey,
     getAgentModels,
     getAgentModel,
     setAgentModel,
+    getAgentProfile,
+    routeByDifficulty,
     getModelMeta,
     getModelBadge,
     getKoreanSeasonContext,
