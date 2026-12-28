@@ -1078,7 +1078,26 @@
   }
 
   /* ── Space Parallax Canvas + Stage FX + Smooth Character Movement Loop ── */
+  function fitStageFrame() {
+    const mainEl = $('#office-main');
+    const stageEl = $('#office-stage');
+    if (!mainEl || !stageEl) return;
+    const mw = mainEl.clientWidth;
+    const mh = mainEl.clientHeight;
+    if (mw < 40 || mh < 40) return;
+    const aspect = 4 / 3;
+    let w = mw;
+    let h = w / aspect;
+    if (h > mh) {
+      h = mh;
+      w = h * aspect;
+    }
+    stageEl.style.width = `${Math.floor(w)}px`;
+    stageEl.style.height = `${Math.floor(h)}px`;
+  }
+
   function resizeCanvases() {
+    fitStageFrame();
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     spaceCanvas.width = Math.round(window.innerWidth * dpr);
     spaceCanvas.height = Math.round(window.innerHeight * dpr);
@@ -1399,11 +1418,35 @@
     $('#view-office-btn')?.addEventListener('click', () => setViewMode('office'));
     $('#view-space-btn')?.addEventListener('click', () => setViewMode('space'));
 
-    // Slide-out drawers
-    $('#open-nav-btn')?.addEventListener('click', () => $('#nav-drawer')?.classList.remove('-translate-x-full'));
-    $('#close-nav-btn')?.addEventListener('click', () => $('#nav-drawer')?.classList.add('-translate-x-full'));
-    $('#toggle-drawer-btn')?.addEventListener('click', () => $('#aux-drawer')?.classList.toggle('translate-x-full'));
-    $('#close-drawer-btn')?.addEventListener('click', () => $('#aux-drawer')?.classList.add('translate-x-full'));
+    // Side panels: visible by default on desktop (>= 1024px); clicking icon toggles hide/show!
+    function setSidePanel(drawerId, btnId, open) {
+      const drawer = $(drawerId);
+      const btn = $(btnId);
+      if (!drawer) return;
+      drawer.classList.toggle('is-collapsed', !open);
+      if (btn) {
+        btn.classList.toggle('panel-open', open);
+        btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      }
+      // Refit starship stage & FX canvas during/after smooth width transition
+      setTimeout(resizeCanvases, 60);
+      setTimeout(resizeCanvases, 270);
+    }
+
+    const isMobileInit = window.innerWidth < 1024;
+    setSidePanel('#nav-drawer', '#open-nav-btn', !isMobileInit);
+    setSidePanel('#aux-drawer', '#toggle-drawer-btn', !isMobileInit);
+
+    $('#open-nav-btn')?.addEventListener('click', () => {
+      const currentlyOpen = !$('#nav-drawer')?.classList.contains('is-collapsed');
+      setSidePanel('#nav-drawer', '#open-nav-btn', !currentlyOpen);
+    });
+    $('#close-nav-btn')?.addEventListener('click', () => setSidePanel('#nav-drawer', '#open-nav-btn', false));
+    $('#toggle-drawer-btn')?.addEventListener('click', () => {
+      const currentlyOpen = !$('#aux-drawer')?.classList.contains('is-collapsed');
+      setSidePanel('#aux-drawer', '#toggle-drawer-btn', !currentlyOpen);
+    });
+    $('#close-drawer-btn')?.addEventListener('click', () => setSidePanel('#aux-drawer', '#toggle-drawer-btn', false));
 
     // Aux drawer tabs
     document.querySelectorAll('.panel-tab-btn').forEach(btn => {
