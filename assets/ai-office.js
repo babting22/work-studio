@@ -8,6 +8,8 @@
   'use strict';
 
   const META_KEY = 'ruah_workspace_meta_v1';
+  const REPORTS_STORAGE_KEY = 'ruah_office_reports_v1';
+  const TG_AUTO_KEY = 'ruah_office_tg_report_v1';
   const $ = sel => document.querySelector(sel);
 
   /* ── 10 Character Roster Mapped Precisely onto 1600x1200 office-bg.jpg ── */
@@ -238,7 +240,17 @@
   let activePanelTab = 'active';
   let liveMeta = {};
   let workerOnline = false;
-  let officeReports = [];
+  let officeReports = (() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(REPORTS_STORAGE_KEY) || '[]');
+      return Array.isArray(saved) ? saved.slice(0, 24) : [];
+    } catch { return []; }
+  })();
+  let tgAutoReport = (() => {
+    try { return localStorage.getItem(TG_AUTO_KEY) !== 'off'; } catch { return true; }
+  })();
+  let currentReplyReport = null;
+  let modalReport = null;
   let officeTasks = []; // Real-time Babi intake -> assignment -> work -> Babi review -> CEO report pipeline
   let seqTimers = [];
   let toastTimer = null;
@@ -360,11 +372,112 @@
     if (el && msg) el.textContent = msg;
   }
 
-  function pushReport(who, text, tone = 'info') {
-    officeReports.unshift({ who, text, tone, at: kstHHMM() });
+  function saveReports() {
+    try { localStorage.setItem(REPORTS_STORAGE_KEY, JSON.stringify(officeReports.slice(0, 24))); } catch {}
+  }
+
+  function getTelegramEndpoint() {
+    const cfg = window.RUAH_CLOUD_CONFIG || {};
+    const localUrl = (() => { try { return localStorage.getItem('ruah_telegram_worker_url_v1') || ''; } catch { return ''; } })();
+    const workerUrl = String(localUrl || cfg.TELEGRAM_WORKER_URL || '').trim().replace(/\/+$/, '');
+    const secret = String(cfg.ACCESS_PIN || 'ruah2026').trim();
+    return { workerUrl, secret };
+  }
+
+  async function sendReportToTelegram(report) {
+    const { workerUrl, secret } = getTelegramEndpoint();
+    if (!workerUrl) return { ok: false, reason: '텔레그램 워커 주소 미설정' };
+    try {
+      const pageUrl = /^https?:\/\//i.test(window.location.href) ? window.location.href : 'https://babting22.github.io/work-studio/ai-office.html';
+      const title = `📋 [${report.who}] ${report.cmd ? report.cmd.slice(0, 32) : report.text.slice(0, 32)}`;
+      const detail = report.detail || report.text || '';
+      const res = await fetch(`${workerUrl}/api/notify`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Studio-Secret': secret },
+        body: JSON.stringify({ secret, type: 'custom', actor: report.who || '총괄 바비', title, detail, pageUrl })
+      });
+      if (!res.ok) return { ok: false, reason: `HTTP ${res.status}` };
+      report.tgSent = true;
+      saveReports();
+      renderAuxDrawer();
+      if (currentReplyReport && currentReplyReport.id === report.id) {
+        $('#babi-reply-tg-badge')?.classList.remove('hidden');
+      }
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, reason: err?.message || '네트워크 오류' };
+    }
+  }
+
+  function showBabiReplyCard(report) {
+    currentReplyReport = report;
+    const card = $('#babi-reply-card');
+    if (!card || !report) return;
+    $('#babi-reply-title').textContent = `${report.who} (${report.at})`;
+    $('#babi-reply-body').textContent = report.detail || report.text || '';
+    $('#babi-reply-tg-badge')?.classList.toggle('hidden', !report.tgSent);
+    const linkEl = $('#babi-reply-module-link');
+    if (linkEl) {
+      if (report.moduleUrl) {
+        linkEl.href = report.moduleUrl;
+        linkEl.textContent = `${report.moduleLabel || '담당 스튜디오'} ↗`;
+        linkEl.classList.remove('hidden');
+      } else {
+        linkEl.classList.add('hidden');
+      }
+    }
+    card.classList.remove('hidden');
+  }
+
+  function openReportDetailModal(report) {
+    if (!report) return;
+    modalReport = report;
+    $('#rep-modal-title').textContent = report.who || '총괄 바비 업무 보고서';
+    $('#rep-modal-meta').textContent = `${report.at || ''} · ${report.tgSent ? '✈️ 대표님 텔레그램 발송 완료' : '화면 보고서함 보관 (아래 버튼으로 텔레그램 전송 가능)'}`;
+    const cmdWrap = $('#rep-modal-cmd-wrap');
+    if (report.cmd) {
+      cmdWrap?.classList.remove('hidden');
+      $('#rep-modal-cmd').textContent = report.cmd;
+    } else {
+      cmdWrap?.classList.add('hidden');
+    }
+    $('#rep-modal-detail').textContent = report.detail || report.text || '상세 보고 내용이 없습니다.';
+    const linkEl = $('#rep-modal-module-link');
+    if (linkEl) {
+      if (report.moduleUrl) {
+        linkEl.href = report.moduleUrl;
+        linkEl.textContent = `${report.moduleLabel || '담당 스튜디오'} 열기 ↗`;
+        linkEl.classList.remove('hidden');
+      } else {
+        linkEl.classList.add('hidden');
+      }
+    }
+    $('#report-detail-modal')?.classList.remove('hidden');
+  }
+
+  function pushReport(who, text, tone = 'info', extra = {}) {
+    const rec = {
+      id: `rep_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+      who,
+      text,
+      detail: extra.detail || text,
+      cmd: extra.cmd || '',
+      moduleUrl: extra.moduleUrl || '',
+      moduleLabel: extra.moduleLabel || '',
+      tgSent: false,
+      tone,
+      at: kstHHMM()
+    };
+    officeReports.unshift(rec);
     officeReports = officeReports.slice(0, 24);
+    saveReports();
     setTicker(`${who}: ${text}`);
     renderAuxDrawer();
+    if (extra.showCard) showBabiReplyCard(rec);
+    if (extra.sendTelegram && tgAutoReport) {
+      sendReportToTelegram(rec);
+    }
+    return rec;
   }
 
   function emitPulse(fromActor, toActor, color = '#38bdf8') {
@@ -745,16 +858,31 @@
 
     const repEl = $('#panel-reports');
     if (repEl) {
-      const rows = [
-        ...officeReports,
-        ...agentLogs.slice(0, 8).map(l => ({ who: l.kind === 'full_auto' ? '자동화 Gemini' : '스튜디오', text: l.summary || '', at: l.at || '', tone: l.status === 'done' ? 'ok' : 'info' }))
-      ].slice(0, 16);
+      const logRows = agentLogs.slice(0, 8).map((l, i) => ({
+        id: `log_${l.id || i}`,
+        who: l.kind === 'full_auto' ? '자동화 Gemini' : '스튜디오 기록',
+        text: l.summary || '',
+        detail: `${l.summary || ''}\n\n• 기록 시각: ${l.at || '-'}\n• 유형: ${l.kind === 'full_auto' ? 'PC 워커 완전자동' : '스튜디오 활동 로그'}`,
+        cmd: '',
+        at: l.at || '',
+        tone: l.status === 'done' ? 'ok' : 'info',
+        tgSent: false
+      }));
+      const rows = [...officeReports, ...logRows].slice(0, 20);
+      repEl._renderedRows = rows;
       repEl.innerHTML = rows.length
-        ? rows.map(r => `
-          <div class="rounded-xl bg-white/5 border border-white/10 p-2.5">
-            <div class="flex justify-between text-[10px]"><span class="font-bold ${r.tone === 'ok' ? 'text-emerald-300' : 'text-sky-300'}">${esc(r.who)}</span><span class="text-slate-500">${esc(r.at)}</span></div>
-            <p class="text-[11px] text-slate-200 mt-0.5 leading-snug">${esc(r.text)}</p>
-          </div>`).join('')
+        ? rows.map((r, idx) => `
+          <button type="button" data-report-idx="${idx}" class="w-full text-left rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 hover:border-cyan-400/45 p-2.5 transition-colors cursor-pointer">
+            <div class="flex justify-between items-center gap-1 text-[10px]">
+              <span class="font-bold ${r.tone === 'ok' ? 'text-emerald-300' : 'text-sky-300'} truncate">${esc(r.who)}</span>
+              <span class="text-slate-400 shrink-0">${r.tgSent ? '✈️ ' : ''}${esc(r.at)}</span>
+            </div>
+            <p class="text-[11px] text-slate-200 mt-0.5 leading-snug line-clamp-2">${esc(r.text)}</p>
+            <div class="text-[10px] text-cyan-300/80 mt-1 flex items-center justify-between">
+              <span>${r.tgSent ? '텔레그램 발송됨' : '클릭해 보고서 전문 보기'}</span>
+              <span>상세 ›</span>
+            </div>
+          </button>`).join('')
         : '<p class="text-center text-slate-400 py-6">최근 보고가 없습니다.</p>';
     }
   }
@@ -869,6 +997,38 @@
     return { type: 'dispatch', msg: '담당 직원 배정 및 작업 기록 완료' };
   }
 
+  function buildLiveStatusAnswer(cmd) {
+    const meta = readMeta();
+    const autoJobs = (Array.isArray(meta.autoJobs) ? meta.autoJobs : []).filter(j => j.status === 'running' || j.status === 'queued');
+    const srcJobs = (Array.isArray(meta.sourcingJobs) ? meta.sourcingJobs : []).filter(j => j.status === 'running' || j.status === 'queued');
+    const pendingReviews = (Array.isArray(meta.reviewQueue) ? meta.reviewQueue : []).filter(r => r.status === 'pending_review');
+    const workingCount = actors.filter(a => !a.isHub && a.state === 'working').length;
+
+    const lines = [];
+    if (/준비|됐어|할\s*수/.test(cmd)) {
+      lines.push('네, 대표님! 총괄 바비와 8인 팀원·개발 안티 모두 바로 업무 투입 가능한 대기 상태입니다.');
+    } else if (/보고|없는데|올린거/.test(cmd)) {
+      lines.push('대표님, 방금까지의 업무 보고서는 우측 [보조 관제 현황 → 최근 보고]에서 항목을 클릭하시면 전문을 바로 보실 수 있고, [텔레그램 보고 ON] 상태일 때 대표님 텔레그램으로도 자동 발송됩니다.');
+    } else if (/진행하나|진짜|실제/.test(cmd)) {
+      lines.push('여기서 "제주 감귤 소싱 조사해줘" 또는 "유정란 완전자동 제작해줘"처럼 지시하시면 실제 Firebase 작업 큐에 등록되어 PC 워커가 바로 실행하고, 완료 시 검수실과 텔레그램으로 결과물을 보고합니다.');
+    } else {
+      lines.push('대표님, 현재 AI 에이전트 사무실 실시간 현황 보고드립니다.');
+    }
+
+    lines.push('');
+    lines.push(`• PC 무인 워커: ${workerOnline ? '🟢 온라인 (실시간 대기 · 10초 감시 중)' : '🟡 오프라인/확인 중'}`);
+    lines.push(`• 실제 진행 중 큐: 완전자동 ${autoJobs.length}건 · 실시간 소싱 ${srcJobs.length}건`);
+    lines.push(`• 대표님 최종 승인 대기(검수실): ${pendingReviews.length}건`);
+    lines.push(`• 현재 사무실 배치: 업무 중 ${workingCount}명 · 대기/휴식 ${9 - workingCount}명`);
+    return lines.join('\n');
+  }
+
+  function isQuestionOrChat(cmd) {
+    const isAction = /조사해|소싱해|제작해|만들어|작성해|수정해|고쳐|등록해|검수해|실행해|완전자동|풀\s*자동|3종\s*제작/.test(cmd);
+    if (isAction) return false;
+    return /[?？]$|준비|됐어|맞아|없는데|진행하나|현황|상태\s*알려|몇\s*건|뭐\s*해|뭐\s*하고|보고\s*어디|확인할\s*수/.test(cmd);
+  }
+
   async function runCommand(rawCmd, forcedId = null, approved = false) {
     const cmd = String(rawCmd || '').trim();
     if (!cmd) return;
@@ -887,12 +1047,35 @@
     setViewMode('office');
     clearSeqTimers();
 
-    const targets = detectTargets(cmd, forcedId).map(getActor).filter(Boolean);
-    const targetIds = targets.map(a => a.id);
-    const targetNames = targets.length ? targets.map(a => a.name).join('·') : '총괄 바비 직접 정리';
     const babi = getActor('babi');
     const scopeTag = bizScope === 'dephos' ? 'De Phos' : '밥상충전소';
     const cmdShort = cmd.length > 18 ? `${cmd.slice(0, 18)}…` : cmd;
+
+    // ── CASE 0: 대표님 질문/현황 확인 -> 가짜 "업무 완료" 대신 실제 현황을 바비 답변 카드로 즉시 답변! ──
+    if (!forcedId && isQuestionOrChat(cmd)) {
+      const answerText = buildLiveStatusAnswer(cmd);
+      setActorState(babi, 'reporting', {
+        x: 52.5, y: 29.0,
+        taskText: `대표님 질문 답변 완료: "${cmdShort}"`,
+        bubble: '대표님, 답변과 실시간 현황 올려드렸어요! 📋',
+        tone: 'ok',
+        holdSec: 7
+      });
+      pushReport(
+        '총괄 바비 답변',
+        answerText.split('\n')[0],
+        'ok',
+        { cmd, detail: answerText, showCard: true, sendTelegram: false, moduleUrl: './review.html', moduleLabel: '검수실 · 현황 확인' }
+      );
+      seqTimers.push(setTimeout(() => {
+        setActorState(babi, 'idle', { x: babi.homeX, y: babi.homeY, taskText: babi.defaultIdleTask, bubble: '', holdSec: 0 });
+      }, 6500));
+      return;
+    }
+
+    const targets = detectTargets(cmd, forcedId).map(getActor).filter(Boolean);
+    const targetIds = targets.map(a => a.id);
+    const targetNames = targets.length ? targets.map(a => a.name).join('·') : '총괄 바비 직접 확인';
 
     // ── STEP 1 (즉시): 총괄 바비가 먼저 대답하고 접수 확인 표시 ──
     const taskRecord = {
@@ -914,54 +1097,71 @@
       tone: 'ok',
       holdSec: 20
     });
-    pushReport('총괄 바비', `[${scopeTag}] 대표님 지시 접수: "${cmd}" — 업무 성격 확인·배정 검토 중`, 'info');
+    pushReport('총괄 바비', `[${scopeTag}] 대표님 지시 접수: "${cmd}"`, 'info', {
+      cmd,
+      detail: `대표님 지시를 접수했습니다.\n\n• 지시 내용: ${cmd}\n• 사업 범위: ${scopeTag}\n• 현재 단계: 업무 성격 분석 및 담당 배정 검토 중`
+    });
     showToast(`총괄 바비 접수 완료 · 내용 확인 후 담당 배정 중…`);
 
     const qRes = await enqueueWorkStudioJob(cmd, targetIds.length ? targetIds : ['babi']);
 
-    // Case A: 일반 지시(특정 전문 부서 미지정) -> 바비가 직접 정리 후 대표님 자리로 보고 (리서치 대리로 절대 넘기지 않음)
+    // Case A: 일반 지시(특정 전문 부서 미지정) -> 바비가 직접 현황 확인 후 실제 답변 카드 + 텔레그램 보고
     if (!targets.length) {
       seqTimers.push(setTimeout(() => {
         taskRecord.stage = 'working';
-        taskRecord.assigneeLabel = '총괄 바비 (직접 처리)';
-        taskRecord.statusNote = '특정 전문 부서 지시가 아니므로 바비가 직접 검토·정리 중입니다.';
+        taskRecord.assigneeLabel = '총괄 바비 (직접 확인)';
+        taskRecord.statusNote = '특정 전문 부서 키워드가 없어 총괄 바비가 직접 확인·정리 중입니다.';
         setActorState(babi, 'working', {
           x: babi.homeX, y: babi.homeY,
-          taskText: `[직접 처리] ${cmd}`,
-          bubble: '제가 직접 정리해서 대표님께 바로 보고드릴게요 📋',
+          taskText: `[직접 확인] ${cmd}`,
+          bubble: '제가 직접 확인해서 보고서로 올려드릴게요 📋',
           tone: 'work',
           holdSec: 12
         });
         renderAuxDrawer();
-      }, 1600));
+      }, 1500));
 
       seqTimers.push(setTimeout(() => {
         taskRecord.stage = 'reported_to_ceo';
-        taskRecord.statusNote = '총괄 바비가 정리 완료 후 대표님 자리에 보고를 올렸습니다.';
+        taskRecord.statusNote = '총괄 바비가 보고서를 작성해 화면 보고서함과 텔레그램으로 전달했습니다.';
         emitPulse(babi, { x: 53.0, y: 18.0 }, '#fbbf24');
         setActorState(babi, 'reporting', {
           x: 52.5, y: 29.0,
-          taskText: `대표님 자리 보고 완료: ${cmdShort}`,
-          bubble: `대표님, "${cmdShort}" 확인·보고 올렸습니다 ✅`,
+          taskText: `대표님 보고 완료: ${cmdShort}`,
+          bubble: '대표님, 보고서 올려드렸습니다! 아래에서 확인해 주세요 ✅',
           tone: 'ok',
           holdSec: 8
         });
-        pushReport('총괄 바비 → 대표님', `[${scopeTag}] "${cmd}" 직접 확인 완료 · 대표님 보고 완료`, 'ok');
+        const reportBody = [
+          `대표님 지시("${cmd}")를 총괄 바비가 직접 확인해 보고드립니다.`,
+          '',
+          `• 판정 결과: 특정 자동화 모듈(소싱/완전자동/상세/블로그/영상/코드)이 지정되지 않은 일반 지시입니다.`,
+          `• 실제 실행 방법:`,
+          `  - 실시간 소싱: "제주 감귤 소싱 조사해줘"`,
+          `  - 3종 완전자동: "유정란 완전자동 제작해줘"`,
+          `  - 담당 지정: "상세 과장, 신상품 카피 써줘"`,
+          '',
+          buildLiveStatusAnswer(cmd)
+        ].join('\n');
+        pushReport('총괄 바비 → 대표님', `[${scopeTag}] "${cmd}" 확인 보고서 도착 (클릭해 전문 보기)`, 'ok', {
+          cmd,
+          detail: reportBody,
+          showCard: true,
+          sendTelegram: true,
+          moduleUrl: './review.html',
+          moduleLabel: '검수실 · 작업 현황'
+        });
         renderAuxDrawer();
-      }, 4800));
+      }, 4200));
 
       seqTimers.push(setTimeout(() => {
-        setActorState(babi, 'idle', {
-          x: babi.homeX, y: babi.homeY,
-          taskText: '총괄 대기 · 대표님 지시 접수 준비',
-          bubble: '',
-          holdSec: 0
-        });
-      }, 9200));
+        setActorState(babi, 'idle', { x: babi.homeX, y: babi.homeY, taskText: babi.defaultIdleTask, bubble: '', holdSec: 0 });
+      }, 9000));
       return;
     }
 
     // ── STEP 2 (1.4s): 바비가 업무 성격 확인 후 적합한 담당 직원(들)에게 배정 ──
+    const primary = targets[0];
     seqTimers.push(setTimeout(() => {
       taskRecord.stage = 'assigned';
       taskRecord.assigneeLabel = targetNames;
@@ -973,7 +1173,6 @@
         tone: 'ok',
         holdSec: 16
       });
-      pushReport('총괄 바비', `[배정] "${cmd}" → ${targetNames} 담당 배정 (${qRes.msg})`, 'info');
       showToast(`바비 배정 완료 → ${targetNames}`);
 
       targets.forEach(a => {
@@ -981,7 +1180,7 @@
         setActorState(a, 'receiving', {
           x: a.homeX, y: a.homeY,
           taskText: `[바비 배정] ${cmd}`,
-          bubble: '네, 바비님! 배정 접수했습니다 🫡',
+          bubble: '네, 바비님! 자리로 이동하겠습니다 🫡',
           tone: 'info',
           holdSec: 16
         });
@@ -989,73 +1188,106 @@
       renderAuxDrawer();
     }, 1400));
 
-    // ── STEP 3 (3.4s): 담당 직원이 자기 책상에서 업무 진행 ──
+    // ── STEP 3 (3.4s): 담당 직원이 자기 의자에 앉아 업무 진행 ──
     seqTimers.push(setTimeout(() => {
       taskRecord.stage = 'working';
-      taskRecord.statusNote = `${targetNames}이(가) 담당 자리에서 업무를 진행하고 있습니다.`;
+      taskRecord.statusNote = `${targetNames}이(가) 담당 책상 의자에 앉아 업무를 진행 중입니다.`;
       targets.forEach(a => {
         setActorState(a, 'working', {
           x: a.homeX, y: a.homeY,
           taskText: `[${scopeTag}] ${cmd} 진행 중`,
           bubble: `${a.name} 작업 진행 중 💻`,
           tone: 'work',
-          holdSec: 12
+          holdSec: qRes.type === 'dispatch' ? 12 : 45
         });
       });
+
+      // If this is a REAL PC worker queue job (sourcing or full_auto), report honestly that it's queued & running!
+      if (qRes.type === 'sourcing' || qRes.type === 'full_auto') {
+        const realBody = [
+          `✅ 실제 PC 무인 워커 작업 큐에 등록되었습니다!`,
+          '',
+          `• 대표님 지시: ${cmd}`,
+          `• 담당 배정: ${targetNames}`,
+          `• 큐 등록 내용: ${qRes.msg}`,
+          `• 현재 PC 워커 상태: ${workerOnline ? '🟢 온라인 (곧 자동 실행 시작)' : '🟡 오프라인 — PC 워커 실행 시 자동 처리'}`,
+          `• 결과 확인: 작업이 완료되면 대표님 텔레그램과 [${qRes.type === 'sourcing' ? '입점 후보 소싱' : '최종 검수실'}]에 실제 결과물이 자동 등록됩니다.`
+        ].join('\n');
+        pushReport('총괄 바비 → 대표님', `[실제 워커 큐 등록] ${qRes.msg}`, 'ok', {
+          cmd,
+          detail: realBody,
+          showCard: true,
+          sendTelegram: true,
+          moduleUrl: qRes.type === 'sourcing' ? './sourcing.html' : './review.html',
+          moduleLabel: qRes.type === 'sourcing' ? '입점 후보 소싱' : '최종 검수실'
+        });
+      }
       renderAuxDrawer();
     }, 3400));
 
-    // ── STEP 4 (7.4s): 담당 직원 완료 → 총괄 바비에게 완료 보고 & 바비 검수 ──
-    const primary = targets[0];
+    // ── STEP 4 & 5: 스튜디오 연계/배정 업무는 바비 검수 후 실제 보고서 카드 + 텔레그램 보고 + 스튜디오 바로가기 제공 ──
     if (qRes.type === 'dispatch' && primary) {
       seqTimers.push(setTimeout(() => {
         taskRecord.stage = 'reported_to_babi';
-        taskRecord.statusNote = `${primary.name}이(가) 바비에게 완료 보고했고, 바비가 검수 중입니다.`;
+        taskRecord.statusNote = `${primary.name}이(가) 바비에게 처리 내역을 보고했고, 바비가 검수 중입니다.`;
         emitPulse(primary, babi, '#34d399');
         setActorState(primary, 'completed', {
           x: babi.homeX + 5.8, y: babi.homeY - 4.2,
-          taskText: `총괄 바비에게 완료 보고 (${cmdShort})`,
-          bubble: '바비님, 작업 완료 보고드립니다! ✅',
+          taskText: `총괄 바비에게 보고 (${cmdShort})`,
+          bubble: '바비님, 정리해서 보고드립니다! ✅',
           tone: 'ok',
           holdSec: 7
         });
         setActorState(babi, 'working', {
           x: babi.homeX, y: babi.homeY,
-          taskText: `[바비 검수 중] ${primary.name} 완료 결과 확인 중`,
+          taskText: `[바비 검수 중] ${primary.name} 보고 내용 확인 중`,
           bubble: `${primary.name} 보고 확인! 검수 후 대표님께 올릴게요 🔍`,
           tone: 'work',
           holdSec: 10
         });
-        pushReport(primary.name, `"${cmd}" 작업 완료 → 총괄 바비에게 보고`, 'info');
         renderAuxDrawer();
-      }, 7400));
+      }, 7200));
 
-      // ── STEP 5 (10.6s): 바비 검수 완료 → 대표님 자리 이동 & 최종 보고 등록 ──
       seqTimers.push(setTimeout(() => {
         taskRecord.stage = 'reported_to_ceo';
-        taskRecord.statusNote = `총괄 바비가 검수를 마치고 대표님 자리·최근 보고에 올렸습니다.`;
+        taskRecord.statusNote = `총괄 바비가 검수를 마치고 보고서를 대표님께 전달했습니다.`;
         emitPulse(babi, { x: 53.0, y: 18.0 }, '#fbbf24');
         setActorState(babi, 'reporting', {
           x: 52.5, y: 29.0,
           taskText: `[대표님 보고 완료] ${targetNames} · ${cmdShort}`,
-          bubble: `대표님, "${cmdShort}" 검수·최종 보고 올렸습니다 ✅`,
+          bubble: '대표님, 보고서 올려드렸습니다! 아래에서 확인해 주세요 ✅',
           tone: 'ok',
           holdSec: 8
         });
-        pushReport('총괄 바비 → 대표님', `[${scopeTag}] "${cmd}" — ${targetNames} 완료 · 바비 검수 후 대표님 보고 완료`, 'ok');
-        showToast(`✅ 바비 검수 완료 → 대표님 자리·최근 보고 반영`);
-        renderAuxDrawer();
-      }, 10600));
 
-      // Return Babi smoothly to central console after reporting
-      seqTimers.push(setTimeout(() => {
-        setActorState(babi, 'idle', {
-          x: babi.homeX, y: babi.homeY,
-          taskText: '총괄 대기 · 대표님 지시 접수 준비',
-          bubble: '',
-          holdSec: 0
+        const isAntiCode = primary.id === 'anti';
+        const fullDetail = [
+          `📋 [${scopeTag}] 업무 배정 · 확인 보고서`,
+          '',
+          `• 대표님 지시: ${cmd}`,
+          `• 배정 담당자: ${targetNames} (${primary.tierLabel})`,
+          `• 담당 엔진: ${primary.engine}`,
+          `• 처리 상태: 사무실 배정 및 작업 로그 기록 완료`,
+          isAntiCode
+            ? `• 실제 코드 수정 안내: 코드 수정·배포는 뮤즈(바비) 채팅에서 GitHub 수정 이슈를 등록하거나 PC 안티에게 직접 지시하시면 10초 내 자동 감지·배포됩니다.`
+            : `• 실제 산출물 제작: 아래 [${primary.moduleLabel} 열기 ↗] 버튼으로 바로 이동해 생성·편집하거나, "상품명 완전자동 제작해줘" / "키워드 소싱 조사해줘"로 입력하시면 PC 워커가 무인으로 즉시 실행합니다.`
+        ].join('\n');
+
+        pushReport('총괄 바비 → 대표님', `[${scopeTag}] "${cmd}" — ${targetNames} 배정 보고서 도착`, 'ok', {
+          cmd,
+          detail: fullDetail,
+          showCard: true,
+          sendTelegram: true,
+          moduleUrl: primary.moduleUrl,
+          moduleLabel: primary.moduleLabel
         });
-      }, 15200));
+        showToast(`✅ 바비 보고서 도착 — 화면 하단 카드 & 최근 보고에서 확인하세요`);
+        renderAuxDrawer();
+      }, 10200));
+
+      seqTimers.push(setTimeout(() => {
+        setActorState(babi, 'idle', { x: babi.homeX, y: babi.homeY, taskText: babi.defaultIdleTask, bubble: '', holdSec: 0 });
+      }, 14800));
     }
   }
 
@@ -1508,6 +1740,58 @@
     $('#panel-active')?.addEventListener('click', e => {
       const card = e.target.closest('[data-focus-id]');
       if (card) openPopover(card.dataset.focusId);
+    });
+
+    // Click any report card in 최근 보고 to open full report modal!
+    $('#panel-reports')?.addEventListener('click', e => {
+      const btn = e.target.closest('[data-report-idx]');
+      if (!btn) return;
+      const rows = $('#panel-reports')._renderedRows || [];
+      const rep = rows[Number(btn.dataset.reportIdx)];
+      if (rep) openReportDetailModal(rep);
+    });
+
+    // Live Babi reply card actions
+    $('#babi-reply-close')?.addEventListener('click', () => $('#babi-reply-card')?.classList.add('hidden'));
+    $('#babi-reply-open-detail')?.addEventListener('click', () => {
+      if (currentReplyReport) openReportDetailModal(currentReplyReport);
+    });
+    $('#babi-reply-send-tg')?.addEventListener('click', async () => {
+      if (!currentReplyReport) return;
+      const res = await sendReportToTelegram(currentReplyReport);
+      showToast(res.ok ? '✈️ 대표님 텔레그램으로 보고서를 전송했습니다!' : `텔레그램 전송 실패: ${res.reason}`);
+    });
+
+    // Report detail modal actions
+    const closeRepModal = () => { modalReport = null; $('#report-detail-modal')?.classList.add('hidden'); };
+    $('#rep-modal-close')?.addEventListener('click', closeRepModal);
+    $('#rep-modal-ok')?.addEventListener('click', closeRepModal);
+    $('#rep-modal-send-tg')?.addEventListener('click', async () => {
+      if (!modalReport) return;
+      const res = await sendReportToTelegram(modalReport);
+      if (res.ok) {
+        $('#rep-modal-meta').textContent = `${modalReport.at || ''} · ✈️ 대표님 텔레그램 발송 완료`;
+        showToast('✈️ 대표님 텔레그램으로 보고서를 전송했습니다!');
+      } else {
+        showToast(`텔레그램 전송 실패: ${res.reason}`);
+      }
+    });
+
+    // Telegram auto-report toggle button
+    function refreshTgToggleBtn() {
+      const btn = $('#tg-auto-report-btn');
+      if (!btn) return;
+      btn.textContent = tgAutoReport ? '✈️ 텔레그램 보고 ON' : '✈️ 텔레그램 보고 OFF';
+      btn.className = tgAutoReport
+        ? 'px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 font-semibold hover:bg-emerald-500/30'
+        : 'px-2 py-0.5 rounded-full bg-white/5 border border-white/15 text-slate-400 font-semibold hover:bg-white/10';
+    }
+    refreshTgToggleBtn();
+    $('#tg-auto-report-btn')?.addEventListener('click', () => {
+      tgAutoReport = !tgAutoReport;
+      try { localStorage.setItem(TG_AUTO_KEY, tgAutoReport ? 'on' : 'off'); } catch {}
+      refreshTgToggleBtn();
+      showToast(tgAutoReport ? '✈️ 바비 최종 보고를 대표님 텔레그램으로도 자동 발송합니다.' : '텔레그램 자동 발송을 껐습니다. (화면 보고서함에는 계속 저장됩니다)');
     });
 
     // Business scope toggle pill (밥상충전소 <-> De Phos 제휴)
