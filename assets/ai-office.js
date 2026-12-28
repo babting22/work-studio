@@ -23,9 +23,9 @@
       defaultWorkTask: '대표님 지시 접수 · 8인 팀원 업무 배정 조율 중',
       defaultIdleTask: '대기 중 · 중앙 콘솔에서 대표님 지시 대기 중',
       dotColor: '#facc15',
-      homeX: 52.0, homeY: 53.5,
-      loungeX: 52.0, loungeY: 53.5,
-      meetingX: 50.5, meetingY: 46.0,
+      homeX: 50.0, homeY: 50.5,
+      loungeX: 50.0, loungeY: 50.5,
+      meetingX: 50.0, meetingY: 44.0,
       moduleUrl: './review.html',
       moduleLabel: '관제·검수실',
       isHub: true,
@@ -42,9 +42,9 @@
       defaultWorkTask: 'PC 무인 워커·5채널 자동 발행 파이프라인 점검 중',
       defaultIdleTask: '대기 중 · 개발실에서 다음 코드 요청 대기 중',
       dotColor: '#38bdf8',
-      homeX: 48.0, homeY: 75.5,
-      loungeX: 45.0, loungeY: 77.5,
-      meetingX: 45.0, meetingY: 57.5,
+      homeX: 50.0, homeY: 77.5,
+      loungeX: 46.5, loungeY: 78.5,
+      meetingX: 45.0, meetingY: 58.0,
       moduleUrl: './review.html',
       moduleLabel: '5채널 자동 발행실',
       isDev: true,
@@ -61,8 +61,8 @@
       defaultWorkTask: '제철 상품 키워드·경쟁사 리뷰 OCR 분석 중',
       defaultIdleTask: '대기 중 · 라운지에서 휴식 중',
       dotColor: '#facc15',
-      homeX: 23.0, homeY: 49.0,
-      loungeX: 23.0, loungeY: 74.5,
+      homeX: 22.5, homeY: 42.5,
+      loungeX: 22.0, loungeY: 74.5,
       meetingX: 39.5, meetingY: 36.5,
       moduleUrl: './detail-builder.html',
       moduleLabel: '상세페이지 리서치',
@@ -79,8 +79,8 @@
       defaultWorkTask: '제철 농수산물 입점 후보 10곳 조건 검증 중',
       defaultIdleTask: '대기 중 · 라운지에서 휴식 중',
       dotColor: '#34d399',
-      homeX: 33.5, homeY: 32.5,
-      loungeX: 26.5, loungeY: 68.5,
+      homeX: 34.0, homeY: 31.5,
+      loungeX: 25.0, loungeY: 71.0,
       meetingX: 45.0, meetingY: 30.5,
       moduleUrl: './sourcing.html',
       moduleLabel: '입점 후보 소싱',
@@ -97,9 +97,9 @@
       defaultWorkTask: '신상품 상세페이지 8섹션 카피·FAQ 초안 작성 중',
       defaultIdleTask: '대기 중 · 라운지에서 휴식 중',
       dotColor: '#4ade80',
-      homeX: 75.5, homeY: 38.0,
-      loungeX: 20.0, loungeY: 79.0,
-      meetingX: 60.5, meetingY: 34.5,
+      homeX: 80.5, homeY: 50.5,
+      loungeX: 19.0, loungeY: 78.5,
+      meetingX: 60.5, meetingY: 36.5,
       moduleUrl: './detail-builder.html',
       moduleLabel: '상세페이지 구성',
       keywords: /상세페이지|상세\s*페이지|상세\s*카피|상세|카피|faq|8섹션|오토커머스|상품\s*등록|스마트스토어/i
@@ -115,9 +115,9 @@
       defaultWorkTask: '상세페이지 실사 화보 3장·누끼 합성 제작 중',
       defaultIdleTask: '대기 중 · 라운지에서 휴식 중',
       dotColor: '#2dd4bf',
-      homeX: 74.5, homeY: 57.5,
-      loungeX: 15.0, loungeY: 77.5,
-      meetingX: 63.5, meetingY: 44.5,
+      homeX: 76.5, homeY: 63.5,
+      loungeX: 14.5, loungeY: 76.5,
+      meetingX: 63.5, meetingY: 46.0,
       moduleUrl: './detail-builder.html',
       moduleLabel: '상세 디자인 화보',
       keywords: /디자인|화보|누끼|배경\s*합성|이미지\s*생성|이미지\s*편집|썸네일|배너|카드뉴스|포스터|로고/i
@@ -133,9 +133,9 @@
       defaultWorkTask: '네이버 SEO 블로그 원고·스튜디오카드 초안 작성 중',
       defaultIdleTask: '대기 중 · 라운지에서 휴식 중',
       dotColor: '#60a5fa',
-      homeX: 26.5, homeY: 54.0,
-      loungeX: 16.5, loungeY: 72.5,
-      meetingX: 39.5, meetingY: 48.0,
+      homeX: 22.0, homeY: 57.5,
+      loungeX: 16.0, loungeY: 72.5,
+      meetingX: 38.5, meetingY: 48.0,
       moduleUrl: './blog-generator.html',
       moduleLabel: '네이버 블로그 생성',
       keywords: /블로그|원고|포스팅|seo|네이버\s*블로그|스튜디오카드|여행|맛집/i
@@ -151,8 +151,8 @@
       defaultWorkTask: '숏츠·롱폼 시나리오·내레이션 대본 구성 중',
       defaultIdleTask: '대기 중 · 라운지에서 휴식 중',
       dotColor: '#60a5fa',
-      homeX: 35.5, homeY: 70.0,
-      loungeX: 25.0, loungeY: 78.5,
+      homeX: 35.5, homeY: 72.0,
+      loungeX: 24.5, loungeY: 78.5,
       meetingX: 43.0, meetingY: 58.5,
       moduleUrl: './shorts-generator.html',
       moduleLabel: '영상 대본 스튜디오',
@@ -169,9 +169,9 @@
       defaultWorkTask: '밥상충전소 홍보 영상 렌더링·오디오 믹싱 중',
       defaultIdleTask: '대기 중 · 라운지에서 휴식 중',
       dotColor: '#f472b6',
-      homeX: 61.5, homeY: 71.0,
-      loungeX: 49.5, loungeY: 27.5,
-      meetingX: 49.5, meetingY: 27.5,
+      homeX: 64.5, homeY: 73.5,
+      loungeX: 27.5, loungeY: 74.5,
+      meetingX: 54.0, meetingY: 28.5,
       moduleUrl: './shorts-generator.html',
       moduleLabel: '실사 영상 제작',
       keywords: /영상|숏츠|릴스|틱톡|롱폼|드라마|실사|렌더링|veo|omni|유튜브|인스타|페이스북/i
@@ -187,9 +187,9 @@
       defaultWorkTask: '상세·블로그·영상 교차 검수 및 발행 품질 확인 중',
       defaultIdleTask: '대기 중 · 라운지에서 휴식 중',
       dotColor: '#f472b6',
-      homeX: 58.2, homeY: 27.5,
-      loungeX: 58.2, loungeY: 27.5,
-      meetingX: 58.2, meetingY: 27.5,
+      homeX: 75.5, homeY: 35.0,
+      loungeX: 21.0, loungeY: 70.5,
+      meetingX: 59.5, meetingY: 28.5,
       moduleUrl: './review.html',
       moduleLabel: '최종 검수 · 발행실',
       keywords: /검수|품질|발행|승인|점검|체크|팩트체크/i
@@ -267,14 +267,12 @@
   // Create live DOM character actors
   const charsLayer = $('#characters-layer');
   const actors = CHARACTER_DEFS.map((def, idx) => {
-    // Initial scene matches concept image lively composition: some at desks, some reporting at CEO desk, some in lounge!
-    const initAtLounge = def.id === 'blog' || def.id === 'research';
-    const initAtMeeting = def.id === 'video_dir' || def.id === 'qa';
-    const startX = initAtLounge ? def.loungeX : initAtMeeting ? def.meetingX : def.homeX;
-    const startY = initAtLounge ? def.loungeY : initAtMeeting ? def.meetingY : def.homeY;
+    // All 10 team members start cleanly at their dedicated desks (including new 블로그 과장 & 검수 부장 desks!)
+    const startX = def.homeX;
+    const startY = def.homeY;
 
     const el = document.createElement('div');
-    el.className = 'char-node is-idle';
+    el.className = 'char-node is-working';
     el.dataset.id = def.id;
     el.innerHTML = `
       <div class="char-sprite-wrap">
@@ -300,8 +298,8 @@
       y: startY,
       targetX: startX,
       targetY: startY,
-      state: initAtLounge ? 'idle' : (def.id === 'detail' || def.id === 'design' || def.id === 'anti' || def.id === 'sourcing' || def.id === 'video_script' ? 'working' : (def.isHub ? 'working' : 'reporting')),
-      taskText: initAtLounge ? def.defaultIdleTask : initAtMeeting ? `${def.defaultWorkTask} · 대표님 자리 보고 조율 중` : def.defaultWorkTask,
+      state: 'working',
+      taskText: def.defaultWorkTask,
       bubble: '',
       bubbleTone: 'info',
       bubbleUntil: 0,
