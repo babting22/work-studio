@@ -346,7 +346,8 @@
     st.appliedMergeSchemaVersion = MERGE_SCHEMA_VERSION;
     return true;
   }
-  try { mergeResearch(state, window.RUAH_SOURCING_RESEARCH); } catch (e) { /* 병합 실패 시 기존 데이터 유지 */ }
+  var __researchMergedOnBoot = false;
+  try { __researchMergedOnBoot = Boolean(mergeResearch(state, window.RUAH_SOURCING_RESEARCH)); } catch (e) { /* 병합 실패 시 기존 데이터 유지 */ }
   if (typeof window !== 'undefined') window.__sourcingMergeResearch = mergeResearch;
 
   /* --- 근거 기반 자동 점수 산출 & 상위 10개 자동 정리 --- */
@@ -536,8 +537,8 @@
     };
   }
 
-  // 모든 기존 업체에도 근거 기반 점수를 즉시 반영하고, 상위 10개 초과 시 정리
-  if ((state.appliedScoreSchemaVersion || 0) < 1) {
+  // 모든 기존 업체에도 근거 기반 점수를 즉시 반영하고, 새 조사 병합 또는 최초 1회 시 상위 10개 정리
+  if (__researchMergedOnBoot || (state.appliedScoreSchemaVersion || 0) < 1) {
     scoreAndPruneTopN(state, 10);
     state.appliedScoreSchemaVersion = 1;
   } else {
@@ -1096,6 +1097,98 @@
     throw new Error('PC 워커 실시간 수집 응답 시간 초과 (110초)');
   }
 
+  async function runAutoVerifyUnverifiedVendors() {
+    var pending = state.vendors.filter(function (v) { return v && v.verifyStatus !== '확인 완료'; });
+    if (!pending.length) {
+      toast('모든 업체가 이미 [확인 완료] 상태입니다!');
+      return;
+    }
+    var directInfo = getDirectSourcingInfo();
+    if (!directInfo.connected || !window.RuahWorkspaceSync) {
+      toast('PC 워커 직접 연동이 켜져 있어야 안티 자동 재검증이 실행됩니다.');
+      return;
+    }
+    var statusEl = document.getElementById('auto-verify-status');
+    var btns = document.querySelectorAll('[data-auto-verify]');
+    btns.forEach(function (b) { b.disabled = true; b.textContent = '안티 자동 검증 중…'; });
+    if (statusEl) {
+      statusEl.classList.remove('hidden');
+      statusEl.textContent = '🔍 안티가 미확인 업체 ' + pending.length + '곳의 공식 페이지·네이버 검색 근거를 자동 검증하고 있습니다…';
+    }
+
+    try {
+      var jobId = 'ver_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
+      var meta = {};
+      try { meta = JSON.parse(localStorage.getItem('ruah_workspace_meta_v1') || '{}') || {}; } catch (e) { meta = {}; }
+      if (!Array.isArray(meta.sourcingJobs)) meta.sourcingJobs = [];
+      meta.sourcingJobs.unshift({
+        id: jobId,
+        kind: 'verify_vendors',
+        status: 'queued',
+        vendors: pending.map(function (v) {
+          return {
+            id: v.id, productName: v.productName, company: v.company, region: v.region,
+            roles: v.roles, origin: v.origin, producer: v.producer, manufacturer: v.manufacturer,
+            seller: v.seller, certification: v.certification, certScope: v.certScope,
+            producerConfirmed: v.producerConfirmed, contact: v.contact, quality: v.quality,
+            sources: v.sources, unknowns: v.unknowns, verifyStatus: v.verifyStatus
+          };
+        }),
+        createdAt: new Date().toISOString(),
+        progressText: 'PC 워커에 자동 재검증·추가확인 요청 전송 중…'
+      });
+      meta.sourcingJobs = meta.sourcingJobs.slice(0, 15);
+      localStorage.setItem('ruah_workspace_meta_v1', JSON.stringify(meta));
+      await window.RuahWorkspaceSync.pushAllLocalToCloud();
+
+      var vRes = null;
+      var deadline = Date.now() + 180000;
+      while (Date.now() < deadline) {
+        await new Promise(function (r) { setTimeout(r, 3000); });
+        await window.RuahWorkspaceSync.pullCloudToLocal().catch(function () {});
+        var curMeta = {};
+        try { curMeta = JSON.parse(localStorage.getItem('ruah_workspace_meta_v1') || '{}') || {}; } catch (e) { curMeta = {}; }
+        var job = (curMeta.sourcingJobs || []).find(function (j) { return j.id === jobId; });
+        if (!job) continue;
+        if (job.progressText && statusEl) statusEl.textContent = job.progressText;
+        if (job.status === 'done' && job.result) { vRes = job.result; break; }
+        if (job.status === 'error') throw new Error(job.error || job.progressText || '자동 검증 실패');
+      }
+      if (!vRes) throw new Error('PC 워커 자동 검증 응답 시간 초과 (180초)');
+
+      var removedGeneric = 0;
+      (vRes.patches || []).forEach(function (patch) {
+        if (!patch || !patch.id) return;
+        if (patch.isGeneric) {
+          state.vendors = state.vendors.filter(function (v) { return v.id !== patch.id || isProtectedVendor(v); });
+          removedGeneric++;
+          return;
+        }
+        var target = state.vendors.find(function (v) { return v.id === patch.id; });
+        if (!target) return;
+        mergeResearchFields(target, patch, OPERATOR_VENDOR_FIELDS.concat(['supply', 'verifyNote', 'isGeneric']));
+        if (patch.verifyStatus) target.verifyStatus = patch.verifyStatus;
+        if (patch.producerConfirmed) target.producerConfirmed = true;
+      });
+
+      var pr = scoreAndPruneTopN(state, 10);
+      save();
+      renderAll();
+      var doneMsg = '✅ 안티 자동 검증 완료: 확인 완료 ' + (vRes.confirmedCount || 0) + '곳' +
+        (removedGeneric > 0 ? ' · 비실존/포괄 명칭 ' + removedGeneric + '곳 제거' : '') +
+        (pr.removedVendors > 0 ? ' · 하위 ' + pr.removedVendors + '곳 정리' : '') +
+        ' → 상위 ' + pr.keptVendors + '곳 유지!';
+      if (statusEl) statusEl.textContent = doneMsg;
+      toast(doneMsg);
+    } catch (err) {
+      var errMsg = '자동 검증 오류: ' + ((err && err.message) ? err.message : err);
+      if (statusEl) statusEl.textContent = errMsg;
+      toast(errMsg);
+    } finally {
+      btns.forEach(function (b) { b.disabled = false; b.textContent = '안티 자동 재검증·추가확인'; });
+    }
+  }
+
   async function runResearch() {
     var keyword = document.getElementById('research-keyword').value.trim();
     var periodDays = Math.max(1, Number(document.getElementById('research-period').value) || 15);
@@ -1513,7 +1606,9 @@
 
     document.body.addEventListener('click', function (e) {
       var t = e.target.closest('button'); if (!t) return;
-      if (t.dataset.pruneTop10 !== undefined) {
+      if (t.dataset.autoVerify !== undefined) {
+        runAutoVerifyUnverifiedVendors();
+      } else if (t.dataset.pruneTop10 !== undefined) {
         var pr = scoreAndPruneTopN(state, 10);
         save(); renderAll();
         toast('근거 점수를 반영해 상위 ' + pr.keptVendors + '개 업체만 남겼습니다.' + (pr.removedVendors > 0 ? ' (하위 ' + pr.removedVendors + '개 삭제)' : ''));
