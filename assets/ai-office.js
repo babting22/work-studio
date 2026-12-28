@@ -44,7 +44,7 @@
       moduleUrl: './review.html',
       moduleLabel: '5채널 자동 발행실',
       isDev: true,
-      keywords: /안티|개발|코드|수정|워커|버그|배포|오류/i
+      keywords: /안티|개발|코드|수정|워커|버그|배포|오류|에러|라우팅|기능\s*추가|화면\s*수정|버튼|연동|api|스크립트/i
     },
     {
       id: 'research',
@@ -60,7 +60,7 @@
       meetingX: 39.5, meetingY: 36.5,
       moduleUrl: './detail-builder.html',
       moduleLabel: '상세페이지 리서치',
-      keywords: /리서치|키워드|분석|ocr|분류|이미지\s*분석/i
+      keywords: /리서치|자료\s*조사|시장\s*조사|키워드\s*조사|키워드\s*분석|ocr|문서\s*추출|분류|이미지\s*분석|경쟁사\s*조사/i
     },
     {
       id: 'sourcing',
@@ -76,7 +76,7 @@
       meetingX: 45.0, meetingY: 30.5,
       moduleUrl: './sourcing.html',
       moduleLabel: '입점 후보 소싱',
-      keywords: /소싱|입점|공급|업체|후보|재검증|네이버\s*트렌드|제철/i
+      keywords: /소싱|입점|공급|업체|후보|재검증|네이버\s*트렌드|제철|도매|산지|제안서|상품\s*발굴/i
     },
     {
       id: 'detail',
@@ -92,7 +92,7 @@
       meetingX: 60.5, meetingY: 34.5,
       moduleUrl: './detail-builder.html',
       moduleLabel: '상세페이지 구성',
-      keywords: /상세|카피|faq|8섹션|상세페이지|오토커머스/i
+      keywords: /상세페이지|상세\s*페이지|상세\s*카피|상세|카피|faq|8섹션|오토커머스|상품\s*등록|스마트스토어/i
     },
     {
       id: 'design',
@@ -108,7 +108,7 @@
       meetingX: 63.5, meetingY: 44.5,
       moduleUrl: './detail-builder.html',
       moduleLabel: '상세 디자인 화보',
-      keywords: /디자인|화보|누끼|배경\s*합성|이미지\s*생성|편집|카드/i
+      keywords: /디자인|화보|누끼|배경\s*합성|이미지\s*생성|이미지\s*편집|썸네일|배너|카드뉴스|포스터|로고/i
     },
     {
       id: 'blog',
@@ -124,7 +124,7 @@
       meetingX: 39.5, meetingY: 48.0,
       moduleUrl: './blog-generator.html',
       moduleLabel: '네이버 블로그 생성',
-      keywords: /블로그|원고|포스팅|seo|네이버\s*블로그|여행|맛집/i
+      keywords: /블로그|원고|포스팅|seo|네이버\s*블로그|스튜디오카드|여행|맛집/i
     },
     {
       id: 'video_script',
@@ -140,7 +140,7 @@
       meetingX: 43.0, meetingY: 58.5,
       moduleUrl: './shorts-generator.html',
       moduleLabel: '영상 대본 스튜디오',
-      keywords: /대본|시나리오|스토리보드|롱폼\s*대본|숏츠\s*대본|자막/i
+      keywords: /대본|시나리오|스토리보드|롱폼\s*대본|숏츠\s*대본|자막|내레이션|나레이션|스크립트/i
     },
     {
       id: 'video_dir',
@@ -156,7 +156,7 @@
       meetingX: 49.5, meetingY: 27.5,
       moduleUrl: './shorts-generator.html',
       moduleLabel: '실사 영상 제작',
-      keywords: /영상|숏츠|릴스|틱톡|롱폼|드라마|실사|렌더링|veo|omni/i
+      keywords: /영상|숏츠|릴스|틱톡|롱폼|드라마|실사|렌더링|veo|omni|유튜브|인스타|페이스북/i
     },
     {
       id: 'qa',
@@ -172,7 +172,7 @@
       meetingX: 58.2, meetingY: 27.5,
       moduleUrl: './review.html',
       moduleLabel: '최종 검수 · 발행실',
-      keywords: /검수|품질|발행|승인|점검|체크/i
+      keywords: /검수|품질|발행|승인|점검|체크|팩트체크/i
     }
   ];
 
@@ -199,6 +199,7 @@
   let liveMeta = {};
   let workerOnline = false;
   let officeReports = [];
+  let officeTasks = []; // Real-time Babi intake -> assignment -> work -> Babi review -> CEO report pipeline
   let seqTimers = [];
   let toastTimer = null;
 
@@ -591,23 +592,80 @@
     const reviewQueue = Array.isArray(liveMeta.reviewQueue) ? liveMeta.reviewQueue : [];
     const agentLogs = Array.isArray(liveMeta.agentLogs) ? liveMeta.agentLogs : [];
 
+    const stageMeta = {
+      received:         { step: 1, badge: '바비 접수 완료', cls: 'bg-amber-500/25 text-amber-200 border-amber-400/50' },
+      assigned:         { step: 2, badge: '바비 배정 완료', cls: 'bg-sky-500/25 text-sky-200 border-sky-400/50' },
+      working:          { step: 3, badge: '담당 진행 중',   cls: 'bg-cyan-500/25 text-cyan-200 border-cyan-400/50' },
+      reported_to_babi: { step: 4, badge: '바비 검수 중',   cls: 'bg-violet-500/25 text-violet-200 border-violet-400/50' },
+      reported_to_ceo:  { step: 5, badge: '대표님 보고 완료', cls: 'bg-emerald-500/25 text-emerald-200 border-emerald-400/50' }
+    };
+    const stepNames = ['바비접수', '담당배정', '진행', '바비보고', '대표님보고'];
+
     const activeEl = $('#panel-active');
     if (activeEl) {
-      const list = actors.filter(a => !a.isHub && a.state !== 'idle').map(a => `
-        <div class="rounded-xl bg-white/5 border border-white/10 p-2.5 flex items-center gap-2.5 cursor-pointer hover:border-sky-400/50" data-focus-id="${a.id}">
-          <img src="${a.sprite}" alt="${esc(a.name)}" class="w-9 h-9 object-contain shrink-0">
-          <div class="min-w-0 flex-1">
-            <div class="flex justify-between items-center"><strong class="text-white">${esc(a.name)}</strong><span class="text-[10px] text-cyan-300">${a.state === 'blocked' ? '막힘' : '진행'}</span></div>
-            <p class="text-[11px] text-slate-300 truncate">${esc(a.taskText)}</p>
-          </div>
-        </div>`);
+      const blocks = [];
+
+      // 1) Babi-first workflow tracker cards (shows intake -> assignment -> execution -> Babi review -> CEO report)
+      officeTasks.slice(0, 6).forEach(t => {
+        const sm = stageMeta[t.stage] || stageMeta.received;
+        const stepPills = stepNames.map((label, idx) => {
+          const done = idx + 1 < sm.step;
+          const cur = idx + 1 === sm.step;
+          const pillCls = cur
+            ? 'bg-amber-400 text-slate-950 font-bold'
+            : done
+              ? 'bg-emerald-500/25 text-emerald-200'
+              : 'bg-white/5 text-slate-500';
+          return `<span class="px-1.5 py-0.5 rounded text-[9px] ${pillCls}">${label}</span>`;
+        }).join('');
+        blocks.push(`
+          <div class="rounded-xl bg-slate-900/90 border ${sm.cls.split(' ').find(c => c.startsWith('border-')) || 'border-amber-400/40'} p-2.5 flex flex-col gap-1.5">
+            <div class="flex items-center justify-between gap-1.5">
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${sm.cls}">${sm.badge}</span>
+              <span class="text-[10px] text-slate-400">${esc(t.at)}</span>
+            </div>
+            <div class="text-xs font-semibold text-white leading-snug">[${esc(t.scopeTag)}] ${esc(t.cmd)}</div>
+            <div class="text-[11px] text-amber-200/90">총괄 바비 → <strong class="text-cyan-200">${esc(t.assigneeLabel)}</strong></div>
+            <div class="text-[11px] text-slate-300">${esc(t.statusNote)}</div>
+            <div class="flex flex-wrap gap-1 pt-0.5">${stepPills}</div>
+          </div>`);
+      });
+
+      // 2) Live PC worker queues
       autoJobs.filter(j => j.status === 'running' || j.status === 'queued').forEach(j => {
-        list.unshift(`<div class="rounded-xl bg-emerald-500/15 border border-emerald-400/35 p-2.5"><div class="font-bold text-emerald-200">🚀 완전자동 · ${esc(j.productName)}</div><div class="text-[11px] text-slate-200 mt-0.5">${esc(j.progressText || '대기 중')}</div></div>`);
+        blocks.push(`<div class="rounded-xl bg-emerald-500/15 border border-emerald-400/35 p-2.5"><div class="font-bold text-emerald-200">🚀 완전자동 · ${esc(j.productName)}</div><div class="text-[11px] text-slate-200 mt-0.5">${esc(j.progressText || '대기 중')}</div></div>`);
       });
       sourcingJobs.filter(j => j.status === 'running' || j.status === 'queued').forEach(j => {
-        list.unshift(`<div class="rounded-xl bg-sky-500/15 border border-sky-400/35 p-2.5"><div class="font-bold text-sky-200">🔎 소싱 수집 · ${esc(j.keyword || '제철 상위 5개')}</div><div class="text-[11px] text-slate-200 mt-0.5">${esc(j.progressText || '수집 중')}</div></div>`);
+        blocks.push(`<div class="rounded-xl bg-sky-500/15 border border-sky-400/35 p-2.5"><div class="font-bold text-sky-200">🔎 소싱 수집 · ${esc(j.keyword || '제철 상위 5개')}</div><div class="text-[11px] text-slate-200 mt-0.5">${esc(j.progressText || '수집 중')}</div></div>`);
       });
-      activeEl.innerHTML = list.join('') || '<p class="text-center text-slate-400 py-6">진행 중인 작업이 없습니다.</p>';
+
+      // 3) Active staff cards — INCLUDES 총괄 바비 at top whenever active!
+      const stateLabels = {
+        receiving: '배정 접수',
+        working: '진행 중',
+        collaborating: '협업 중',
+        reporting: '보고 중',
+        completed: '보고 완료',
+        blocked: '막힘'
+      };
+      const activeActors = actors
+        .filter(a => a.state !== 'idle')
+        .sort((a, b) => (a.isHub ? -1 : b.isHub ? 1 : 0));
+      activeActors.forEach(a => {
+        blocks.push(`
+          <div class="rounded-xl ${a.isHub ? 'bg-amber-500/10 border-amber-400/35' : 'bg-white/5 border-white/10'} border p-2.5 flex items-center gap-2.5 cursor-pointer hover:border-sky-400/50" data-focus-id="${a.id}">
+            <img src="${a.sprite}" alt="${esc(a.name)}" class="w-9 h-9 object-contain shrink-0">
+            <div class="min-w-0 flex-1">
+              <div class="flex justify-between items-center">
+                <strong class="${a.isHub ? 'text-amber-200' : 'text-white'}">${esc(a.fullName)}</strong>
+                <span class="text-[10px] ${a.state === 'blocked' ? 'text-rose-300' : a.isHub ? 'text-amber-300' : 'text-cyan-300'}">${stateLabels[a.state] || '진행'}</span>
+              </div>
+              <p class="text-[11px] text-slate-300 truncate">${esc(a.taskText)}</p>
+            </div>
+          </div>`);
+      });
+
+      activeEl.innerHTML = blocks.join('') || '<p class="text-center text-slate-400 py-6">진행 중인 작업이 없습니다.</p>';
     }
 
     const appEl = $('#panel-approvals');
@@ -648,13 +706,39 @@
   }
 
   function detectTargets(cmd, forcedId = null) {
+    // Direct staff click (if user clicked a specific staff member other than Babi)
     if (forcedId && forcedId !== 'babi') return [forcedId];
+
+    // 1) Explicit staff name mention
     const byName = CHARACTER_DEFS.filter(c => !c.isHub && (cmd.includes(c.name) || cmd.includes(c.fullName)));
     if (byName.length) return byName.map(c => c.id);
-    if (/완전자동|풀\s*자동|3종\s*제작/.test(cmd)) return ['research', 'detail', 'design', 'blog', 'video_script', 'video_dir', 'qa'];
-    const byKw = CHARACTER_DEFS.filter(c => !c.isHub && c.keywords.test(cmd)).map(c => c.id);
-    if (byKw.length) return byKw.slice(0, 3);
-    return ['sourcing', 'research'];
+
+    // 2) Full-auto 3-in-1 pipeline
+    if (/완전자동|풀\s*자동|3종\s*제작/.test(cmd)) {
+      return ['detail', 'design', 'blog', 'video_script', 'video_dir', 'qa'];
+    }
+
+    // 3) Task-nature priority routing (NEVER dump unrelated tasks onto 리서치 대리!)
+    const matched = [];
+    const add = id => { if (!matched.includes(id)) matched.push(id); };
+
+    if (/안티|개발|코드|수정|워커|버그|배포|오류|에러|라우팅|기능\s*추가|화면\s*수정|버튼|연동|api|스크립트/i.test(cmd)) add('anti');
+    if (/소싱|입점|공급|업체|후보|재검증|네이버\s*트렌드|제철|도매|산지|제안서|상품\s*발굴/i.test(cmd)) add('sourcing');
+    if (/상세페이지|상세\s*페이지|상세\s*카피|상세|카피|faq|8섹션|오토커머스|상품\s*등록|스마트스토어/i.test(cmd)) add('detail');
+    if (/디자인|화보|누끼|배경\s*합성|이미지\s*생성|이미지\s*편집|썸네일|배너|카드뉴스|포스터|로고/i.test(cmd)) add('design');
+    if (/블로그|원고|포스팅|seo|네이버\s*블로그|스튜디오카드|여행|맛집/i.test(cmd)) add('blog');
+    if (/대본|시나리오|스토리보드|롱폼\s*대본|숏츠\s*대본|자막|내레이션|나레이션|스크립트/i.test(cmd)) add('video_script');
+    if (/영상|숏츠|릴스|틱톡|롱폼|드라마|실사|렌더링|veo|omni|유튜브|인스타|페이스북/i.test(cmd)) {
+      if (/제작|만들|기획|구성/.test(cmd) && !matched.includes('video_script')) add('video_script');
+      add('video_dir');
+    }
+    if (/검수|품질|발행|승인|점검|체크|팩트체크/i.test(cmd)) add('qa');
+    if (/리서치|자료\s*조사|시장\s*조사|키워드\s*조사|키워드\s*분석|ocr|문서\s*추출|분류|이미지\s*분석|경쟁사\s*조사/i.test(cmd)) add('research');
+
+    if (matched.length) return matched.slice(0, 3);
+
+    // 4) No specialist keyword matched -> Babi handles/triages directly (empty specialist list, NEVER research fallback!)
+    return [];
   }
 
   function extractSubject(cmd) {
@@ -741,68 +825,174 @@
     clearSeqTimers();
 
     const targets = detectTargets(cmd, forcedId).map(getActor).filter(Boolean);
+    const targetIds = targets.map(a => a.id);
+    const targetNames = targets.length ? targets.map(a => a.name).join('·') : '총괄 바비 직접 정리';
     const babi = getActor('babi');
-    const qa = getActor('qa');
     const scopeTag = bizScope === 'dephos' ? 'De Phos' : '밥상충전소';
+    const cmdShort = cmd.length > 18 ? `${cmd.slice(0, 18)}…` : cmd;
+
+    // ── STEP 1 (즉시): 총괄 바비가 먼저 대답하고 접수 확인 표시 ──
+    const taskRecord = {
+      id: `task_${Date.now().toString(36)}`,
+      cmd,
+      scopeTag,
+      at: kstHHMM(),
+      stage: 'received',
+      assigneeLabel: '담당 배정 검토 중',
+      statusNote: '총괄 바비가 대표님 지시를 접수하고 업무 성격을 확인 중입니다.'
+    };
+    officeTasks.unshift(taskRecord);
+    officeTasks = officeTasks.slice(0, 8);
 
     setActorState(babi, 'working', {
       x: babi.homeX, y: babi.homeY,
-      bubble: `접수! ${targets.map(a => a.name).join('·')} 배정할게요 ✨`,
+      taskText: `[접수 확인] "${cmdShort}" 내용 분석 및 담당 배정 검토 중`,
+      bubble: '네, 대표님! 접수했습니다. 내용 확인 후 담당 배정할게요 ✨',
       tone: 'ok',
-      holdSec: 12
+      holdSec: 20
     });
-    pushReport('총괄 바비', `[${scopeTag}] "${cmd}" → ${targets.map(a => a.name).join(', ')} 배정`, 'info');
+    pushReport('총괄 바비', `[${scopeTag}] 대표님 지시 접수: "${cmd}" — 업무 성격 확인·배정 검토 중`, 'info');
+    showToast(`총괄 바비 접수 완료 · 내용 확인 후 담당 배정 중…`);
 
-    const qRes = await enqueueWorkStudioJob(cmd, targets.map(a => a.id));
-    showToast(`바비 접수: ${qRes.msg}`);
+    const qRes = await enqueueWorkStudioJob(cmd, targetIds.length ? targetIds : ['babi']);
 
-    targets.forEach((a, idx) => {
-      emitPulse(babi, a, a.dotColor);
-      setActorState(a, 'receiving', {
-        x: a.homeX, y: a.homeY,
-        taskText: `[${scopeTag}] ${cmd}`,
-        bubble: '네! 바로 자리로 이동하겠습니다',
-        tone: 'info',
-        holdSec: 16
-      });
+    // Case A: 일반 지시(특정 전문 부서 미지정) -> 바비가 직접 정리 후 대표님 자리로 보고 (리서치 대리로 절대 넘기지 않음)
+    if (!targets.length) {
       seqTimers.push(setTimeout(() => {
-        setActorState(a, 'working', {
-          x: a.homeX, y: a.homeY,
-          taskText: `[${scopeTag}] ${cmd} 진행 중`,
-          bubble: `${a.name} 작업 중 💻`,
+        taskRecord.stage = 'working';
+        taskRecord.assigneeLabel = '총괄 바비 (직접 처리)';
+        taskRecord.statusNote = '특정 전문 부서 지시가 아니므로 바비가 직접 검토·정리 중입니다.';
+        setActorState(babi, 'working', {
+          x: babi.homeX, y: babi.homeY,
+          taskText: `[직접 처리] ${cmd}`,
+          bubble: '제가 직접 정리해서 대표님께 바로 보고드릴게요 📋',
           tone: 'work',
           holdSec: 12
         });
-      }, 2200 + idx * 400));
-    });
+        renderAuxDrawer();
+      }, 1600));
 
+      seqTimers.push(setTimeout(() => {
+        taskRecord.stage = 'reported_to_ceo';
+        taskRecord.statusNote = '총괄 바비가 정리 완료 후 대표님 자리에 보고를 올렸습니다.';
+        emitPulse(babi, { x: 53.0, y: 18.0 }, '#fbbf24');
+        setActorState(babi, 'reporting', {
+          x: 52.5, y: 29.0,
+          taskText: `대표님 자리 보고 완료: ${cmdShort}`,
+          bubble: `대표님, "${cmdShort}" 확인·보고 올렸습니다 ✅`,
+          tone: 'ok',
+          holdSec: 8
+        });
+        pushReport('총괄 바비 → 대표님', `[${scopeTag}] "${cmd}" 직접 확인 완료 · 대표님 보고 완료`, 'ok');
+        renderAuxDrawer();
+      }, 4800));
+
+      seqTimers.push(setTimeout(() => {
+        setActorState(babi, 'idle', {
+          x: babi.homeX, y: babi.homeY,
+          taskText: '총괄 대기 · 대표님 지시 접수 준비',
+          bubble: '',
+          holdSec: 0
+        });
+      }, 9200));
+      return;
+    }
+
+    // ── STEP 2 (1.4s): 바비가 업무 성격 확인 후 적합한 담당 직원(들)에게 배정 ──
+    seqTimers.push(setTimeout(() => {
+      taskRecord.stage = 'assigned';
+      taskRecord.assigneeLabel = targetNames;
+      taskRecord.statusNote = `총괄 바비가 업무 성격을 확인해 ${targetNames}에게 배정했습니다.`;
+      setActorState(babi, 'working', {
+        x: babi.homeX, y: babi.homeY,
+        taskText: `[배정 완료] ${targetNames} → "${cmdShort}"`,
+        bubble: `확인 완료! ${targetNames}에게 배정할게요 📋`,
+        tone: 'ok',
+        holdSec: 16
+      });
+      pushReport('총괄 바비', `[배정] "${cmd}" → ${targetNames} 담당 배정 (${qRes.msg})`, 'info');
+      showToast(`바비 배정 완료 → ${targetNames}`);
+
+      targets.forEach(a => {
+        emitPulse(babi, a, a.dotColor);
+        setActorState(a, 'receiving', {
+          x: a.homeX, y: a.homeY,
+          taskText: `[바비 배정] ${cmd}`,
+          bubble: '네, 바비님! 배정 접수했습니다 🫡',
+          tone: 'info',
+          holdSec: 16
+        });
+      });
+      renderAuxDrawer();
+    }, 1400));
+
+    // ── STEP 3 (3.4s): 담당 직원이 자기 책상에서 업무 진행 ──
+    seqTimers.push(setTimeout(() => {
+      taskRecord.stage = 'working';
+      taskRecord.statusNote = `${targetNames}이(가) 담당 자리에서 업무를 진행하고 있습니다.`;
+      targets.forEach(a => {
+        setActorState(a, 'working', {
+          x: a.homeX, y: a.homeY,
+          taskText: `[${scopeTag}] ${cmd} 진행 중`,
+          bubble: `${a.name} 작업 진행 중 💻`,
+          tone: 'work',
+          holdSec: 12
+        });
+      });
+      renderAuxDrawer();
+    }, 3400));
+
+    // ── STEP 4 (7.4s): 담당 직원 완료 → 총괄 바비에게 완료 보고 & 바비 검수 ──
     const primary = targets[0];
     if (qRes.type === 'dispatch' && primary) {
       seqTimers.push(setTimeout(() => {
-        if (qa && primary.id !== 'qa') {
-          emitPulse(primary, qa, primary.dotColor);
-          setActorState(primary, 'collaborating', {
-            x: qa.homeX - 4.5, y: qa.homeY + 1.5,
-            taskText: '검수 부장에게 초안 전달 중',
-            bubble: '검수 부장님, 확인 부탁드려요 📄',
-            tone: 'info',
-            holdSec: 6
-          });
-          setActorState(qa, 'working', { x: qa.homeX, y: qa.homeY, taskText: `${primary.name} 결과물 검수 중`, bubble: '교차 검수 중 🔍', tone: 'work', holdSec: 6 });
-        }
-      }, 6800));
-      seqTimers.push(setTimeout(() => {
+        taskRecord.stage = 'reported_to_babi';
+        taskRecord.statusNote = `${primary.name}이(가) 바비에게 완료 보고했고, 바비가 검수 중입니다.`;
         emitPulse(primary, babi, '#34d399');
         setActorState(primary, 'completed', {
-          x: babi.homeX + 5.5, y: babi.homeY - 4.5,
-          taskText: '총괄 바비에게 완료 보고',
-          bubble: '보고 완료했습니다! ✅',
+          x: babi.homeX + 5.8, y: babi.homeY - 4.2,
+          taskText: `총괄 바비에게 완료 보고 (${cmdShort})`,
+          bubble: '바비님, 작업 완료 보고드립니다! ✅',
           tone: 'ok',
-          holdSec: 6
+          holdSec: 7
         });
-        setActorState(babi, 'working', { bubble: `${primary.name} 완료 보고 접수했어요 ✅`, tone: 'ok', holdSec: 6 });
-        pushReport(primary.name, `"${cmd}" 작업 및 바비 보고 완료`, 'ok');
-      }, 11500));
+        setActorState(babi, 'working', {
+          x: babi.homeX, y: babi.homeY,
+          taskText: `[바비 검수 중] ${primary.name} 완료 결과 확인 중`,
+          bubble: `${primary.name} 보고 확인! 검수 후 대표님께 올릴게요 🔍`,
+          tone: 'work',
+          holdSec: 10
+        });
+        pushReport(primary.name, `"${cmd}" 작업 완료 → 총괄 바비에게 보고`, 'info');
+        renderAuxDrawer();
+      }, 7400));
+
+      // ── STEP 5 (10.6s): 바비 검수 완료 → 대표님 자리 이동 & 최종 보고 등록 ──
+      seqTimers.push(setTimeout(() => {
+        taskRecord.stage = 'reported_to_ceo';
+        taskRecord.statusNote = `총괄 바비가 검수를 마치고 대표님 자리·최근 보고에 올렸습니다.`;
+        emitPulse(babi, { x: 53.0, y: 18.0 }, '#fbbf24');
+        setActorState(babi, 'reporting', {
+          x: 52.5, y: 29.0,
+          taskText: `[대표님 보고 완료] ${targetNames} · ${cmdShort}`,
+          bubble: `대표님, "${cmdShort}" 검수·최종 보고 올렸습니다 ✅`,
+          tone: 'ok',
+          holdSec: 8
+        });
+        pushReport('총괄 바비 → 대표님', `[${scopeTag}] "${cmd}" — ${targetNames} 완료 · 바비 검수 후 대표님 보고 완료`, 'ok');
+        showToast(`✅ 바비 검수 완료 → 대표님 자리·최근 보고 반영`);
+        renderAuxDrawer();
+      }, 10600));
+
+      // Return Babi smoothly to central console after reporting
+      seqTimers.push(setTimeout(() => {
+        setActorState(babi, 'idle', {
+          x: babi.homeX, y: babi.homeY,
+          taskText: '총괄 대기 · 대표님 지시 접수 준비',
+          bubble: '',
+          holdSec: 0
+        });
+      }, 15200));
     }
   }
 
