@@ -352,16 +352,18 @@
   }
 
   const ORCH_COLLAPSED_KEY = 'ruah_orch_board_collapsed_v1';
+  const OFFICE_LOG_KEY = 'ruah_office_command_logs_v1';
 
+  // 확정된 8인 직원 구성 (직급 = 엔진 등급: 대리=낮은 엔진, 과장=중간 모델, 부장=높은/전용 모델)
   const AGENT_DIRECTORY = [
-    { key: 'orchestrator',    icon: 'hub',            emoji: '🧠', name: '총괄 오케스트레이터', role: '지시 해석 · 업무 배분',     kind: 'text',  legacyKey: 'orchestrator' },
-    { key: 'researcher',      icon: 'travel_explore', emoji: '🔍', name: '리서치 · OCR',        role: '웹서치 · 표시사항 판독',     kind: 'text',  legacyKey: 'researcher' },
-    { key: 'detail_writer',   icon: 'edit_note',      emoji: '✍️', name: '상세 작성 에이전트',  role: '8섹션 설득 카피 · FAQ',      kind: 'text',  legacyKey: 'detail' },
-    { key: 'detail_designer', icon: 'palette',        emoji: '🎨', name: '상세 디자인 에이전트', role: '860px 실사 화보 · 누끼·PNG', kind: 'image', legacyKey: 'detail' },
-    { key: 'blog_writer',     icon: 'article',        emoji: '📝', name: '블로그 에이전트',     role: 'SEO 장문 · 레시피 · 동선',   kind: 'text',  legacyKey: 'blog' },
-    { key: 'shorts_creator',  icon: 'movie_edit',     emoji: '🎬', name: '숏츠 에이전트',       role: '30초 후킹 대본 · MP4 영상',  kind: 'text',  legacyKey: 'shorts' },
-    { key: 'qa',              icon: 'verified_user',  emoji: '🛡️', name: '교차 검수(QA)',       role: '이미지·내용·레시피 검수',    kind: 'text',  legacyKey: 'qa' },
-    { key: 'settlement',      icon: 'payments',       emoji: '💰', name: '정산 브리핑',         role: '매일 09:00 자동 보고',       kind: 'text',  legacyKey: 'settlement' }
+    { key: 'researcher',       icon: 'travel_explore', emoji: '🔍', name: '리서치 대리', rank: '대리', tierLabel: '낮은 엔진',   role: '이미지·키워드 분석, OCR, 단순 분류', kind: 'text',  href: 'detail-builder.html',   aliases: ['리서치 대리', '리서치대리', '리서치'] },
+    { key: 'sourcing_manager', icon: 'storefront',     emoji: '📦', name: '소싱 과장',   rank: '과장', tierLabel: '중간 모델',   role: '상품 조사, 후보 검증',               kind: 'text',  href: 'sourcing.html',         aliases: ['소싱 과장', '소싱과장', '소싱'] },
+    { key: 'detail_writer',    icon: 'edit_note',      emoji: '✍️', name: '상세 과장',   rank: '과장', tierLabel: '중간 모델',   role: '상세페이지 카피, FAQ 초안',          kind: 'text',  href: 'detail-builder.html',   aliases: ['상세 과장', '상세과장', '상세페이지', '상세'] },
+    { key: 'detail_designer',  icon: 'palette',        emoji: '🎨', name: '디자인 과장', rank: '과장', tierLabel: '이미지 전용', role: '상세페이지 이미지, 상품 이미지 편집', kind: 'image', href: 'detail-builder.html',   aliases: ['디자인 과장', '디자인과장', '디자인'] },
+    { key: 'blog_writer',      icon: 'article',        emoji: '📝', name: '블로그 과장', rank: '과장', tierLabel: '중간 모델',   role: '블로그 원고 초안',                   kind: 'text',  href: 'blog-generator.html',   aliases: ['블로그 과장', '블로그과장', '블로그'] },
+    { key: 'shorts_creator',   icon: 'movie_edit',     emoji: '🎬', name: '영상 과장',   rank: '과장', tierLabel: '중간 모델',   role: '숏츠·롱폼 시나리오와 대본',          kind: 'text',  href: 'shorts-generator.html', aliases: ['영상 과장', '영상과장', '대본', '시나리오', '숏츠'] },
+    { key: 'video_director',   icon: 'videocam',       emoji: '🎥', name: '영상 부장',   rank: '부장', tierLabel: '영상 전용',   role: '실제 영상 생성, 최종 구성 판단',     kind: 'video', href: 'shorts-generator.html', aliases: ['영상 부장', '영상부장', '베오', 'veo', '롱폼'] },
+    { key: 'qa',               icon: 'verified_user',  emoji: '🛡️', name: '검수 부장',   rank: '부장', tierLabel: '높은 모델',   role: '교차 검수, 발행 추천 판단',          kind: 'text',  href: 'review.html',           aliases: ['검수 부장', '검수부장', '검수', 'qa'] }
   ];
 
   function defaultOrchestration() {
@@ -369,20 +371,23 @@
       runId: '',
       command: '',
       targetName: '',
+      babiRoutingNote: '바비(총괄) 대기 중 · Gemini(자동화 순서 담당) 대기 중',
       mode: 'idle',
       status: 'idle',
       progress: 0,
       startedAt: '',
       updatedAt: '',
       agents: {
-        orchestrator:    { status: 'idle', detail: '텔레그램·스튜디오 지시 대기 중', updatedAt: '', href: '' },
-        researcher:      { status: 'idle', detail: '웹서치 · 표시사항 OCR 대기', updatedAt: '', href: 'detail-builder.html' },
-        detail_writer:   { status: 'idle', detail: '8섹션 설득 카피·FAQ 작성 대기', updatedAt: '', href: 'detail-builder.html' },
-        detail_designer: { status: 'idle', detail: '860px 실사 화보·누끼·PNG 대기', updatedAt: '', href: 'detail-builder.html' },
-        blog_writer:     { status: 'idle', detail: '네이버 SEO 장문·레시피 대기', updatedAt: '', href: 'blog-generator.html' },
-        shorts_creator:  { status: 'idle', detail: '30초 4컷 대본·MP4 대기', updatedAt: '', href: 'shorts-generator.html' },
-        qa:              { status: 'idle', detail: '이미지·레시피·문구 교차 검수 대기', updatedAt: '', href: 'review.html' },
-        settlement:      { status: 'idle', detail: '매일 09:00 자동 브리핑 대기', updatedAt: '', href: 'index.html' }
+        orchestrator:     { status: 'idle', detail: '자동화 실행 순서 담당 (리서치→소싱→상세→디자인→블로그→영상→검수)', updatedAt: '', href: '' },
+        researcher:       { status: 'idle', detail: '이미지·키워드 분석, OCR, 단순 분류 대기', updatedAt: '', href: 'detail-builder.html' },
+        sourcing_manager: { status: 'idle', detail: '상품 조사, 후보 검증 대기', updatedAt: '', href: 'sourcing.html' },
+        detail_writer:    { status: 'idle', detail: '상세페이지 카피, FAQ 초안 작성 대기', updatedAt: '', href: 'detail-builder.html' },
+        detail_designer:  { status: 'idle', detail: '상세페이지 이미지, 상품 이미지 편집 대기', updatedAt: '', href: 'detail-builder.html' },
+        blog_writer:      { status: 'idle', detail: '블로그 원고 초안 대기', updatedAt: '', href: 'blog-generator.html' },
+        shorts_creator:   { status: 'idle', detail: '숏츠·롱폼 시나리오와 대본 대기', updatedAt: '', href: 'shorts-generator.html' },
+        video_director:   { status: 'idle', detail: 'Gemini Veo 실제 영상 생성·최종 구성 대기', updatedAt: '', href: 'shorts-generator.html' },
+        qa:               { status: 'idle', detail: '교차 검수, 발행 추천 판단 대기', updatedAt: '', href: 'review.html' },
+        settlement:       { status: 'idle', detail: '매일 09:00 정산 자동 브리핑 대기', updatedAt: '', href: 'index.html' }
       },
       history: []
     };
@@ -453,15 +458,41 @@
     st.textContent = `
       @keyframes ruahPulseDot {
         0%, 100% { transform: scale(1); opacity: 1; }
-        50% { transform: scale(1.45); opacity: 0.45; }
+        50% { transform: scale(1.4); opacity: 0.45; }
       }
       .ruah-pulse-dot {
         display: inline-block;
         width: 8px;
         height: 8px;
         border-radius: 999px;
-        background: #00696B;
+        background: #22D3EE;
+        box-shadow: 0 0 8px #22D3EE;
         animation: ruahPulseDot 1.2s ease-in-out infinite;
+      }
+      .ruah-cockpit-shell {
+        background: radial-gradient(circle at 50% 0%, rgba(14,116,144,0.22), transparent 62%), linear-gradient(180deg, #070D17 0%, #0B1422 100%);
+        border: 1px solid rgba(56,189,248,0.34);
+        box-shadow: 0 14px 36px rgba(2,6,23,0.45), inset 0 1px 0 rgba(125,211,252,0.16);
+        color: #E2E8F0;
+      }
+      .ruah-console-card {
+        background: rgba(13, 24, 41, 0.92);
+        border: 1px solid rgba(56, 189, 248, 0.24);
+        border-radius: 11px;
+        padding: 11px 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+        min-width: 0;
+        transition: border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
+      }
+      .ruah-console-card:hover {
+        border-color: rgba(56, 189, 248, 0.65);
+        box-shadow: 0 0 16px rgba(34, 211, 238, 0.14);
+      }
+      .ruah-console-card.is-highlighted {
+        border-color: #38BDF8 !important;
+        box-shadow: 0 0 0 2px rgba(56,189,248,0.45), 0 0 22px rgba(34,211,238,0.28) !important;
       }
     `;
     document.head.appendChild(st);
@@ -470,88 +501,132 @@
   function agentStatusStyle(status) {
     if (status === 'running') {
       return {
-        pill: '<span style="display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:999px;background:#D6F0F0;color:#005254;font-size:10.5px;font-weight:700;"><i class="ruah-pulse-dot"></i>작업 중</span>',
-        cardBg: '#F0FAFA',
-        cardBorder: '#57B0B2',
-        titleColor: '#005254'
+        pill: '<span style="display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:999px;background:rgba(34,211,238,0.16);border:1px solid rgba(34,211,238,0.5);color:#67E8F9;font-size:10.5px;font-weight:700;"><i class="ruah-pulse-dot"></i>가동 중</span>',
+        cardBg: 'rgba(11, 32, 52, 0.96)',
+        cardBorder: '#22D3EE',
+        titleColor: '#67E8F9',
+        ledColor: '#22D3EE'
       };
     }
     if (status === 'done') {
       return {
-        pill: '<span style="padding:2px 8px;border-radius:999px;background:#DCEFE0;color:#1D5B45;font-size:10.5px;font-weight:700;">✓ 완료</span>',
-        cardBg: '#F6FBF6',
-        cardBorder: '#A9CFAF',
-        titleColor: '#1D5B45'
+        pill: '<span style="padding:2px 8px;border-radius:999px;background:rgba(16,185,129,0.16);border:1px solid rgba(52,211,153,0.45);color:#6EE7B7;font-size:10.5px;font-weight:700;">✓ 완료</span>',
+        cardBg: 'rgba(10, 30, 32, 0.94)',
+        cardBorder: '#34D399',
+        titleColor: '#6EE7B7',
+        ledColor: '#34D399'
+      };
+    }
+    if (status === 'blocked') {
+      return {
+        pill: '<span style="padding:2px 8px;border-radius:999px;background:rgba(245,158,11,0.18);border:1px solid rgba(251,191,36,0.55);color:#FCD34D;font-size:10.5px;font-weight:700;">⛔ 막힘·승인필요</span>',
+        cardBg: 'rgba(38, 25, 12, 0.94)',
+        cardBorder: '#FBBF24',
+        titleColor: '#FDE68A',
+        ledColor: '#FBBF24'
       };
     }
     if (status === 'queued') {
       return {
-        pill: '<span style="padding:2px 8px;border-radius:999px;background:#FFF3DF;color:#8A4B00;font-size:10.5px;font-weight:700;">⏳ 대기</span>',
-        cardBg: '#FFFDF8',
-        cardBorder: '#E5CFA8',
-        titleColor: '#7A4700'
+        pill: '<span style="padding:2px 8px;border-radius:999px;background:rgba(251,191,36,0.14);border:1px solid rgba(251,191,36,0.4);color:#FDE68A;font-size:10.5px;font-weight:700;">⏳ 접수·대기</span>',
+        cardBg: 'rgba(24, 27, 40, 0.92)',
+        cardBorder: 'rgba(251,191,36,0.45)',
+        titleColor: '#FDE68A',
+        ledColor: '#FBBF24'
       };
     }
     if (status === 'error') {
       return {
-        pill: '<span style="padding:2px 8px;border-radius:999px;background:#FDECEB;color:#BA1A1A;font-size:10.5px;font-weight:700;">! 오류</span>',
-        cardBg: '#FFF8F8',
-        cardBorder: '#E6B3B0',
-        titleColor: '#BA1A1A'
+        pill: '<span style="padding:2px 8px;border-radius:999px;background:rgba(244,63,94,0.18);border:1px solid rgba(251,113,133,0.55);color:#FDA4AF;font-size:10.5px;font-weight:700;">! 오류</span>',
+        cardBg: 'rgba(38, 15, 24, 0.94)',
+        cardBorder: '#FB7185',
+        titleColor: '#FDA4AF',
+        ledColor: '#FB7185'
       };
     }
     if (status === 'skipped') {
       return {
-        pill: '<span style="padding:2px 8px;border-radius:999px;background:#EFF2EE;color:#788178;font-size:10.5px;font-weight:600;">생략</span>',
-        cardBg: '#FAFBFA',
-        cardBorder: '#E2E7E1',
-        titleColor: '#6E766E'
+        pill: '<span style="padding:2px 8px;border-radius:999px;background:rgba(148,163,184,0.12);border:1px solid rgba(148,163,184,0.28);color:#94A3B8;font-size:10.5px;font-weight:600;">생략</span>',
+        cardBg: 'rgba(13, 21, 34, 0.78)',
+        cardBorder: 'rgba(148,163,184,0.22)',
+        titleColor: '#94A3B8',
+        ledColor: '#64748B'
       };
     }
     return {
-      pill: '<span style="padding:2px 8px;border-radius:999px;background:#EFF2EE;color:#5A625B;font-size:10.5px;font-weight:600;">대기</span>',
-      cardBg: '#FFFFFF',
-      cardBorder: '#DCE3DB',
-      titleColor: '#334034'
+      pill: '<span style="padding:2px 8px;border-radius:999px;background:rgba(56,189,248,0.10);border:1px solid rgba(56,189,248,0.25);color:#93C5FD;font-size:10.5px;font-weight:600;">대기</span>',
+      cardBg: 'rgba(13, 24, 41, 0.92)',
+      cardBorder: 'rgba(56,189,248,0.24)',
+      titleColor: '#E0F2FE',
+      ledColor: '#38BDF8'
     };
   }
 
-  function renderAgentPipelineCards(orch, includeSettlement = false) {
-    const list = includeSettlement ? AGENT_DIRECTORY : AGENT_DIRECTORY.slice(0, 7);
+  function rankBadgeHtml(rank, tierLabel) {
+    const palette = rank === '부장'
+      ? { bg: 'rgba(251,191,36,0.16)', border: 'rgba(251,191,36,0.48)', color: '#FDE68A' }
+      : rank === '과장'
+        ? { bg: 'rgba(56,189,248,0.16)', border: 'rgba(56,189,248,0.45)', color: '#7DD3FC' }
+        : { bg: 'rgba(52,211,153,0.14)', border: 'rgba(52,211,153,0.4)', color: '#6EE7B7' };
+    return `<span style="display:inline-flex;align-items:center;gap:3px;padding:1.5px 6px;border-radius:5px;background:${palette.bg};border:1px solid ${palette.border};color:${palette.color};font-size:10px;font-weight:700;white-space:nowrap;">${escapeHtml(rank)} · ${escapeHtml(tierLabel)}</span>`;
+  }
+
+  function renderAgentPipelineCards(orch, allowModelEdit = false, highlightedKey = '') {
     const router = window.RuahAiRouter;
-    return list.map(meta => {
-      const ag = orch.agents[meta.key] || { status: 'idle', detail: meta.role, updatedAt: '', href: '' };
+    return AGENT_DIRECTORY.map(meta => {
+      const ag = orch.agents[meta.key] || { status: 'idle', detail: meta.role, updatedAt: '', href: meta.href };
       const st = agentStatusStyle(ag.status);
-      const canOpen = Boolean(ag.href) && (ag.status === 'done' || includeSettlement);
+      const canOpen = Boolean(ag.href || meta.href);
+      const targetHref = ag.href || meta.href;
       const badge = router
         ? router.getModelBadge(meta.key)
-        : { label: meta.kind === 'image' ? 'Nano Banana 2.1' : 'Gemini Flash', icon: '🔵', bg: '#EFF6FF', border: '#BFDBFE', color: '#1E40AF', modelId: '' };
+        : { label: meta.kind === 'image' ? 'Nano Banana 2.1' : (meta.kind === 'video' ? 'Gemini Veo' : 'Gemini Flash'), icon: '🔵', modelId: '' };
 
-      let modelControlHtml = `<span style="display:inline-flex;align-items:center;gap:3px;padding:1.5px 6px;border-radius:999px;background:${badge.bg};border:1px solid ${badge.border};color:${badge.color};font-size:10px;font-weight:700;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;">${badge.icon} ${escapeHtml(badge.label)}</span>`;
-      if (includeSettlement && router) {
-        const opts = meta.kind === 'image' ? router.IMAGE_MODEL_OPTIONS : router.TEXT_MODEL_OPTIONS;
+      let modelControlHtml = `<span style="display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:6px;background:rgba(15,23,42,0.88);border:1px solid rgba(148,163,184,0.28);color:#CBD5E1;font-size:10.5px;font-weight:600;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;">${badge.icon} ${escapeHtml(badge.label)}</span>`;
+      if (allowModelEdit && router) {
+        const opts = meta.kind === 'image'
+          ? router.IMAGE_MODEL_OPTIONS
+          : (meta.kind === 'video' && router.VIDEO_MODEL_OPTIONS ? router.VIDEO_MODEL_OPTIONS : router.TEXT_MODEL_OPTIONS);
         const curModel = router.getAgentModel(meta.key);
         modelControlHtml = `
-          <select data-agent-model-select="${escapeHtml(meta.key)}" aria-label="${escapeHtml(meta.name)} 모델 선택" style="width:100%;padding:3px 6px;border-radius:6px;border:1px solid ${badge.border};background:${badge.bg};color:${badge.color};font-size:10.5px;font-weight:700;cursor:pointer;outline:none;">
+          <select data-agent-model-select="${escapeHtml(meta.key)}" aria-label="${escapeHtml(meta.name)} 엔진 선택" style="width:100%;padding:3px 6px;border-radius:6px;border:1px solid rgba(56,189,248,0.34);background:#09121F;color:#E0F2FE;font-size:10.5px;font-weight:600;cursor:pointer;outline:none;">
             ${opts.map(o => `<option value="${escapeHtml(o.id)}" ${o.id === curModel ? 'selected' : ''}>${o.provider === 'claude' ? '🟠' : o.provider === 'openai' ? '🟢' : '🔵'} ${escapeHtml(o.label)} (${escapeHtml(o.tag)})</option>`).join('')}
           </select>`;
       }
 
+      const replyHtml = ag.reply
+        ? `<div style="padding:6px 8px;border-radius:7px;background:rgba(34,211,238,0.09);border:1px solid rgba(34,211,238,0.28);font-size:11px;color:#BAE6FD;line-height:1.45;word-break:keep-all;">💬 ${escapeHtml(ag.reply)}</div>`
+        : '';
+      const blockedHtml = ag.status === 'blocked' && ag.blockedReason
+        ? `<div style="padding:6px 8px;border-radius:7px;background:rgba(245,158,11,0.12);border:1px solid rgba(251,191,36,0.42);font-size:11px;color:#FDE68A;line-height:1.45;word-break:keep-all;"><b>막힌 지점:</b> ${escapeHtml(ag.blockedReason)}<br><b>필요 결정:</b> ${escapeHtml(ag.requiredDecision || '대표님 확인 필요')}</div>`
+        : '';
+
       return `
-        <div style="background:${st.cardBg};border:1.5px solid ${st.cardBorder};border-radius:10px;padding:10px 11px;display:flex;flex-direction:column;gap:6px;min-width:0;position:relative;">
+        <div class="ruah-console-card ${highlightedKey === meta.key ? 'is-highlighted' : ''}" data-agent-card="${escapeHtml(meta.key)}" style="background:${st.cardBg};border-color:${st.cardBorder};">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-            <span style="font-size:12px;font-weight:700;color:${st.titleColor};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${meta.emoji} ${escapeHtml(meta.name)}</span>
+            <span style="display:inline-flex;align-items:center;gap:5px;font-size:12.5px;font-weight:700;color:${st.titleColor};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+              <span style="width:7px;height:7px;border-radius:999px;background:${st.ledColor};box-shadow:0 0 6px ${st.ledColor};flex-shrink:0;"></span>
+              ${meta.emoji} ${escapeHtml(meta.name)}
+            </span>
             ${st.pill}
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap;">
+            ${rankBadgeHtml(meta.rank, meta.tierLabel)}
           </div>
           <div style="display:flex;align-items:center;gap:4px;">
             ${modelControlHtml}
           </div>
-          <div style="font-size:11.5px;color:#39433A;line-height:1.45;word-break:keep-all;min-height:30px;">
+          <div style="font-size:11.5px;color:#CBD5E1;line-height:1.45;word-break:keep-all;min-height:30px;">
             ${escapeHtml(ag.detail || meta.role)}
           </div>
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:auto;padding-top:4px;border-top:1px dashed rgba(0,0,0,0.07);">
-            <span style="font-size:10px;color:#788178;">${ag.updatedAt ? escapeHtml(ag.updatedAt) : escapeHtml(meta.role)}</span>
-            ${canOpen ? `<a href="${escapeHtml(ag.href)}" style="font-size:10.5px;font-weight:700;color:#00696B;text-decoration:none;white-space:nowrap;">열기 ↗</a>` : ''}
+          ${replyHtml}
+          ${blockedHtml}
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:auto;padding-top:5px;border-top:1px dashed rgba(148,163,184,0.2);">
+            <span style="font-size:10px;color:#94A3B8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(ag.updatedAt || meta.role)}</span>
+            <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+              <button type="button" data-call-agent="${escapeHtml(meta.key)}" style="border:1px solid rgba(56,189,248,0.35);background:rgba(56,189,248,0.10);color:#7DD3FC;border-radius:5px;padding:2px 6px;font-size:10px;font-weight:700;cursor:pointer;">호출</button>
+              ${canOpen ? `<a href="${escapeHtml(targetHref)}" style="font-size:10.5px;font-weight:700;color:#38BDF8;text-decoration:none;white-space:nowrap;">열기 ↗</a>` : ''}
+            </div>
           </div>
         </div>
       `;
@@ -668,7 +743,250 @@
     showHubToast('멈춰 있던 AI 오케스트레이션 상태를 초기화했습니다.');
   }
 
-  /* ── Top Live AI Orchestration Board ─────────────────────── */
+  let _highlightedAgentKey = '';
+  let _officeSpeechRecognition = null;
+
+  function findCalledAgent(text) {
+    const clean = String(text || '').trim();
+    if (!clean) return null;
+    for (const meta of AGENT_DIRECTORY) {
+      if (meta.aliases.some(al => clean.includes(al))) return meta;
+    }
+    return null;
+  }
+
+  function updateOfficeAgentState(agentKey, patch) {
+    const meta = readMeta();
+    if (!meta.orchestration || typeof meta.orchestration !== 'object') {
+      meta.orchestration = defaultOrchestration();
+    }
+    meta.orchestration.agents = meta.orchestration.agents || defaultOrchestration().agents;
+    const prev = meta.orchestration.agents[agentKey] || { status: 'idle', detail: '', updatedAt: '', href: '' };
+    meta.orchestration.agents[agentKey] = { ...prev, ...patch, updatedAt: nowLabel() };
+    meta.orchestration.updatedAt = nowLabel();
+    meta.orchestration.updatedIso = new Date().toISOString();
+    writeMeta(meta);
+  }
+
+  function callOutAgent(agentKey, customGreet) {
+    const target = AGENT_DIRECTORY.find(a => a.key === agentKey);
+    if (!target) return;
+    _highlightedAgentKey = agentKey;
+    const replyMsg = customGreet || `네, ${target.name}(${target.rank})입니다! [${target.role}] 업무 지시를 말씀해 주세요.`;
+    updateOfficeAgentState(agentKey, { reply: replyMsg });
+    const meta = readMeta();
+    if (meta.orchestration) {
+      meta.orchestration.babiRoutingNote = `바비(총괄): 대표님이 ${target.name}님을 호출하셨습니다. 바로 응답 대기 중입니다.`;
+      writeMeta(meta);
+    }
+    renderOrchestrationBoard();
+    renderOrchestrationModalBody();
+    showHubToast(`${target.emoji} ${target.name}: "${replyMsg}"`);
+  }
+
+  async function dispatchOfficeCommand(rawText) {
+    const cmd = String(rawText || '').trim();
+    if (!cmd) return;
+
+    const called = findCalledAgent(cmd);
+    // Pure name call without specific task (e.g. "영상 과장" or "영상 과장님")
+    const stripped = called
+      ? called.aliases.reduce((acc, al) => acc.replace(al, ''), cmd).replace(/님|아|야|어이|부름|호출|있어\??|나와/g, '').trim()
+      : '';
+    if (called && stripped.length <= 2) {
+      callOutAgent(called.key);
+      return;
+    }
+
+    // 1. 총괄 바비가 지시 접수 및 담당 직원 배정
+    const target = called || (() => {
+      if (/소싱|업체|공급|입점/.test(cmd)) return AGENT_DIRECTORY.find(a => a.key === 'sourcing_manager');
+      if (/상세|카피|FAQ|문구/.test(cmd)) return AGENT_DIRECTORY.find(a => a.key === 'detail_writer');
+      if (/이미지|누끼|디자인|편집|화보/.test(cmd)) return AGENT_DIRECTORY.find(a => a.key === 'detail_designer');
+      if (/블로그|포스팅|원고/.test(cmd)) return AGENT_DIRECTORY.find(a => a.key === 'blog_writer');
+      if (/베오|veo|영상 생성|롱폼|렌더링/.test(cmd)) return AGENT_DIRECTORY.find(a => a.key === 'video_director');
+      if (/숏츠|시나리오|대본|영상/.test(cmd)) return AGENT_DIRECTORY.find(a => a.key === 'shorts_creator');
+      if (/검수|QA|발행 추천|체크/.test(cmd)) return AGENT_DIRECTORY.find(a => a.key === 'qa');
+      return AGENT_DIRECTORY.find(a => a.key === 'researcher');
+    })();
+
+    _highlightedAgentKey = target.key;
+    const nowLbl = nowLabel();
+    const meta = readMeta();
+    if (!meta.orchestration || typeof meta.orchestration !== 'object') {
+      meta.orchestration = defaultOrchestration();
+    }
+    meta.orchestration.command = cmd;
+    meta.orchestration.targetName = `${target.name} · ${cmd.slice(0, 24)}`;
+    meta.orchestration.status = 'running';
+    meta.orchestration.progress = 35;
+    meta.orchestration.startedAt = meta.orchestration.startedAt || nowLbl;
+    meta.orchestration.updatedAt = nowLbl;
+    meta.orchestration.updatedIso = new Date().toISOString();
+    meta.orchestration.babiRoutingNote = `바비(총괄) 접수 → [${target.name}] 배정 완료 · Gemini 자동화 순서 연동`;
+    meta.orchestration.agents = {
+      ...defaultOrchestration().agents,
+      ...(meta.orchestration.agents || {}),
+      orchestrator: { status: 'running', detail: `바비 지시 배정: ${target.name} 담당`, updatedAt: nowLbl, href: '' },
+      [target.key]: {
+        status: 'running',
+        detail: `지시 처리 중: ${cmd.slice(0, 42)}`,
+        reply: `네, ${target.name}입니다! 지시 접수했습니다. 바로 처리 시작할게요.`,
+        blockedReason: '',
+        requiredDecision: '',
+        updatedAt: nowLbl,
+        href: target.href
+      }
+    };
+    writeMeta(meta);
+    renderOrchestrationBoard();
+    renderOrchestrationModalBody();
+
+    // 2. 사전 승인 필요 작업 체크 (배포·외부 발송·데이터 삭제·비용 발생)
+    if (/(배포|외부\s*발송|이메일\s*발송|채널\s*발행|데이터\s*삭제|덮어쓰기|결제|비용\s*발생)/.test(cmd)) {
+      const m2 = readMeta();
+      m2.orchestration.status = 'error';
+      m2.orchestration.progress = 50;
+      m2.orchestration.babiRoutingNote = `바비 보고: [${target.name}] 작업이 대표님 사전 승인 기준에 해당해 대기 중입니다.`;
+      m2.orchestration.agents[target.key] = {
+        ...m2.orchestration.agents[target.key],
+        status: 'blocked',
+        detail: `사전 승인 대기 중: ${cmd.slice(0, 36)}`,
+        reply: '해당 작업은 배포·외부발송·삭제·비용 기준에 해당하여 대표님 승인 후 진행해야 합니다.',
+        blockedReason: '운영 원칙상 배포·외부 발송·데이터 삭제·비용 발생 작업은 사전 승인 필수',
+        requiredDecision: '대표님: 이 작업을 지금 승인하고 실행할까요? (승인 시 해당 화면에서 실행)',
+        updatedAt: nowLabel()
+      };
+      writeMeta(m2);
+      renderOrchestrationBoard();
+      renderOrchestrationModalBody();
+      return;
+    }
+
+    // 3. OpenRouter API 실제 실행 (직급=엔진 등급 라우팅)
+    const router = window.RuahAiRouter;
+    const orKey = router?.getOpenRouterKey ? router.getOpenRouterKey() : '';
+    if (!orKey || !router?.callOpenRouterJson) {
+      const m3 = readMeta();
+      m3.orchestration.status = 'error';
+      m3.orchestration.progress = 60;
+      m3.orchestration.babiRoutingNote = `바비 보고: [${target.name}] 실행을 위해 OpenRouter API 키 연결이 필요합니다.`;
+      m3.orchestration.agents[target.key] = {
+        ...m3.orchestration.agents[target.key],
+        status: 'blocked',
+        detail: `API 키 미연결로 대기 중 (${cmd.slice(0, 28)})`,
+        reply: '지시는 접수했지만 AI 엔진 키가 연결되어 있지 않습니다.',
+        blockedReason: 'OpenRouter API 키가 등록되어 있지 않습니다.',
+        requiredDecision: '좌측 하단 [AI API 키 설정]에서 OpenRouter API 키를 입력·저장해 주세요.',
+        updatedAt: nowLabel()
+      };
+      writeMeta(m3);
+      renderOrchestrationBoard();
+      renderOrchestrationModalBody();
+      return;
+    }
+
+    try {
+      const profile = router.getAgentProfile ? router.getAgentProfile(target.key) : { rank: target.rank, tier: 'mid' };
+      const routedModel = router.routeByDifficulty ? router.routeByDifficulty(profile.tier, target.key) : router.getAgentModel(target.key);
+      const res = await router.callOpenRouterJson(target.key, {
+        systemPrompt: [
+          `당신은 밥상충전소(루아에프앤비) AI 에이전트 사무실의 "${target.name}"(직급: ${target.rank}, 담당: ${target.role})입니다.`,
+          '대표님의 지시를 접수해 핵심 결과와 다음 단계를 한국어로 간결하고 정확하게 보고하세요.',
+          '확인되지 않은 수치·연락처·제조원은 창작하지 마세요.',
+          'JSON으로만 응답: {"summary":"처리 완료 한줄 보고","result":"구체적 실행 결과/초안(2~4문장)","nextStep":"추천 다음 단계"}'
+        ].join('\n'),
+        userPrompt: `대표님 지시: ${cmd}\n(총괄 바비 배정 · 사용 엔진: ${routedModel})`,
+        temperature: 0.35,
+        maxTokens: 700
+      });
+      const p = res?.parsed || {};
+      const reportText = [p.summary, p.result].filter(Boolean).join(' — ') || '요청하신 작업을 정리 완료했습니다.';
+      const mDone = readMeta();
+      const doneLbl = nowLabel();
+      mDone.orchestration.status = 'done';
+      mDone.orchestration.progress = 100;
+      mDone.orchestration.updatedAt = doneLbl;
+      mDone.orchestration.babiRoutingNote = `바비 완료 보고: [${target.name}] 업무 처리가 완료되었습니다.`;
+      mDone.orchestration.agents.orchestrator = { status: 'done', detail: `바비 배정 완료 (${target.name} 보고 수신)`, updatedAt: doneLbl, href: '' };
+      mDone.orchestration.agents[target.key] = {
+        ...mDone.orchestration.agents[target.key],
+        status: 'done',
+        detail: (p.summary || cmd).slice(0, 68),
+        reply: reportText,
+        blockedReason: '',
+        requiredDecision: '',
+        updatedAt: doneLbl
+      };
+      mDone.orchestration.history = [
+        { status: 'done', targetName: target.name, summary: `[${target.name}] ${p.summary || cmd}`, at: doneLbl },
+        ...(Array.isArray(mDone.orchestration.history) ? mDone.orchestration.history : [])
+      ].slice(0, 20);
+      writeMeta(mDone);
+      renderOrchestrationBoard();
+      renderOrchestrationModalBody();
+      showHubToast(`✅ ${target.name} 완료 보고: ${(p.summary || '').slice(0, 36)}`);
+    } catch (err) {
+      const mErr = readMeta();
+      mErr.orchestration.status = 'error';
+      mErr.orchestration.babiRoutingNote = `바비 막힘 보고: [${target.name}] 처리 중 오류가 발생했습니다.`;
+      mErr.orchestration.agents[target.key] = {
+        ...mErr.orchestration.agents[target.key],
+        status: 'blocked',
+        detail: `처리 막힘: ${String(err?.message || err).slice(0, 48)}`,
+        reply: '처리 중 문제가 발생해 멈췄습니다. 아래 막힌 지점을 확인해 주세요.',
+        blockedReason: String(err?.message || 'AI 엔진 호출 오류'),
+        requiredDecision: 'API 키/잔액 확인 후 다시 지시해 주세요.',
+        updatedAt: nowLabel()
+      };
+      writeMeta(mErr);
+      renderOrchestrationBoard();
+      renderOrchestrationModalBody();
+    }
+  }
+
+  function startVoiceCommandInput(inputEl, micBtnEl) {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) {
+      showHubToast('이 브라우저는 음성 인식을 지원하지 않습니다. Chrome/Edge에서 이용해 주세요.');
+      return;
+    }
+    if (_officeSpeechRecognition) {
+      try { _officeSpeechRecognition.stop(); } catch {}
+      _officeSpeechRecognition = null;
+      if (micBtnEl) micBtnEl.textContent = '🎙️ 음성 지시';
+      return;
+    }
+    const rec = new SR();
+    _officeSpeechRecognition = rec;
+    rec.lang = 'ko-KR';
+    rec.interimResults = true;
+    rec.continuous = false;
+    if (micBtnEl) micBtnEl.textContent = '🔴 듣는 중…';
+
+    rec.onresult = e => {
+      const transcript = Array.from(e.results).map(r => r[0].transcript).join('');
+      if (inputEl) inputEl.value = transcript;
+      const last = e.results[e.results.length - 1];
+      if (last && last.isFinal && transcript.trim()) {
+        _officeSpeechRecognition = null;
+        if (micBtnEl) micBtnEl.textContent = '🎙️ 음성 지시';
+        dispatchOfficeCommand(transcript.trim());
+      }
+    };
+    rec.onerror = () => {
+      _officeSpeechRecognition = null;
+      if (micBtnEl) micBtnEl.textContent = '🎙️ 음성 지시';
+      showHubToast('음성 인식에 실패했습니다. 마이크 권한을 확인해 주세요.');
+    };
+    rec.onend = () => {
+      _officeSpeechRecognition = null;
+      if (micBtnEl) micBtnEl.textContent = '🎙️ 음성 지시';
+    };
+    rec.start();
+  }
+
+  /* ── Top Live AI Office Cockpit Board ────────────────────── */
   function renderOrchestrationBoard() {
     const main = document.querySelector('main > div') || document.querySelector('main');
     if (!main) return;
@@ -678,8 +996,7 @@
     const isStale = isOrchestrationStale(orch);
     let board = document.getElementById('ruah-ai-orch-board');
 
-    // Only auto-show top board when an AI orchestration run is active or completed
-    if (orch.status === 'idle' && !orch.targetName) {
+    if (orch.status === 'idle' && !orch.targetName && !_highlightedAgentKey) {
       if (board) board.remove();
       return;
     }
@@ -692,8 +1009,9 @@
     if (!board) {
       board = document.createElement('section');
       board.id = 'ruah-ai-orch-board';
-      board.setAttribute('aria-label', '루아 AI 에이전트 오케스트레이션 현황');
-      board.style.cssText = 'background:#FFFFFF;border:1px solid #B7D4BC;border-radius:14px;padding:12px 16px;box-shadow:0 4px 16px rgba(23,29,24,0.05);display:flex;flex-direction:column;gap:10px;';
+      board.className = 'ruah-cockpit-shell';
+      board.setAttribute('aria-label', '루아 AI 에이전트 사무실 조종석');
+      board.style.cssText = 'border-radius:14px;padding:13px 16px;display:flex;flex-direction:column;gap:10px;';
       const taskBanner = document.getElementById('ruah-tg-task-banner');
       if (taskBanner && taskBanner.parentNode === main) {
         main.insertBefore(board, taskBanner);
@@ -703,34 +1021,34 @@
     }
 
     const statusChip = isStale
-      ? '<span style="padding:3px 9px;border-radius:999px;background:#FFF0DC;color:#8A4B00;font-size:11px;font-weight:700;">⚠️ 응답 시간 초과 · 초기화 후 재지시 필요</span>'
+      ? '<span style="padding:3px 9px;border-radius:999px;background:rgba(245,158,11,0.2);border:1px solid rgba(251,191,36,0.5);color:#FDE68A;font-size:11px;font-weight:700;">⚠️ 응답 시간 초과 · 초기화 필요</span>'
       : orch.status === 'running'
-        ? `<span style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:#D6F0F0;color:#005254;font-size:11px;font-weight:700;"><i class="ruah-pulse-dot"></i>AI 에이전트 가동 중 · ${orch.progress}%</span>`
+        ? `<span style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:rgba(34,211,238,0.18);border:1px solid rgba(34,211,238,0.5);color:#67E8F9;font-size:11px;font-weight:700;"><i class="ruah-pulse-dot"></i>사무실 가동 중 · ${orch.progress}%</span>`
         : orch.status === 'error'
-          ? '<span style="padding:3px 9px;border-radius:999px;background:#FDECEB;color:#BA1A1A;font-size:11px;font-weight:700;">⚠️ 처리 오류</span>'
-          : `<span style="padding:3px 9px;border-radius:999px;background:#DCEFE0;color:#1D5B45;font-size:11px;font-weight:700;">✅ 오케스트레이션 완료 (${escapeHtml(orch.updatedAt || '')})</span>`;
+          ? '<span style="padding:3px 9px;border-radius:999px;background:rgba(245,158,11,0.2);border:1px solid rgba(251,191,36,0.5);color:#FDE68A;font-size:11px;font-weight:700;">⛔ 확인·승인 필요</span>'
+          : `<span style="padding:3px 9px;border-radius:999px;background:rgba(16,185,129,0.18);border:1px solid rgba(52,211,153,0.45);color:#6EE7B7;font-size:11px;font-weight:700;">✅ 작업 완료 (${escapeHtml(orch.updatedAt || '')})</span>`;
 
     board.innerHTML = `
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0;">
-          <span class="material-symbols-outlined" style="font-size:20px;color:#00696B;" aria-hidden="true">hub</span>
-          <strong style="font-size:13.5px;color:#171D18;">루아 AI 에이전트 오케스트레이션</strong>
+          <span class="material-symbols-outlined" style="font-size:20px;color:#38BDF8;" aria-hidden="true">hub</span>
+          <strong style="font-size:13.5px;color:#F0F9FF;">루아 AI 에이전트 사무실 · 총괄 바비</strong>
           ${statusChip}
-          ${orch.targetName ? `<span style="font-size:12px;color:#424841;font-weight:600;">· ${escapeHtml(orch.targetName)}</span>` : ''}
+          ${orch.targetName ? `<span style="font-size:12px;color:#93C5FD;font-weight:600;">· ${escapeHtml(orch.targetName)}</span>` : ''}
         </div>
         <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-          ${(orch.status === 'running' || hasActiveRunningWork(readMeta())) ? '<button type="button" data-stop-orch style="border:1px solid #DC2626;background:#FEF2F2;color:#B91C1C;border-radius:999px;padding:4px 10px;font-size:11.5px;font-weight:700;cursor:pointer;">🛑 진행 중지</button>' : ''}
-          ${(isStale || orch.status === 'error') ? '<button type="button" data-reset-orch style="border:1px solid #E5B98A;background:#FFF6EA;color:#8A4B00;border-radius:999px;padding:4px 10px;font-size:11.5px;font-weight:700;cursor:pointer;">상태 초기화</button>' : ''}
-          <button type="button" data-open-orch-modal style="border:1px solid #9EC4A3;background:#F5FBF2;color:#1D5B45;border-radius:999px;padding:4px 10px;font-size:11.5px;font-weight:700;cursor:pointer;">관제판 전체 보기</button>
-          <button type="button" data-toggle-orch-board style="border:1px solid #D3DBD2;background:#FFFFFF;color:#5A625B;border-radius:999px;padding:4px 9px;font-size:11.5px;font-weight:600;cursor:pointer;">${isCollapsed ? '펼치기 ▾' : '접기 ▴'}</button>
+          ${(orch.status === 'running' || hasActiveRunningWork(readMeta())) ? '<button type="button" data-stop-orch style="border:1px solid rgba(251,113,133,0.6);background:rgba(244,63,94,0.18);color:#FDA4AF;border-radius:999px;padding:4px 10px;font-size:11.5px;font-weight:700;cursor:pointer;">🛑 진행 중지</button>' : ''}
+          ${(isStale || orch.status === 'error') ? '<button type="button" data-reset-orch style="border:1px solid rgba(251,191,36,0.55);background:rgba(245,158,11,0.16);color:#FDE68A;border-radius:999px;padding:4px 10px;font-size:11.5px;font-weight:700;cursor:pointer;">상태 초기화</button>' : ''}
+          <button type="button" data-open-orch-modal style="border:1px solid rgba(56,189,248,0.55);background:rgba(14,116,144,0.34);color:#E0F2FE;border-radius:999px;padding:4px 11px;font-size:11.5px;font-weight:700;cursor:pointer;">🛸 사무실 조종석 열기</button>
+          <button type="button" data-toggle-orch-board style="border:1px solid rgba(148,163,184,0.35);background:rgba(15,23,42,0.7);color:#CBD5E1;border-radius:999px;padding:4px 9px;font-size:11.5px;font-weight:600;cursor:pointer;">${isCollapsed ? '펼치기 ▾' : '접기 ▴'}</button>
         </div>
       </div>
       ${isCollapsed ? '' : `
-        <div style="height:6px;border-radius:999px;background:#EAF0EA;overflow:hidden;">
-          <div style="height:100%;width:${Math.min(100, Math.max(5, Number(orch.progress) || 0))}%;background:linear-gradient(90deg,#335337,#00696B);transition:width 400ms ease;"></div>
+        <div style="height:5px;border-radius:999px;background:rgba(148,163,184,0.18);overflow:hidden;">
+          <div style="height:100%;width:${Math.min(100, Math.max(5, Number(orch.progress) || 0))}%;background:linear-gradient(90deg,#38BDF8,#34D399);transition:width 350ms ease;"></div>
         </div>
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:8px;">
-          ${renderAgentPipelineCards(orch, false)}
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:8px;">
+          ${renderAgentPipelineCards(orch, false, _highlightedAgentKey)}
         </div>
       `}
     `;
@@ -743,9 +1061,12 @@
       else sessionStorage.setItem(ORCH_COLLAPSED_KEY, '1');
       renderOrchestrationBoard();
     });
+    board.querySelectorAll('[data-call-agent]').forEach(btn => {
+      btn.addEventListener('click', () => callOutAgent(btn.getAttribute('data-call-agent')));
+    });
   }
 
-  /* ── Full 6-Agent Orchestration Control Center Modal ─────── */
+  /* ── Full Futuristic AI Agent Office Cockpit Modal ─────────── */
   function renderOrchestrationModalBody() {
     const body = document.getElementById('ruah-orch-modal-body');
     if (!body) return;
@@ -754,56 +1075,134 @@
     const history = orch.history || [];
 
     const statusText = orch.status === 'running'
-      ? `⚡ 실시간 협업 가동 중 (${orch.progress}%)`
+      ? `⚡ 사무실 가동 중 (${orch.progress}%)`
       : orch.status === 'done'
-        ? `✅ 최근 작업 완료 (${orch.updatedAt || ''})`
+        ? `✅ 최근 업무 완료 (${orch.updatedAt || ''})`
         : orch.status === 'error'
-          ? '⚠️ 최근 작업 중 오류 발생'
-          : '🟢 전 에이전트 대기 중 (텔레그램 지시 시 자동 가동)';
+          ? '⛔ 막힘 또는 승인 대기 건 확인 필요'
+          : '🟢 전 직원 대기 중 · 이름 호출 또는 자연어·음성 지시 가능';
 
     const curMeta = readMeta();
     const canStop = orch.status === 'running' || hasActiveRunningWork(curMeta);
 
+    const sequenceSteps = [
+      '리서치 대리', '소싱 과장', '상세 과장', '디자인 과장',
+      '블로그 과장', '영상 과장', '영상 부장(Veo)', '검수 부장'
+    ];
+
     body.innerHTML = `
-      <div style="padding:12px 14px;border-radius:12px;background:#F5FBF2;border:1px solid #C8DEC9;display:flex;flex-direction:column;gap:8px;">
+      <!-- 1. 총괄 바비 코어 + Gemini 자동화 순서 담당 구분 패널 -->
+      <div style="padding:13px 15px;border-radius:12px;background:rgba(12,24,42,0.92);border:1px solid rgba(56,189,248,0.38);display:flex;flex-direction:column;gap:9px;">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-          <strong style="font-size:13px;color:#1D5B45;">${escapeHtml(statusText)}</strong>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            ${orch.startedAt ? `<span style="font-size:11px;color:#5A625B;">시작 ${escapeHtml(orch.startedAt)} · 갱신 ${escapeHtml(orch.updatedAt || '')}</span>` : ''}
-            ${canStop ? '<button type="button" data-modal-stop-orch style="border:1px solid #DC2626;background:#FEF2F2;color:#B91C1C;border-radius:999px;padding:4px 12px;font-size:11.5px;font-weight:700;cursor:pointer;">🛑 진행 중지</button>' : ''}
+            <span style="padding:3px 9px;border-radius:999px;background:rgba(56,189,248,0.18);border:1px solid rgba(56,189,248,0.5);color:#7DD3FC;font-size:11px;font-weight:700;">🧠 사무실 총괄: 바비 (오케스트레이터)</span>
+            <span style="padding:3px 9px;border-radius:999px;background:rgba(52,211,153,0.14);border:1px solid rgba(52,211,153,0.42);color:#6EE7B7;font-size:11px;font-weight:700;">⚙️ 자동화 순서 담당: Gemini</span>
+            <span style="padding:3px 9px;border-radius:999px;background:rgba(251,191,36,0.14);border:1px solid rgba(251,191,36,0.4);color:#FDE68A;font-size:11px;font-weight:700;">🍚 밥상충전소 중심 · 외부제휴 De Phos 구분</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <strong style="font-size:12px;color:#E0F2FE;">${escapeHtml(statusText)}</strong>
+            ${canStop ? '<button type="button" data-modal-stop-orch style="border:1px solid rgba(251,113,133,0.6);background:rgba(244,63,94,0.2);color:#FDA4AF;border-radius:999px;padding:3px 10px;font-size:11px;font-weight:700;cursor:pointer;">🛑 중지</button>' : ''}
           </div>
         </div>
-        ${orch.command ? `<div style="font-size:12px;color:#171D18;"><b>최근 지시:</b> “${escapeHtml(orch.command)}”</div>` : '<div style="font-size:12px;color:#5A625B;">텔레그램 봇에 <code>"유기농 우리밀국수 3종 다 만들어~"</code> 처럼 지시하면 아래 6개 담당 에이전트가 순차적으로 불이 들어오며 실시간 처리합니다.</div>'}
-        <div style="height:7px;border-radius:999px;background:#E0EBE1;overflow:hidden;">
-          <div style="height:100%;width:${orch.status === 'idle' ? 0 : Math.min(100, Math.max(8, Number(orch.progress) || 0))}%;background:linear-gradient(90deg,#335337,#00696B);transition:width 400ms ease;"></div>
+
+        <div style="padding:8px 10px;border-radius:8px;background:rgba(7,13,23,0.85);border:1px solid rgba(56,189,248,0.22);font-size:12px;color:#BAE6FD;">
+          <b>바비 배정 흐름:</b> ${escapeHtml(orch.babiRoutingNote || '대표님 지시를 기다리고 있습니다. 직원을 부르거나 업무를 지시하면 바비가 담당 직원에게 배정합니다.')}
+          ${orch.command ? `<div style="margin-top:4px;color:#E2E8F0;"><b>최근 지시:</b> “${escapeHtml(orch.command)}”</div>` : ''}
+        </div>
+
+        <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;font-size:10.5px;color:#94A3B8;">
+          <span style="color:#6EE7B7;font-weight:700;">Gemini 실행 순서:</span>
+          ${sequenceSteps.map((s, idx) => `<span style="padding:2px 6px;border-radius:4px;background:rgba(15,23,42,0.9);border:1px solid rgba(148,163,184,0.24);color:#CBD5E1;">${idx + 1}. ${escapeHtml(s)}</span>`).join('<span style="color:#38BDF8;">→</span>')}
+        </div>
+
+        <div style="height:6px;border-radius:999px;background:rgba(148,163,184,0.18);overflow:hidden;">
+          <div style="height:100%;width:${orch.status === 'idle' ? 0 : Math.min(100, Math.max(8, Number(orch.progress) || 0))}%;background:linear-gradient(90deg,#38BDF8,#34D399);transition:width 350ms ease;"></div>
         </div>
       </div>
 
+      <!-- 2. 자연어 · 음성 업무 지시 콘솔 -->
+      <div style="padding:12px 14px;border-radius:12px;background:rgba(10,20,36,0.95);border:1px solid rgba(52,211,153,0.34);display:flex;flex-direction:column;gap:8px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;">
+          <span style="font-size:12.5px;font-weight:700;color:#6EE7B7;">🎙️ 대표님 업무 지시 · 직원 호출 콘솔</span>
+          <span style="font-size:11px;color:#94A3B8;">예: "영상 과장", "영상 과장, 밥상충전소 유정란 30초 숏츠 대본 짜줘"</span>
+        </div>
+        <div style="display:flex;gap:7px;flex-wrap:wrap;">
+          <input id="ruah-office-cmd-input" type="text" placeholder="직원 이름을 부르거나 자연어로 업무를 지시하세요…" style="flex:1;min-width:210px;padding:9px 12px;border-radius:8px;border:1px solid rgba(56,189,248,0.4);background:#060B13;color:#F8FAFC;font-size:13px;outline:none;">
+          <button type="button" id="ruah-office-mic-btn" style="border:1px solid rgba(56,189,248,0.45);background:rgba(14,116,144,0.28);color:#7DD3FC;border-radius:8px;padding:8px 12px;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;">🎙️ 음성 지시</button>
+          <button type="button" id="ruah-office-send-btn" style="border:0;background:linear-gradient(90deg,#0284C7,#0D9488);color:#FFFFFF;border-radius:8px;padding:8px 15px;font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap;">지시 실행</button>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:5px;">
+          ${AGENT_DIRECTORY.map(a => `<button type="button" data-quick-call="${escapeHtml(a.key)}" style="border:1px solid rgba(56,189,248,0.26);background:rgba(15,23,42,0.85);color:#BAE6FD;border-radius:999px;padding:3px 9px;font-size:11px;font-weight:600;cursor:pointer;">${a.emoji} ${escapeHtml(a.name)}</button>`).join('')}
+        </div>
+      </div>
+
+      <!-- 3. 8인 직원 조종석 콘솔 그리드 -->
       <div style="display:flex;flex-direction:column;gap:8px;">
         <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;">
-          <div style="font-size:13px;font-weight:700;color:#171D18;">세분화 전문 AI 에이전트 8인 · OpenRouter 분산 모델 배정</div>
-          <span style="font-size:11px;color:#00696B;font-weight:600;">각 에이전트 드롭다운에서 Claude·ChatGPT·Gemini 자유 변경 가능</span>
+          <div style="font-size:13px;font-weight:700;color:#E0F2FE;">전문 AI 직원 8인 콘솔 · 직급별 엔진 등급 (대리=낮은 · 과장=중간 · 부장=높은/전용)</div>
+          <span style="font-size:11px;color:#7DD3FC;font-weight:600;">드롭다운에서 엔진 변경 시 즉시 반영</span>
         </div>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:10px;">
-          ${renderAgentPipelineCards(orch, true)}
+          ${renderAgentPipelineCards(orch, true, _highlightedAgentKey)}
         </div>
       </div>
 
+      <!-- 4. 최근 사무실 작업/보고 기록 -->
       <div style="display:flex;flex-direction:column;gap:8px;">
-        <div style="font-size:13px;font-weight:700;color:#171D18;">최근 오케스트레이션 실행 기록</div>
+        <div style="font-size:13px;font-weight:700;color:#E0F2FE;">최근 사무실 지시 · 완료 보고 기록</div>
         ${history.length ? `
-          <div style="display:flex;flex-direction:column;gap:5px;max-height:170px;overflow-y:auto;">
+          <div style="display:flex;flex-direction:column;gap:5px;max-height:150px;overflow-y:auto;">
             ${history.map(h => `
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border-radius:8px;background:#F8FBF7;border:1px solid #E3EAE1;font-size:12px;">
-                <span style="color:#171D18;font-weight:500;">${h.status === 'error' ? '⚠️' : '✅'} ${escapeHtml(h.summary || h.targetName || '')}</span>
-                <span style="font-size:11px;color:#6E766E;white-space:nowrap;">${escapeHtml(h.at || '')}</span>
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border-radius:8px;background:rgba(13,24,41,0.86);border:1px solid rgba(56,189,248,0.2);font-size:12px;">
+                <span style="color:#E2E8F0;font-weight:500;">${h.status === 'error' ? '⚠️' : '✅'} ${escapeHtml(h.summary || h.targetName || '')}</span>
+                <span style="font-size:11px;color:#94A3B8;white-space:nowrap;">${escapeHtml(h.at || '')}</span>
               </div>
             `).join('')}
           </div>
-        ` : '<div style="padding:12px;text-align:center;font-size:12px;color:#6E766E;background:#F8FBF7;border:1px dashed #C2C8BF;border-radius:8px;">아직 오케스트레이션 실행 기록이 없습니다.</div>'}
+        ` : '<div style="padding:12px;text-align:center;font-size:12px;color:#94A3B8;background:rgba(13,24,41,0.65);border:1px dashed rgba(56,189,248,0.25);border-radius:8px;">아직 실행 기록이 없습니다. 위 콘솔에서 직원을 부르거나 업무를 지시해 보세요.</div>'}
       </div>
     `;
+
     body.querySelector('[data-modal-stop-orch]')?.addEventListener('click', stopActiveOrchestration);
+
+    const cmdInput = document.getElementById('ruah-office-cmd-input');
+    const sendBtn = document.getElementById('ruah-office-send-btn');
+    const micBtn = document.getElementById('ruah-office-mic-btn');
+    sendBtn?.addEventListener('click', () => {
+      if (cmdInput?.value.trim()) dispatchOfficeCommand(cmdInput.value);
+    });
+    cmdInput?.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && cmdInput.value.trim()) {
+        e.preventDefault();
+        dispatchOfficeCommand(cmdInput.value);
+      }
+    });
+    micBtn?.addEventListener('click', () => startVoiceCommandInput(cmdInput, micBtn));
+
+    body.querySelectorAll('[data-quick-call]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const key = btn.getAttribute('data-quick-call');
+        callOutAgent(key);
+        const target = AGENT_DIRECTORY.find(a => a.key === key);
+        if (cmdInput && target) {
+          cmdInput.value = `${target.name}, `;
+          cmdInput.focus();
+        }
+      });
+    });
+
+    body.querySelectorAll('[data-call-agent]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const key = btn.getAttribute('data-call-agent');
+        callOutAgent(key);
+        const target = AGENT_DIRECTORY.find(a => a.key === key);
+        if (cmdInput && target) {
+          cmdInput.value = `${target.name}, `;
+          cmdInput.focus();
+        }
+      });
+    });
+
     body.querySelectorAll('[data-agent-model-select]').forEach(sel => {
       sel.addEventListener('change', () => {
         const key = sel.getAttribute('data-agent-model-select');
@@ -814,7 +1213,7 @@
           renderOrchestrationModalBody();
           const meta = AGENT_DIRECTORY.find(a => a.key === key);
           const mLabel = window.RuahAiRouter.getModelMeta(modelId).label;
-          showHubToast(`✅ [${meta?.name || key}] 담당 모델을 ${mLabel}로 변경했습니다.`);
+          showHubToast(`✅ [${meta?.name || key}] 담당 엔진을 ${mLabel}로 변경했습니다.`);
         }
       });
     });
@@ -828,30 +1227,32 @@
     modal.id = 'ruah-orch-modal';
     modal.setAttribute('role', 'dialog');
     modal.setAttribute('aria-modal', 'true');
-    modal.style.cssText = 'position:fixed;inset:0;z-index:2147482510;background:rgba(23,29,24,0.52);backdrop-filter:blur(2px);display:flex;align-items:center;justify-content:center;padding:16px;font-family:"Noto Sans KR",sans-serif;';
+    modal.style.cssText = 'position:fixed;inset:0;z-index:2147482510;background:rgba(2,6,23,0.72);backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;padding:16px;font-family:"Noto Sans KR",sans-serif;';
 
     modal.innerHTML = `
-      <div style="width:100%;max-width:760px;max-height:90vh;overflow-y:auto;background:#FFFFFF;border:1px solid #C2C8BF;border-radius:16px;padding:24px;box-shadow:0 24px 60px rgba(0,0,0,0.24);display:flex;flex-direction:column;gap:16px;">
+      <div class="ruah-cockpit-shell" style="width:100%;max-width:980px;max-height:92vh;overflow-y:auto;border-radius:18px;padding:22px;display:flex;flex-direction:column;gap:15px;">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
           <div style="display:flex;align-items:center;gap:10px;">
-            <span class="material-symbols-outlined" style="font-size:26px;color:#00696B;">hub</span>
+            <span class="material-symbols-outlined" style="font-size:26px;color:#38BDF8;">hub</span>
             <div>
-              <h2 style="margin:0;font-size:17px;font-weight:700;color:#171D18;">루아 AI 에이전트 오케스트레이션 관제판 (OpenRouter 분산)</h2>
-              <p style="margin:2px 0 0;font-size:12px;color:#5A625B;">총괄·리서치·상세작성(Claude)·상세디자인(Nano Banana)·블로그(Claude)·숏츠(GPT)·교차검수(GPT)가 역할을 분담해 실시간 협업합니다.</p>
+              <h2 style="margin:0;font-size:17px;font-weight:700;color:#F0F9FF;">루아 AI 에이전트 사무실 · 지휘 조종석</h2>
+              <p style="margin:2px 0 0;font-size:12px;color:#94A3B8;">총괄 바비 지휘 아래 8명의 직급별 AI 직원이 난이도별 엔진으로 협업합니다.</p>
             </div>
           </div>
-          <button type="button" id="ruah-orch-close" aria-label="닫기" style="border:0;background:none;font-size:22px;color:#5A625B;cursor:pointer;padding:4px;">×</button>
+          <button type="button" id="ruah-orch-close" aria-label="닫기" style="border:1px solid rgba(148,163,184,0.3);background:rgba(15,23,42,0.8);border-radius:8px;font-size:20px;color:#CBD5E1;cursor:pointer;padding:2px 9px;">×</button>
         </div>
 
         <div id="ruah-orch-modal-body" style="display:flex;flex-direction:column;gap:14px;"></div>
 
-        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding-top:10px;border-top:1px solid #E5ECE4;">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding-top:10px;border-top:1px solid rgba(56,189,248,0.2);">
           <div style="display:flex;flex-wrap:wrap;gap:6px;">
-            <a href="detail-builder.html" style="padding:6px 10px;border-radius:8px;background:#F5FBF2;border:1px solid #B7CEB9;color:#1D5B45;font-size:12px;font-weight:700;text-decoration:none;">🛍️ 상세페이지</a>
-            <a href="blog-generator.html" style="padding:6px 10px;border-radius:8px;background:#F5FBF2;border:1px solid #B7CEB9;color:#1D5B45;font-size:12px;font-weight:700;text-decoration:none;">📝 네이버 블로그</a>
-            <a href="shorts-generator.html" style="padding:6px 10px;border-radius:8px;background:#F5FBF2;border:1px solid #B7CEB9;color:#1D5B45;font-size:12px;font-weight:700;text-decoration:none;">🎬 숏츠 영상</a>
+            <a href="sourcing.html" style="padding:6px 10px;border-radius:8px;background:rgba(15,23,42,0.9);border:1px solid rgba(56,189,248,0.35);color:#7DD3FC;font-size:12px;font-weight:700;text-decoration:none;">📦 소싱</a>
+            <a href="detail-builder.html" style="padding:6px 10px;border-radius:8px;background:rgba(15,23,42,0.9);border:1px solid rgba(56,189,248,0.35);color:#7DD3FC;font-size:12px;font-weight:700;text-decoration:none;">🛍️ 상세페이지</a>
+            <a href="blog-generator.html" style="padding:6px 10px;border-radius:8px;background:rgba(15,23,42,0.9);border:1px solid rgba(56,189,248,0.35);color:#7DD3FC;font-size:12px;font-weight:700;text-decoration:none;">📝 블로그</a>
+            <a href="shorts-generator.html" style="padding:6px 10px;border-radius:8px;background:rgba(15,23,42,0.9);border:1px solid rgba(56,189,248,0.35);color:#7DD3FC;font-size:12px;font-weight:700;text-decoration:none;">🎥 영상(숏츠·롱폼)</a>
+            <a href="review.html" style="padding:6px 10px;border-radius:8px;background:rgba(15,23,42,0.9);border:1px solid rgba(56,189,248,0.35);color:#7DD3FC;font-size:12px;font-weight:700;text-decoration:none;">🛡️ 검수실</a>
           </div>
-          <button type="button" id="ruah-orch-open-tg" style="border:0;background:#335337;color:#FFFFFF;border-radius:8px;padding:7px 12px;font-size:12px;font-weight:700;cursor:pointer;">📋 업무 지시·보고 창 열기</button>
+          <button type="button" id="ruah-orch-open-tg" style="border:0;background:linear-gradient(90deg,#0284C7,#0D9488);color:#FFFFFF;border-radius:8px;padding:7px 13px;font-size:12px;font-weight:700;cursor:pointer;">📋 텔레그램 지시·보고 창 열기</button>
         </div>
       </div>
     `;
@@ -994,7 +1395,7 @@
       orchBtn.innerHTML = `
         <span class="flex items-center gap-sm min-w-0">
           <span class="material-symbols-outlined text-light-primary text-title-md shrink-0" aria-hidden="true">hub</span>
-          <span class="font-label text-label-md text-light-on-surface truncate">AI 오케스트레이션</span>
+          <span class="font-label text-label-md text-light-on-surface truncate">AI 에이전트 사무실</span>
         </span>
         <span id="sidebar-orch-badge" class="px-sm py-0.5 rounded-full font-label text-label-sm shrink-0 bg-light-surface-container text-light-on-surface-variant">대기</span>
       `;
