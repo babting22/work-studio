@@ -506,13 +506,29 @@ export async function runLiveSourcingResearch({ keyword = '', periodDays = 15, c
   if (isNaverHubConfigured()) usedChannels.push('네이버 검색(블로그·뉴스·카페·웹문서)');
   if (isYouTubeConfigured()) usedChannels.push('YouTube Data API');
 
+  const rawSuppliers = Array.isArray(structured.suppliers) ? structured.suppliers : [];
+  const verifiedSuppliers = [];
+  for (let i = 0; i < rawSuppliers.length; i++) {
+    const sup = rawSuppliers[i];
+    if (!sup || isGenericCompanyName(sup.company)) continue;
+    await onProgress(`🔍 [자동 검증 ${i + 1}/${rawSuppliers.length}] ${sup.company} 공식 출처·연락처·역할 교차 검증 중…`);
+    try {
+      const patched = await verifySingleVendorLive(sup);
+      if (!patched.isGeneric) {
+        verifiedSuppliers.push({ ...sup, ...patched });
+      }
+    } catch {
+      verifiedSuppliers.push(sup);
+    }
+  }
+
   return {
     researchedAt: todayStr,
     periodDays: safeDays,
     usedChannels,
     apiStatus: evidencePacket.activeApis,
     products: Array.isArray(structured.products) ? structured.products : [],
-    suppliers: Array.isArray(structured.suppliers) ? structured.suppliers : [],
+    suppliers: verifiedSuppliers,
     snsRecords: finalSns,
     run: {
       id: `run-live-${Date.now().toString(36)}`,
@@ -521,9 +537,319 @@ export async function runLiveSourcingResearch({ keyword = '', periodDays = 15, c
       periodDays: safeDays,
       channels: usedChannels.length ? usedChannels : channels,
       status: '완료',
-      message: structured.summary || `실시간 API(${usedChannels.join(', ')}) 수집 완료`,
+      message: structured.summary || `실시간 API(${usedChannels.join(', ')}) 수집 및 자동 검증 완료`,
       changes: Array.isArray(structured.changes) ? structured.changes : []
     },
-    notes: structured.notes || `${todayStr} 실시간 API(${usedChannels.join(', ')}) 직접 연동 수집 결과.`
+    notes: structured.notes || `${todayStr} 실시간 API(${usedChannels.join(', ')}) 직접 연동 수집·자동 검증 결과.`
+  };
+}
+
+/* ============================================================================
+ * 업체별 자동 재검증 · 추가 확인 엔진 (안티 무인 검증)
+ * - 공식 출처 페이지 직접 조회 + NAVER API HUB(웹문서·블로그·뉴스) 교차 검색
+ * - 이메일·전화·원산지·생산/제조 역할·인증 사실 추출 (추정·창작 금지)
+ * - 단일 실존 업체 + 출처 + 연락처 + 역할/원산지 확보 시 '확인 완료' 자동 승격
+ * ============================================================================ */
+function isGenericCompanyName(name = '') {
+  const s = String(name || '').trim();
+  if (!s || s.length < 2) return true;
+  return /작목반\s*및|중매인\s*및|유통업체$|생산농가$|전문업체$|지역\s+.+작목반|미확인|확인\s*필요/.test(s);
+}
+
+async function fetchPublicPageSnippet(url) {
+  const cleanUrl = String(url || '').trim();
+  if (!/^https?:\/\//i.test(cleanUrl)) return '';
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 7000);
+  try {
+    const res = await fetch(cleanUrl, {
+      method: 'GET',
+      redirect: 'follow',
+      signal: controller.signal,
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+        Accept: 'text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.8',
+        'Accept-Language': 'ko-KR,ko;q=0.9'
+      }
+    });
+    if (!res.ok) return '';
+    const html = await res.text();
+    const text = html
+      .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+      .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&nbsp;|&#160;/gi, ' ')
+      .replace(/&amp;/gi, '&')
+      .replace(/\s+/g, ' ')
+      .trim();
+    return text.slice(0, 3500);
+  } catch {
+    return '';
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function extractRegexContacts(text = '') {
+  const s = String(text || '');
+  const emails = Array.from(new Set(
+    (s.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g) || [])
+      .map(e => e.toLowerCase())
+      .filter(e => !/(example\.com|sentry|w3\.org|epost\.go\.kr|gmarket|auction|naver\.com\/|daum\.net\/|noreply|no-reply|privacy|webmaster|abuse)/i.test(e))
+  )).slice(0, 4);
+  const phones = Array.from(new Set(
+    (s.match(/(?:0\d{1,2}|15\d{2}|16\d{2}|18\d{2})[-.\s]?\d{3,4}[-.\s]?\d{4}/g) || [])
+      .map(p => p.replace(/[.\s]+/g, '-'))
+  )).slice(0, 4);
+  return { emails, phones };
+}
+
+async function analyzeVendorEvidenceWithAi(vendor, evidence) {
+  const orKey = String(process.env.OPENROUTER_API_KEY || '').trim();
+  const geminiKey = String(process.env.GEMINI_API_KEY || '').trim();
+
+  const systemPrompt = [
+    '당신은 "밥상충전소" 입점 공급업체 자동 검증 에이전트(안티)입니다.',
+    '제공된 [기존 업체 정보]와 [방금 수집한 공식 페이지·네이버 검색 근거]만을 대조해 업체를 검증하고 빈 필드를 보강하세요.',
+    '',
+    '[절대 규칙]',
+    '1. 근거 텍스트에 실제로 나타난 사실(이메일, 전화, 홈페이지, 원산지, 생산/제조원, 인증명, 가공방식)만 채우세요. 절대 추측하거나 꾸며내지 마세요.',
+    '2. 기존에 이미 확인된 이메일·전화·출처 URL은 함부로 지우지 말고 유지·보강하세요.',
+    '3. roles는 아래 7개 중 근거에 맞는 것만 선택: ["직접 재배 농가","직접 제조·가공업체","생산자단체 및 농협","OEM·위탁생산 브랜드","산지 전문 유통업체","일반 재판매업체","역할 확인 필요"].',
+    '4. verifyStatus 판정 기준:',
+    '   - "확인 완료": 실존 단일 업체이고, 공식 출처 URL이 1건 이상 있으며, 연락처(이메일 또는 전화번호)가 확인되고, 원산지·판매자/생산자·품목 정보의 기본 정합성이 확인된 경우. (단, 공급가·MOQ·위탁배송 같은 B2B 거래조건은 입점 제안 메일로 물을 항목이므로 이것이 비어 있어도 기본 업체 검증이 끝났으면 "확인 완료"로 판정!)',
+    '   - "추가 확인 필요": 실제 단일 업체명이 아닌 포괄적 문구이거나, 연락처(이메일·전화 모두)가 전혀 없거나, 출처 근거가 전혀 없는 경우.',
+    '5. producerConfirmed는 공식 출처에서 자체 농장 재배/자체 제조시설·영농조합 직접 생산이 명확히 확인될 때만 true로 설정하세요.',
+    '6. 반드시 순수 JSON만 출력하세요.'
+  ].join('\n');
+
+  const userPrompt = [
+    `오늘 날짜: ${formatKstDate(0)}`,
+    '[기존 업체 정보]',
+    JSON.stringify({
+      id: vendor.id,
+      productName: vendor.productName,
+      company: vendor.company,
+      region: vendor.region,
+      roles: vendor.roles,
+      origin: vendor.origin,
+      producer: vendor.producer,
+      manufacturer: vendor.manufacturer,
+      seller: vendor.seller,
+      certification: vendor.certification,
+      contact: vendor.contact,
+      sources: vendor.sources,
+      unknowns: vendor.unknowns
+    }),
+    '',
+    '[방금 수집한 실시간 검증 근거]',
+    JSON.stringify(evidence).slice(0, 14000),
+    '',
+    '출력 JSON 스키마:',
+    '{',
+    '  "verifyStatus": "확인 완료" | "추가 확인 필요",',
+    '  "producerConfirmed": true | false,',
+    '  "roles": ["직접 제조·가공업체"],',
+    '  "origin": "확인된 원산지",',
+    '  "producer": "확인된 생산자(없으면 기존 유지 또는 빈문자열)",',
+    '  "manufacturer": "확인된 제조원",',
+    '  "seller": "확인된 판매원",',
+    '  "certification": "확인된 인증명(없으면 빈문자열)",',
+    '  "certScope": "" | "업체 전체" | "개별 상품" | "확인 필요",',
+    '  "contact": { "email": "", "phone": "", "homepage": "", "emailType": "공식 공개 이메일" },',
+    '  "quality": { "variety": "", "method": "", "packaging": "", "storage": "", "pros": "", "unverified": "" },',
+    '  "unknowns": ["입점 제안 메일에서 확인할 B2B 조건 질문 1~3개"],',
+    '  "extraSources": [{ "label": "출처명", "url": "실제 수집된 URL", "checkedAt": "YYYY-MM-DD" }],',
+    '  "verifyNote": "안티 자동 검증 결과 1문장 요약"',
+    '}'
+  ].join('\n');
+
+  const parseJson = raw => {
+    const clean = String(raw || '').replace(/^```(?:json)?\s*/i, '').replace(/\s*```\s*$/i, '').trim();
+    const s = clean.indexOf('{');
+    const e = clean.lastIndexOf('}');
+    if (s < 0 || e <= s) throw new Error('검증 JSON 파싱 실패');
+    return JSON.parse(clean.slice(s, e + 1));
+  };
+
+  if (orKey) {
+    for (const model of [process.env.OPENROUTER_SOURCING_MODEL || 'anthropic/claude-sonnet-4.6', 'openai/gpt-4o']) {
+      try {
+        const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${orKey}`,
+            'Content-Type': 'application/json',
+            'HTTP-Referer': 'https://babting22.github.io/work-studio/',
+            'X-Title': 'Ruah Sourcing Auto-Verifier'
+          },
+          body: JSON.stringify({
+            model,
+            temperature: 0.1,
+            max_tokens: 1800,
+            response_format: { type: 'json_object' },
+            messages: [
+              { role: 'system', content: systemPrompt },
+              { role: 'user', content: userPrompt }
+            ]
+          })
+        });
+        if (!res.ok) continue;
+        const data = await res.json();
+        return parseJson(data?.choices?.[0]?.message?.content || '');
+      } catch { /* next */ }
+    }
+  }
+
+  if (geminiKey) {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.6-flash:generateContent?key=${encodeURIComponent(geminiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: `${systemPrompt}\n\n${userPrompt}` }] }],
+          generationConfig: { responseMimeType: 'application/json', temperature: 0.1 }
+        })
+      }
+    );
+    if (res.ok) {
+      const data = await res.json();
+      const text = (data?.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('\n');
+      return parseJson(text);
+    }
+  }
+
+  return null;
+}
+
+export async function verifySingleVendorLive(vendor) {
+  const todayStr = formatKstDate(0);
+  const company = String(vendor?.company || '').trim();
+  const productName = String(vendor?.productName || '').trim();
+
+  if (isGenericCompanyName(company)) {
+    return {
+      id: vendor.id,
+      verifyStatus: '추가 확인 필요',
+      verifyNote: `"${company}"은(는) 단일 실존 업체명이 아닌 포괄적 명칭으로 자동 보류 처리되었습니다.`,
+      isGeneric: true
+    };
+  }
+
+  // 1. Collect real evidence: direct official URL fetch + NAVER API HUB webkr/blog/news
+  const candidateUrls = Array.from(new Set([
+    vendor?.contact?.homepage,
+    vendor?.contact?.sourceUrl,
+    ...((vendor?.sources || []).map(s => s?.url))
+  ].filter(u => /^https?:\/\//i.test(String(u || ''))))).slice(0, 2);
+
+  const [pageTexts, webRes, blogRes, newsRes] = await Promise.all([
+    Promise.all(candidateUrls.map(async u => ({ url: u, text: await fetchPublicPageSnippet(u) }))),
+    callNaverHubSearch('webkr', `${company} ${productName.split('(')[0].trim()}`, 4, 'sim'),
+    callNaverHubSearch('blog', `${company} ${productName.split('(')[0].trim()}`, 3, 'sim'),
+    callNaverHubSearch('news', `${company}`, 3, 'sim')
+  ]);
+
+  const combinedRaw = [
+    ...pageTexts.map(p => p.text),
+    ...(webRes.items || []).map(i => `${i.title} ${i.description}`),
+    ...(blogRes.items || []).map(i => `${i.title} ${i.description}`)
+  ].join('\n');
+  const regexContacts = extractRegexContacts(combinedRaw);
+
+  const evidence = {
+    fetchedPages: pageTexts.filter(p => p.text.length > 40),
+    extractedContactsFromPages: regexContacts,
+    naverWeb: (webRes.items || []).slice(0, 4),
+    naverBlog: (blogRes.items || []).slice(0, 3),
+    naverNews: (newsRes.items || []).slice(0, 3)
+  };
+
+  const aiRes = await analyzeVendorEvidenceWithAi(vendor, evidence);
+  const existingEmail = String(vendor?.contact?.email || '').trim();
+  const existingPhone = String(vendor?.contact?.phone || '').trim();
+  const bestEmail = String(aiRes?.contact?.email || existingEmail || regexContacts.emails[0] || '').trim();
+  const bestPhone = String(aiRes?.contact?.phone || existingPhone || regexContacts.phones[0] || '').trim();
+  const bestHomepage = String(aiRes?.contact?.homepage || vendor?.contact?.homepage || '').trim();
+
+  const existingSources = Array.isArray(vendor.sources) ? vendor.sources : [];
+  const validEvidenceUrls = new Set([
+    ...candidateUrls,
+    ...(webRes.items || []).map(i => i.link),
+    ...(blogRes.items || []).map(i => i.link),
+    ...(newsRes.items || []).map(i => i.link)
+  ].filter(Boolean));
+
+  const extraSources = (Array.isArray(aiRes?.extraSources) ? aiRes.extraSources : [])
+    .filter(s => s && s.url && validEvidenceUrls.has(s.url) && !existingSources.some(e => e.url === s.url))
+    .map(s => ({ label: s.label || '안티 자동 검증 출처', url: s.url, checkedAt: todayStr }));
+
+  const mergedSources = [...existingSources, ...extraSources];
+  const hasContact = Boolean(bestEmail || bestPhone);
+  const hasSource = mergedSources.length > 0 || (webRes.items || []).length > 0;
+
+  // Deterministic guard: allow '확인 완료' only when real single company + contact + source exist!
+  const verifiedOk = hasContact && hasSource && (aiRes?.verifyStatus === '확인 완료' || (existingSources.length > 0 && hasContact));
+
+  return {
+    id: vendor.id,
+    company,
+    productName,
+    verifyStatus: verifiedOk ? '확인 완료' : '추가 확인 필요',
+    producerConfirmed: Boolean(aiRes?.producerConfirmed || vendor.producerConfirmed),
+    roles: Array.isArray(aiRes?.roles) && aiRes.roles.length ? aiRes.roles : (vendor.roles || ['역할 확인 필요']),
+    origin: String(aiRes?.origin || vendor.origin || '').trim(),
+    producer: String(aiRes?.producer || vendor.producer || '').trim(),
+    manufacturer: String(aiRes?.manufacturer || vendor.manufacturer || '').trim(),
+    seller: String(aiRes?.seller || vendor.seller || '').trim(),
+    certification: String(aiRes?.certification || vendor.certification || '').trim(),
+    certScope: String(aiRes?.certScope || vendor.certScope || '').trim(),
+    contact: {
+      ...(vendor.contact || {}),
+      email: bestEmail,
+      phone: bestPhone,
+      homepage: bestHomepage,
+      emailType: bestEmail ? (aiRes?.contact?.emailType || vendor?.contact?.emailType || '공식 공개 이메일') : (vendor?.contact?.emailType || '확인 불가')
+    },
+    quality: {
+      ...(vendor.quality || {}),
+      ...(aiRes?.quality || {}),
+      unverified: aiRes?.quality?.unverified || (verifiedOk ? 'B2B 공급가·MOQ·배송조건은 입점 제안 메일로 확인 예정' : (vendor?.quality?.unverified || ''))
+    },
+    unknowns: Array.isArray(aiRes?.unknowns) && aiRes.unknowns.length ? aiRes.unknowns : (vendor.unknowns || []),
+    sources: mergedSources,
+    updatedAt: todayStr,
+    verifyNote: String(aiRes?.verifyNote || (verifiedOk ? '공식 출처·연락처·역할 교차 검증 완료' : '공식 연락처 또는 단일 업체 근거 부족')).trim()
+  };
+}
+
+export async function runAutoVerifyVendors({ vendors = [], onProgress = async () => {} } = {}) {
+  const targets = (Array.isArray(vendors) ? vendors : []).filter(v => v && v.id && v.verifyStatus !== '확인 완료');
+  const results = [];
+  let confirmedCount = 0;
+
+  for (let i = 0; i < targets.length; i++) {
+    const v = targets[i];
+    await onProgress(`🔍 [자동 검증 ${i + 1}/${targets.length}] ${v.company} (${v.productName}) 공식 출처·연락처·역할 확인 중…`);
+    try {
+      const patch = await verifySingleVendorLive(v);
+      results.push(patch);
+      if (patch.verifyStatus === '확인 완료') confirmedCount++;
+    } catch (err) {
+      results.push({
+        id: v.id,
+        verifyStatus: v.verifyStatus || '추가 확인 필요',
+        verifyNote: `검증 중 일시 오류: ${String(err?.message || err).slice(0, 100)}`
+      });
+    }
+  }
+
+  return {
+    verifiedAt: formatKstDate(0),
+    totalChecked: targets.length,
+    confirmedCount,
+    remainingCount: Math.max(0, targets.length - confirmedCount),
+    patches: results
   };
 }
