@@ -231,11 +231,15 @@
 
   const DURATION_SPLITS = {
     30: [6, 8, 9, 7],
-    45: [9, 12, 14, 10]
+    45: [9, 12, 14, 10],
+    180: [35, 50, 55, 40],
+    300: [55, 85, 95, 65]
   };
 
   function normalizeDuration(raw) {
-    return Number(raw) === 45 ? 45 : 30;
+    const n = Number(raw);
+    if (n === 45 || n === 180 || n === 300) return n;
+    return 30;
   }
 
   const ROLE_META = [
@@ -3676,6 +3680,21 @@
       chip.classList.toggle('border-light-outline-variant', !active);
     });
 
+    const curComm = state.commissionType === 'dephos' ? 'dephos' : 'babsang';
+    document.querySelectorAll('.commission-chip').forEach(chip => {
+      const active = chip.dataset.commission === curComm;
+      chip.classList.toggle('bg-light-primary', active);
+      chip.classList.toggle('text-light-on-primary', active);
+      chip.classList.toggle('bg-light-surface-container-lowest', !active);
+      chip.classList.toggle('text-light-on-surface-variant', !active);
+      chip.classList.toggle('border', !active);
+      chip.classList.toggle('border-light-outline-variant', !active);
+    });
+    const commBadge = $('#commission-badge');
+    if (commBadge) {
+      commBadge.textContent = curComm === 'dephos' ? '외부 제휴 (De Phos · 수수료 수령)' : '밥상충전소 자사 상품 (기본)';
+    }
+
     const ctaEl = $('#player-cta');
     if (ctaEl) {
       if (isTopic) {
@@ -4652,6 +4671,20 @@
         currentElapsed = 0;
         renderAll();
         saveShortsDraft();
+      });
+    });
+
+    // Commission channel chips (밥상충전소 vs 외부 제휴 De Phos)
+    document.querySelectorAll('.commission-chip').forEach(chip => {
+      chip.addEventListener('click', () => {
+        state.commissionType = chip.dataset.commission === 'dephos' ? 'dephos' : 'babsang';
+        renderTopSettings();
+        saveShortsDraft();
+        showToast(
+          state.commissionType === 'dephos'
+            ? '💎 외부 제휴(De Phos · 수수료 수령 가능) 영상으로 구분했습니다.'
+            : '🍚 밥상충전소 자사 상품 영상(기본)으로 설정했습니다.'
+        );
       });
     });
 
