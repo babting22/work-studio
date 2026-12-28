@@ -12,14 +12,66 @@
   <style>
     * { box-sizing: border-box; }
     html, body { height: 100%; width: 100%; margin: 0; padding: 0; overflow: hidden; background: #040814; color: #eef4ff; font-family: 'Noto Sans KR', -apple-system, BlinkMacSystemFont, sans-serif; }
-    #office-shell { position: relative; width: 100vw; height: 100vh; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 12px 14px 10px; }
+    #office-shell { position: relative; width: 100vw; height: 100vh; overflow: hidden; display: flex; flex-direction: row; align-items: stretch; }
+    #office-center { position: relative; z-index: 10; flex: 1 1 auto; min-width: 0; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 12px 14px 10px; overflow: hidden; }
     #space-canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; z-index: 0; cursor: grab; }
     #space-canvas:active { cursor: grabbing; }
-    #office-hud-top { position: relative; z-index: 20; width: 100%; max-width: 1440px; display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; pointer-events: none; }
-    #office-hud-left { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; pointer-events: auto; }
-    #office-hud-right { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; pointer-events: auto; }
-    #office-main { position: relative; z-index: 10; flex: 1 1 auto; width: 100%; min-height: 0; display: flex; align-items: center; justify-content: center; margin: 4px 0; }
+    #office-hud-top { position: relative; z-index: 20; width: 100%; display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; pointer-events: none; }
+    #office-hud-left { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; pointer-events: auto; min-width: 0; }
+    #office-hud-right { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; pointer-events: auto; shrink: 0; }
+    #office-main { position: relative; z-index: 10; flex: 1 1 auto; width: 100%; min-height: 0; display: flex; align-items: center; justify-content: center; margin: 6px 0; overflow: hidden; }
     #office-footer { position: relative; z-index: 20; width: 100%; max-width: 780px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+    .office-side {
+      position: relative;
+      z-index: 30;
+      height: 100vh;
+      flex-shrink: 0;
+      background: rgba(8, 16, 34, 0.88);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      transition: width 0.24s ease, padding 0.24s ease, opacity 0.2s ease, border-color 0.2s ease, transform 0.24s ease;
+    }
+    #nav-drawer {
+      width: 224px;
+      padding: 16px 14px;
+      border-right: 1px solid rgba(56, 189, 248, 0.22);
+      justify-content: space-between;
+    }
+    #aux-drawer {
+      width: 288px;
+      padding: 14px;
+      border-left: 1px solid rgba(56, 189, 248, 0.22);
+      gap: 10px;
+    }
+    .office-side.is-collapsed {
+      width: 0 !important;
+      padding-left: 0 !important;
+      padding-right: 0 !important;
+      border-color: transparent !important;
+      opacity: 0;
+      pointer-events: none;
+    }
+    @media (max-width: 1023px) {
+      .office-side { position: fixed; top: 0; bottom: 0; z-index: 45; }
+      #nav-drawer { left: 0; width: 248px; }
+      #aux-drawer { right: 0; width: 300px; max-width: 90vw; }
+      #nav-drawer.is-collapsed { width: 248px !important; transform: translateX(-100%); }
+      #aux-drawer.is-collapsed { width: 300px !important; transform: translateX(100%); }
+    }
+    .hud-btn.panel-open {
+      border-color: rgba(56, 189, 248, 0.65);
+      background: rgba(14, 42, 74, 0.90);
+      color: #e0f2fe;
+    }
+    #nav-drawer nav { display: flex; flex-direction: column; gap: 4px; }
+    #nav-drawer nav a { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 10px; color: #cbd5e1; text-decoration: none; font-size: 12px; font-weight: 500; }
+    #nav-drawer nav a[aria-current="page"] { background: rgba(14, 165, 233, 0.22); border: 1px solid rgba(56, 189, 248, 0.45); color: #bae6fd; font-weight: 700; }
+    #aux-drawer .panel-tab-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+    #aux-drawer [data-focus-id] { display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 12px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.10); cursor: pointer; }
+    #aux-drawer [data-focus-id] img { width: 36px; height: 36px; object-fit: contain; flex-shrink: 0; }
     .hud-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
     .cosmic-pill {
       background: rgba(11, 18, 34, 0.86);
@@ -40,15 +92,15 @@
     .stage-frame {
       position: relative;
       aspect-ratio: 4 / 3;
-      max-width: min(94vw, 1140px);
-      max-height: calc(100vh - 188px);
+      max-width: 100%;
+      max-height: 100%;
       width: auto;
-      height: calc(100vh - 188px);
-      border-radius: 22px;
+      height: 100%;
+      border-radius: 20px;
       overflow: hidden;
       border: 1px solid rgba(96, 165, 250, 0.30);
       box-shadow: 0 20px 60px rgba(0, 0, 0, 0.72), 0 0 42px rgba(56, 189, 248, 0.14);
-      transition: opacity 0.45s ease, transform 0.45s ease;
+      transition: opacity 0.45s ease, transform 0.35s ease;
     }
     #office-bg-img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; user-select: none; }
     #stage-fx-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 10; }
@@ -64,13 +116,7 @@
     #office-voice-btn { width: 32px; height: 32px; border-radius: 9999px; background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.16); color: #a5f3fc; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; cursor: pointer; }
     #office-cmd-submit { padding: 7px 16px; border-radius: 9999px; background: #0ea5e9; border: 0; color: #fff; font-size: 13px; font-weight: 700; flex-shrink: 0; cursor: pointer; }
     #office-cmd-submit:hover { background: #38bdf8; }
-    .drawer-left-closed { transform: translateX(-100%); }
-    .drawer-right-closed { transform: translateX(100%); }
     .hidden { display: none !important; }
-    #nav-drawer { position: fixed; top: 0; bottom: 0; left: 0; width: 256px; z-index: 40; transition: transform 0.2s ease; }
-    #aux-drawer { position: fixed; top: 0; bottom: 0; right: 0; width: 320px; z-index: 40; transition: transform 0.2s ease; }
-    .-translate-x-full { transform: translateX(-100%); }
-    .translate-x-full { transform: translateX(100%); }
     #agent-popover { position: fixed; z-index: 50; }
     #approval-modal { position: fixed; inset: 0; z-index: 50; }
     #toast { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); z-index: 55; }
@@ -84,12 +130,6 @@
     .hud-ticker { padding: 4px 14px; font-size: 11px; color: #e2e8f0; max-width: 360px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .chips-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; }
     .footer-note { font-size: 11px; color: #94a3b8; text-align: center; margin: 0; }
-    @media (max-aspect-ratio: 4/3) {
-      .stage-frame {
-        width: min(95vw, 1140px);
-        height: auto;
-      }
-    }
     .stage-frame.space-only {
       opacity: 0;
       transform: scale(0.94);
@@ -213,17 +253,72 @@
   </style>
 </head>
 <body class="font-body antialiased">
-  <div id="office-shell" class="relative w-screen h-screen overflow-hidden flex flex-col items-center justify-between py-3 px-3">
+  <div id="office-shell" class="relative w-screen h-screen overflow-hidden flex flex-row items-stretch">
 
     <!-- Full-Screen Interactive Space Travel Canvas (Mouse Parallax + Drag Nebula Swim) -->
     <canvas id="space-canvas" class="fixed inset-0 w-full h-full block z-0 cursor-grab active:cursor-grabbing"></canvas>
 
+    <!-- Left Studio Navigation Panel (Open by Default on Desktop; Toggle via Menu Icon) -->
+    <aside id="nav-drawer" class="office-side office-side-left flex flex-col justify-between">
+      <div class="flex flex-col gap-4 min-w-[196px]">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2.5">
+            <div class="w-8 h-8 rounded-lg bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-[19px]">hub</span>
+            </div>
+            <div>
+              <div class="font-title text-sm font-bold text-white leading-tight">밥상충전소</div>
+              <div class="text-[11px] text-cyan-300/80">업무 자동화 모듈</div>
+            </div>
+          </div>
+          <button id="close-nav-btn" type="button" title="모듈 메뉴 감추기" class="text-slate-400 hover:text-white p-1 rounded hover:bg-white/10">
+            <span class="material-symbols-outlined text-[18px]">chevron_left</span>
+          </button>
+        </div>
+
+        <nav class="flex flex-col gap-1 text-xs">
+          <a href="./ai-office.html" aria-current="page" class="flex items-center gap-2.5 px-3 py-2 rounded-lg bg-sky-500/20 border border-sky-400/40 text-sky-200 font-bold">
+            <span class="material-symbols-outlined text-[17px]">hub</span>AI 에이전트 사무실
+          </a>
+          <a href="./index.html" class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-slate-300 hover:bg-white/5 hover:text-white">
+            <span class="material-symbols-outlined text-[17px]">account_balance_wallet</span>정산 예정 대시보드
+          </a>
+          <a href="./detail-builder.html" class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-slate-300 hover:bg-white/5 hover:text-white">
+            <span class="material-symbols-outlined text-[17px]">auto_awesome_mosaic</span>상세페이지 자동 구성
+          </a>
+          <a href="./blog-generator.html" class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-slate-300 hover:bg-white/5 hover:text-white">
+            <span class="material-symbols-outlined text-[17px]">article</span>네이버 블로그 생성
+          </a>
+          <a href="./shorts-generator.html" class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-slate-300 hover:bg-white/5 hover:text-white">
+            <span class="material-symbols-outlined text-[17px]">movie</span>영상 자동제작
+          </a>
+          <a href="./sourcing.html" class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-slate-300 hover:bg-white/5 hover:text-white">
+            <span class="material-symbols-outlined text-[17px]">travel_explore</span>입점 후보 소싱
+          </a>
+          <a href="./review.html" class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-slate-300 hover:bg-white/5 hover:text-white">
+            <span class="material-symbols-outlined text-[17px]">verified</span>최종 검수 · 5채널 발행
+          </a>
+        </nav>
+      </div>
+
+      <div class="flex flex-col gap-2 pt-3 border-t border-white/10 text-[11px] min-w-[196px]">
+        <div class="rounded-lg bg-white/5 p-2.5 flex flex-col gap-1">
+          <div class="flex justify-between"><span class="text-amber-300 font-semibold">총괄 · 바비</span><span class="text-slate-400">지시·보고</span></div>
+          <div class="flex justify-between"><span class="text-emerald-300 font-semibold">자동화 · Gemini</span><span class="text-slate-400">실행 순서</span></div>
+          <div class="flex justify-between"><span class="text-cyan-300 font-semibold">개발 · 안티</span><span id="anti-worker-mini" class="text-slate-400">확인 중</span></div>
+        </div>
+        <a href="https://ruahfnb848.flexg.shop/" target="_blank" rel="noopener" class="text-center py-2 rounded-lg bg-emerald-500/15 border border-emerald-400/30 text-emerald-200 hover:bg-emerald-500/25">밥상충전소 자사몰 ↗</a>
+      </div>
+    </aside>
+
+    <!-- CENTER WORKSPACE COLUMN (HUD + Starship Office + Command Bar) -->
+    <div id="office-center">
     <!-- TOP HUD ROW (Matching Concept Image Layout) -->
-    <header id="office-hud-top" class="relative z-20 w-full max-w-[1440px] flex items-start justify-between gap-2 pointer-events-none">
+    <header id="office-hud-top" class="relative z-20 w-full flex items-start justify-between gap-2 pointer-events-none">
       <!-- Top-Left Status Pills -->
       <div id="office-hud-left" class="flex flex-col items-start gap-1.5 pointer-events-auto">
         <div class="hud-row flex flex-wrap items-center gap-1.5">
-          <button id="open-nav-btn" type="button" title="업무 자동화 모듈 메뉴" class="cosmic-pill hud-btn rounded-full px-3 py-1.5 text-xs font-semibold text-slate-200 hover:border-cyan-400/60 flex items-center gap-1.5">
+          <button id="open-nav-btn" type="button" title="모듈 메뉴 보이기/감추기" aria-expanded="true" class="cosmic-pill hud-btn panel-open rounded-full px-3 py-1.5 text-xs font-semibold text-slate-200 hover:border-cyan-400/60 flex items-center gap-1.5">
             <span class="material-symbols-outlined text-[16px] text-cyan-300">menu</span>
             <span class="hidden sm:inline">메뉴</span>
           </button>
@@ -235,25 +330,25 @@
         <button id="biz-scope-pill" type="button" title="클릭해서 밥상충전소 / De Phos 제휴 모드 전환" class="cosmic-pill cosmic-pill-gold hud-sub-pill rounded-full px-3.5 py-1 text-[11px] font-semibold hover:opacity-90 transition-opacity">
           밥상충전소 · 오토커머스 함께 운영 중
         </button>
-        <div id="live-ticker-pill" class="cosmic-pill hud-ticker rounded-full px-3.5 py-1 text-[11px] text-slate-200 max-w-[360px] truncate">
+        <div id="live-ticker-pill" class="cosmic-pill hud-ticker rounded-full px-3.5 py-1 text-[11px] text-slate-200 max-w-[340px] truncate">
           총괄 바비가 8인 팀원 상태를 실시간 모니터링 중입니다
         </div>
       </div>
 
-      <!-- Top-Right View Toggle ([사무실] [창밖]) + Auxiliary Drawer -->
+      <!-- Top-Right View Toggle ([사무실] [창밖]) + Auxiliary Drawer Toggle -->
       <div id="office-hud-right" class="flex flex-col items-end gap-1.5 pointer-events-auto">
         <div class="hud-row flex items-center gap-1.5">
           <div class="cosmic-pill view-seg rounded-full p-0.5 flex items-center gap-0.5" role="tablist" aria-label="화면 모드 전환">
             <button type="button" id="view-office-btn" class="px-3.5 py-1 rounded-full bg-sky-500 text-white text-xs font-bold transition-colors">사무실</button>
             <button type="button" id="view-space-btn" class="px-3.5 py-1 rounded-full text-slate-300 hover:text-white text-xs font-semibold transition-colors">창밖</button>
           </div>
-          <button type="button" id="toggle-drawer-btn" class="cosmic-pill hud-btn rounded-full px-3 py-1.5 text-xs font-semibold text-slate-200 hover:border-emerald-400/60 flex items-center gap-1">
+          <button type="button" id="toggle-drawer-btn" title="보조 관제 현황 보이기/감추기" aria-expanded="true" class="cosmic-pill hud-btn panel-open rounded-full px-3 py-1.5 text-xs font-semibold text-slate-200 hover:border-emerald-400/60 flex items-center gap-1">
             <span class="material-symbols-outlined text-[16px] text-emerald-300">dock_to_left</span>
             <span class="hidden sm:inline">관제 현황</span>
             <span id="drawer-badge" class="hidden px-1.5 py-0.2 rounded-full bg-amber-400 text-slate-950 text-[10px] font-bold">0</span>
           </button>
         </div>
-        <span class="hidden md:inline cosmic-pill hud-ticker rounded-full px-3 py-1 text-[11px] text-slate-300">
+        <span class="hidden xl:inline cosmic-pill hud-ticker rounded-full px-3 py-1 text-[11px] text-slate-300">
           화면을 좌우로 드래그하면 창밖 성운 유영으로 돌아가요
         </span>
       </div>
@@ -307,77 +402,25 @@
       </form>
       <p class="footer-note text-[11px] text-slate-400 text-center">장면 속 직원이 실제 업무 상태에 맞춰 움직이며 반응합니다. 직원을 클릭해 직접 지시할 수도 있습니다.</p>
     </footer>
+    </div><!-- /#office-center -->
 
-    <!-- Slide-out Left Studio Navigation Drawer -->
-    <aside id="nav-drawer" class="fixed inset-y-0 left-0 w-64 z-40 bg-[#081022]/96 border-r border-cyan-400/20 backdrop-blur-xl p-5 flex flex-col justify-between transform -translate-x-full transition-transform duration-200">
-      <div class="flex flex-col gap-5">
-        <div class="flex items-center justify-between">
-          <div class="flex items-center gap-2.5">
-            <div class="w-9 h-9 rounded-lg bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 flex items-center justify-center">
-              <span class="material-symbols-outlined text-[20px]">hub</span>
-            </div>
-            <div>
-              <div class="font-title text-sm font-bold text-white">밥상충전소</div>
-              <div class="text-[11px] text-cyan-300/80">AI 에이전트 사무실</div>
-            </div>
-          </div>
-          <button id="close-nav-btn" type="button" class="text-slate-400 hover:text-white">
-            <span class="material-symbols-outlined text-[20px]">close</span>
-          </button>
-        </div>
-
-        <nav class="flex flex-col gap-1 text-xs">
-          <a href="./ai-office.html" aria-current="page" class="flex items-center gap-2.5 px-3 py-2.5 rounded-lg bg-sky-500/20 border border-sky-400/40 text-sky-200 font-bold">
-            <span class="material-symbols-outlined text-[18px]">hub</span>AI 에이전트 사무실
-          </a>
-          <a href="./index.html" class="flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-slate-300 hover:bg-white/5 hover:text-white">
-            <span class="material-symbols-outlined text-[18px]">account_balance_wallet</span>정산 예정 대시보드
-          </a>
-          <a href="./detail-builder.html" class="flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-slate-300 hover:bg-white/5 hover:text-white">
-            <span class="material-symbols-outlined text-[18px]">auto_awesome_mosaic</span>상세페이지 자동 구성
-          </a>
-          <a href="./blog-generator.html" class="flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-slate-300 hover:bg-white/5 hover:text-white">
-            <span class="material-symbols-outlined text-[18px]">article</span>네이버 블로그 생성
-          </a>
-          <a href="./shorts-generator.html" class="flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-slate-300 hover:bg-white/5 hover:text-white">
-            <span class="material-symbols-outlined text-[18px]">movie</span>영상 자동제작
-          </a>
-          <a href="./sourcing.html" class="flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-slate-300 hover:bg-white/5 hover:text-white">
-            <span class="material-symbols-outlined text-[18px]">travel_explore</span>입점 후보 소싱
-          </a>
-          <a href="./review.html" class="flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-slate-300 hover:bg-white/5 hover:text-white">
-            <span class="material-symbols-outlined text-[18px]">verified</span>최종 검수 · 5채널 발행
-          </a>
-        </nav>
-      </div>
-
-      <div class="flex flex-col gap-2 pt-3 border-t border-white/10 text-[11px]">
-        <div class="rounded-lg bg-white/5 p-2.5 flex flex-col gap-1">
-          <div class="flex justify-between"><span class="text-amber-300 font-semibold">총괄 · 바비</span><span class="text-slate-400">지시·보고</span></div>
-          <div class="flex justify-between"><span class="text-emerald-300 font-semibold">자동화 · Gemini</span><span class="text-slate-400">실행 순서</span></div>
-          <div class="flex justify-between"><span class="text-cyan-300 font-semibold">개발 · 안티</span><span id="anti-worker-mini" class="text-slate-400">확인 중</span></div>
-        </div>
-        <a href="https://ruahfnb848.flexg.shop/" target="_blank" rel="noopener" class="text-center py-2 rounded-lg bg-emerald-500/15 border border-emerald-400/30 text-emerald-200 hover:bg-emerald-500/25">밥상충전소 자사몰 ↗</a>
-      </div>
-    </aside>
-
-    <!-- Slide-out Right Auxiliary Panel (Hidden by Default so Office Scene is 100% Hero!) -->
-    <aside id="aux-drawer" class="fixed inset-y-0 right-0 w-80 max-w-[92vw] z-40 bg-[#081022]/96 border-l border-cyan-400/20 backdrop-blur-xl p-4 flex flex-col gap-3 transform translate-x-full transition-transform duration-200">
-      <div class="flex items-center justify-between">
+    <!-- Right Auxiliary Control Panel (Open by Default on Desktop; Toggle via Icon) -->
+    <aside id="aux-drawer" class="office-side office-side-right flex flex-col gap-3">
+      <div class="flex items-center justify-between min-w-[258px]">
         <h2 class="font-title text-sm font-bold text-white">보조 관제 현황</h2>
-        <button id="close-drawer-btn" type="button" class="text-slate-400 hover:text-white">
-          <span class="material-symbols-outlined text-[20px]">close</span>
+        <button id="close-drawer-btn" type="button" title="보조 관제 현황 감추기" class="text-slate-400 hover:text-white p-1 rounded hover:bg-white/10">
+          <span class="material-symbols-outlined text-[18px]">chevron_right</span>
         </button>
       </div>
-      <div class="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-slate-900 border border-white/10 text-[11px]">
+      <div class="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-slate-900 border border-white/10 text-[11px] min-w-[258px]">
         <button type="button" data-panel-tab="active" class="panel-tab-btn py-1 rounded-md bg-sky-500/30 text-sky-200 font-semibold">진행 업무</button>
         <button type="button" data-panel-tab="approvals" class="panel-tab-btn py-1 rounded-md text-slate-400">승인 대기</button>
         <button type="button" data-panel-tab="reports" class="panel-tab-btn py-1 rounded-md text-slate-400">최근 보고</button>
       </div>
-      <div id="panel-active" class="panel-tab-body flex-1 overflow-y-auto office-scroll flex flex-col gap-2 text-xs"></div>
-      <div id="panel-approvals" class="panel-tab-body hidden flex-1 overflow-y-auto office-scroll flex flex-col gap-2 text-xs"></div>
-      <div id="panel-reports" class="panel-tab-body hidden flex-1 overflow-y-auto office-scroll flex flex-col gap-2 text-xs"></div>
-      <div class="pt-2 border-t border-white/10 text-[10px] text-slate-400 flex justify-between">
+      <div id="panel-active" class="panel-tab-body flex-1 overflow-y-auto office-scroll flex flex-col gap-2 text-xs min-w-[258px]"></div>
+      <div id="panel-approvals" class="panel-tab-body hidden flex-1 overflow-y-auto office-scroll flex flex-col gap-2 text-xs min-w-[258px]"></div>
+      <div id="panel-reports" class="panel-tab-body hidden flex-1 overflow-y-auto office-scroll flex flex-col gap-2 text-xs min-w-[258px]"></div>
+      <div class="pt-2 border-t border-white/10 text-[10px] text-slate-400 flex justify-between min-w-[258px]">
         <span>대리=경량 · 과장=중간 · 부장=상위</span>
         <a href="./review.html" class="text-emerald-300 hover:underline">검수실 ↗</a>
       </div>
@@ -440,6 +483,6 @@
   <script src="./assets/work-cache.js"></script>
   <script src="./assets/workspace-sync.js?v=20261224a"></script>
   <script src="./assets/ai-router.js?v=20261221l"></script>
-  <script src="./assets/ai-office.js?v=20261228f"></script>
+  <script src="./assets/ai-office.js?v=20261228g"></script>
 </body>
 </html>
