@@ -4424,7 +4424,7 @@
     } finally {
       isRendering = false;
       btn.disabled = false;
-      btnLabel.textContent = '숏츠 영상 렌더링';
+      btnLabel.textContent = '영상 렌더링';
       setTimeout(() => progWrap.classList.add('hidden'), 1500);
     }
   }
