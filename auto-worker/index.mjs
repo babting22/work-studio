@@ -18,7 +18,7 @@ import { isTikTokConfigured, publishToTikTok } from './publishers/tiktok.mjs';
 import { isNaverBlogConnected, publishToNaverBlog } from './publishers/naver-blog.mjs';
 import { isOpenRouterQaConfigured, isOpenAiQaConfigured, isQaReviewerConfigured, reviewProductionWithChatGPT } from './lib/qa-reviewer.mjs';
 import { isBabiAutoFixEnabled, autoFixBabiIssue } from './lib/babi-auto-fixer.mjs';
-import { getSourcingDirectStatus, runLiveSourcingResearch } from './lib/sourcing-collector.mjs';
+import { getSourcingDirectStatus, runLiveSourcingResearch, runAutoVerifyVendors } from './lib/sourcing-collector.mjs';
 
 loadEnvFile();
 
@@ -1282,7 +1282,12 @@ async function processCleanupQueue(meta) {
 }
 
 async function processSourcingJob(job) {
-  console.log(`\n🔎 [소싱 실시간 API 수집 시작] 키워드="${job.keyword || '제철 상위 5개'}" (최근 ${job.periodDays || 15}일)`);
+  const isVerifyOnly = job.kind === 'verify_vendors';
+  console.log(
+    isVerifyOnly
+      ? `\n🔍 [안티 자동 재검증·추가확인 시작] 대상 업체 ${(job.vendors || []).length}곳`
+      : `\n🔎 [소싱 실시간 API 수집 시작] 키워드="${job.keyword || '제철 상위 5개'}" (최근 ${job.periodDays || 15}일)`
+  );
   const updateJob = async (patch) => {
     await updateMeta(m => {
       if (!Array.isArray(m.sourcingJobs)) m.sourcingJobs = [];
@@ -1291,10 +1296,28 @@ async function processSourcingJob(job) {
         Object.assign(t, patch, { updatedAt: new Date().toISOString(), updatedLabel: kstLabel() });
       }
       return m;
-    }, 'Ruah PC Worker (소싱 실시간 수집)').catch(() => {});
+    }, isVerifyOnly ? 'Ruah PC Worker (업체 자동 검증)' : 'Ruah PC Worker (소싱 실시간 수집)').catch(() => {});
   };
 
   try {
+    if (isVerifyOnly) {
+      await updateJob({ status: 'running', progressText: `안티가 미확인 업체 ${(job.vendors || []).length}곳의 공식 출처·연락처·역할을 자동 검증 중…` });
+      const vRes = await runAutoVerifyVendors({
+        vendors: Array.isArray(job.vendors) ? job.vendors : [],
+        onProgress: async msg => {
+          console.log(`   • [자동 검증] ${msg}`);
+          await updateJob({ progressText: msg });
+        }
+      });
+      await updateJob({
+        status: 'done',
+        progressText: `자동 검증 완료 — 확인 완료 ${vRes.confirmedCount}곳 · 미달/보류 ${vRes.remainingCount}곳`,
+        result: vRes
+      });
+      console.log(`✅ [안티 자동 검증 완료] 총 ${vRes.totalChecked}곳 중 확인 완료 ${vRes.confirmedCount}곳`);
+      return;
+    }
+
     await updateJob({ status: 'running', progressText: 'NAVER API HUB · YouTube 실시간 지표 수집 시작…' });
     const res = await runLiveSourcingResearch({
       keyword: job.keyword || '',
@@ -1308,16 +1331,16 @@ async function processSourcingJob(job) {
 
     await updateJob({
       status: 'done',
-      progressText: `수집 완료 (${res.usedChannels.join(', ')}) — 상품 ${res.products.length}건 · 업체 ${res.suppliers.length}곳 · SNS ${res.snsRecords.length}건`,
+      progressText: `수집·검증 완료 (${res.usedChannels.join(', ')}) — 상품 ${res.products.length}건 · 업체 ${res.suppliers.length}곳 · SNS ${res.snsRecords.length}건`,
       result: res
     });
     console.log(`✅ [소싱 실시간 수집 완료] 상품 ${res.products.length}건, 업체 ${res.suppliers.length}곳, SNS ${res.snsRecords.length}건`);
   } catch (err) {
     const errMsg = String(err?.message || err).slice(0, 240);
-    console.error(`❌ [소싱 실시간 수집 실패]: ${errMsg}`);
+    console.error(`❌ [소싱 작업 실패]: ${errMsg}`);
     await updateJob({
       status: 'error',
-      progressText: `실시간 수집 오류: ${errMsg}`,
+      progressText: `작업 오류: ${errMsg}`,
       error: errMsg
     });
   }
