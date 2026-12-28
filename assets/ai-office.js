@@ -1,9 +1,8 @@
 /* ============================================================================
- * 밥상충전소 AI 에이전트 사무실 v2 (우주선 조종석 2D 아이소메트릭 장면 + 마우스 우주 시차)
- * - 총괄: 바비 (중앙 콘솔) | 자동화 순서: Gemini | 개발·PC워커: 안티
+ * 밥상충전소 AI 에이전트 사무실 v2 (2.5D 일러스트 우주선 + SD 캐릭터 10인 + 창밖 성운 유영)
+ * - 총괄: 바비(중앙 콘솔) · 개발/PC워커: 안티(개발실) · 자동화 순서: Gemini
  * - 8인 직원: 리서치 대리, 소싱 과장, 상세 과장, 디자인 과장, 블로그 과장,
  *            영상 과장(숏츠·롱폼 대본), 영상 부장(실사 영상), 검수 부장
- * - 실제 Firebase/워크스튜디오 큐(autoJobs, sourcingJobs, reviewQueue, orchestration) 연동
  * ============================================================================ */
 (() => {
   'use strict';
@@ -11,36 +10,54 @@
   const META_KEY = 'ruah_workspace_meta_v1';
   const $ = sel => document.querySelector(sel);
 
-  /* ── Staff Roster (Issue #5 & #6 Confirmed Ranks & Engine Routing) ── */
-  const BABI_HUB = {
-    id: 'babi',
-    name: '총괄 바비',
-    short: '바비',
-    rank: '총괄',
-    tierLabel: '총괄 오케스트레이터',
-    engine: '지시 접수 · 담당 배정 · 진행·막힘 보고',
-    color: '#34d399',
-    hair: '#1e293b',
-    outfit: '#0f766e',
-    moduleUrl: './review.html',
-    moduleLabel: '관제·검수실',
-    // Normalized coords inside deck (-1..1)
-    nx: 0,
-    ny: 0.02
-  };
-
-  const STAFF_DEFS = [
+  /* ── 10 Character Roster Mapped Precisely onto 1600x1200 office-bg.jpg ── */
+  const CHARACTER_DEFS = [
+    {
+      id: 'babi',
+      name: '바비',
+      fullName: '총괄 바비',
+      rank: '총괄',
+      tierLabel: '총괄 오케스트레이터',
+      engine: '대표님 지시 접수 · 담당 배정 · 진행·막힘 보고',
+      sprite: './assets/images/office/babi.png',
+      dotColor: '#facc15',
+      homeX: 52.0, homeY: 53.5,
+      loungeX: 52.0, loungeY: 53.5,
+      meetingX: 50.5, meetingY: 46.0,
+      moduleUrl: './review.html',
+      moduleLabel: '관제·검수실',
+      isHub: true,
+      keywords: /바비|총괄|일정|보고/i
+    },
+    {
+      id: 'anti',
+      name: '안티',
+      fullName: '개발 안티',
+      rank: '개발',
+      tierLabel: '개발 · PC 워커',
+      engine: '워크스튜디오·오토커머스 코드 개발 · PC 무인 워커·자동 발행',
+      sprite: './assets/images/office/anti.png',
+      dotColor: '#38bdf8',
+      homeX: 48.0, homeY: 75.5,
+      loungeX: 45.0, loungeY: 77.5,
+      meetingX: 45.0, meetingY: 57.5,
+      moduleUrl: './review.html',
+      moduleLabel: '5채널 자동 발행실',
+      isDev: true,
+      keywords: /안티|개발|코드|수정|워커|버그|배포|오류/i
+    },
     {
       id: 'research',
       name: '리서치 대리',
-      short: '리서치',
+      fullName: '리서치 대리',
       rank: '대리',
       tierLabel: '대리 · 경량 엔진',
-      engine: 'Gemini Flash (이미지·키워드·OCR·단순 분류)',
-      color: '#38bdf8',
-      hair: '#334155',
-      outfit: '#0284c7',
-      angleDeg: -148,
+      engine: 'Gemini Flash (이미지·키워드 분석·OCR·단순 분류)',
+      sprite: './assets/images/office/research.png',
+      dotColor: '#facc15',
+      homeX: 23.0, homeY: 49.0,
+      loungeX: 23.0, loungeY: 74.5,
+      meetingX: 39.5, meetingY: 36.5,
       moduleUrl: './detail-builder.html',
       moduleLabel: '상세페이지 리서치',
       keywords: /리서치|키워드|분석|ocr|분류|이미지\s*분석/i
@@ -48,44 +65,47 @@
     {
       id: 'sourcing',
       name: '소싱 과장',
-      short: '소싱',
+      fullName: '소싱 과장',
       rank: '과장',
       tierLabel: '과장 · 중간 엔진',
-      engine: '중간 모델 + NAVER API HUB · YouTube (상품 조사·검증)',
-      color: '#34d399',
-      hair: '#1f2937',
-      outfit: '#059669',
-      angleDeg: -112,
+      engine: '중간 모델 + NAVER API HUB · YouTube (상품 조사·후보 검증)',
+      sprite: './assets/images/office/sourcing.png',
+      dotColor: '#34d399',
+      homeX: 33.5, homeY: 32.5,
+      loungeX: 26.5, loungeY: 68.5,
+      meetingX: 45.0, meetingY: 30.5,
       moduleUrl: './sourcing.html',
       moduleLabel: '입점 후보 소싱',
-      keywords: /소싱|입점|공급|업체|후보|재검증|네이버\s*트렌드|제철\s*조사/i
+      keywords: /소싱|입점|공급|업체|후보|재검증|네이버\s*트렌드|제철/i
     },
     {
       id: 'detail',
       name: '상세 과장',
-      short: '상세',
+      fullName: '상세 과장',
       rank: '과장',
       tierLabel: '과장 · 중간 엔진',
-      engine: 'Claude Sonnet (상세페이지 카피·8섹션·FAQ 초안)',
-      color: '#818cf8',
-      hair: '#312e81',
-      outfit: '#4f46e5',
-      angleDeg: -68,
+      engine: 'Claude Sonnet (상세페이지 8섹션 카피·FAQ 초안)',
+      sprite: './assets/images/office/detail.png',
+      dotColor: '#4ade80',
+      homeX: 75.5, homeY: 38.0,
+      loungeX: 20.0, loungeY: 79.0,
+      meetingX: 60.5, meetingY: 34.5,
       moduleUrl: './detail-builder.html',
       moduleLabel: '상세페이지 구성',
-      keywords: /상세|카피|faq|8섹션|상세페이지/i
+      keywords: /상세|카피|faq|8섹션|상세페이지|오토커머스/i
     },
     {
       id: 'design',
       name: '디자인 과장',
-      short: '디자인',
+      fullName: '디자인 과장',
       rank: '과장',
       tierLabel: '과장 · 이미지 엔진',
-      engine: 'Nano Banana (상세 화보·실사 합성·상품 이미지 편집)',
-      color: '#f472b6',
-      hair: '#500724',
-      outfit: '#db2777',
-      angleDeg: -32,
+      engine: 'Nano Banana (상세 화보·누끼 합성·상품 이미지 편집)',
+      sprite: './assets/images/office/design.png',
+      dotColor: '#2dd4bf',
+      homeX: 74.5, homeY: 57.5,
+      loungeX: 15.0, loungeY: 77.5,
+      meetingX: 63.5, meetingY: 44.5,
       moduleUrl: './detail-builder.html',
       moduleLabel: '상세 디자인 화보',
       keywords: /디자인|화보|누끼|배경\s*합성|이미지\s*생성|편집|카드/i
@@ -93,29 +113,31 @@
     {
       id: 'blog',
       name: '블로그 과장',
-      short: '블로그',
+      fullName: '블로그 과장',
       rank: '과장',
       tierLabel: '과장 · 중간 엔진',
       engine: 'Claude Sonnet (네이버 SEO 장문 원고·스튜디오카드)',
-      color: '#a3e635',
-      hair: '#14532d',
-      outfit: '#4d7c0f',
-      angleDeg: 22,
+      sprite: './assets/images/office/blog.png',
+      dotColor: '#60a5fa',
+      homeX: 26.5, homeY: 54.0,
+      loungeX: 16.5, loungeY: 72.5,
+      meetingX: 39.5, meetingY: 48.0,
       moduleUrl: './blog-generator.html',
       moduleLabel: '네이버 블로그 생성',
-      keywords: /블로그|원고|포스팅|seo|네이버\s*블로그|여행\s*코스|맛집/i
+      keywords: /블로그|원고|포스팅|seo|네이버\s*블로그|여행|맛집/i
     },
     {
       id: 'video_script',
       name: '영상 과장',
-      short: '영상과장',
+      fullName: '영상 과장',
       rank: '과장',
       tierLabel: '과장 · 중간 엔진',
       engine: 'ChatGPT / Claude (숏츠 30초·롱폼 3~10분 시나리오·대본)',
-      color: '#fbbf24',
-      hair: '#451a03',
-      outfit: '#d97706',
-      angleDeg: 62,
+      sprite: './assets/images/office/video_script.png',
+      dotColor: '#60a5fa',
+      homeX: 35.5, homeY: 70.0,
+      loungeX: 25.0, loungeY: 78.5,
+      meetingX: 43.0, meetingY: 58.5,
       moduleUrl: './shorts-generator.html',
       moduleLabel: '영상 대본 스튜디오',
       keywords: /대본|시나리오|스토리보드|롱폼\s*대본|숏츠\s*대본|자막/i
@@ -123,14 +145,15 @@
     {
       id: 'video_dir',
       name: '영상 부장',
-      short: '영상부장',
+      fullName: '영상 부장',
       rank: '부장',
       tierLabel: '부장 · 상위 엔진',
       engine: 'Gemini Omni / Veo (실사 영상 생성·최종 구성·렌더링)',
-      color: '#c084fc',
-      hair: '#2e1065',
-      outfit: '#7c3aed',
-      angleDeg: 118,
+      sprite: './assets/images/office/video_dir.png',
+      dotColor: '#f472b6',
+      homeX: 61.5, homeY: 71.0,
+      loungeX: 49.5, loungeY: 27.5,
+      meetingX: 49.5, meetingY: 27.5,
       moduleUrl: './shorts-generator.html',
       moduleLabel: '실사 영상 제작',
       keywords: /영상|숏츠|릴스|틱톡|롱폼|드라마|실사|렌더링|veo|omni/i
@@ -138,251 +161,331 @@
     {
       id: 'qa',
       name: '검수 부장',
-      short: '검수부장',
+      fullName: '검수 부장',
       rank: '부장',
       tierLabel: '부장 · 상위 엔진',
       engine: 'ChatGPT 상위 모델 (교차 검수·발행 추천·품질 판정)',
-      color: '#fb7185',
-      hair: '#4c0519',
-      outfit: '#e11d48',
-      angleDeg: 158,
+      sprite: './assets/images/office/qa.png',
+      dotColor: '#f472b6',
+      homeX: 58.2, homeY: 27.5,
+      loungeX: 58.2, loungeY: 27.5,
+      meetingX: 58.2, meetingY: 27.5,
       moduleUrl: './review.html',
       moduleLabel: '최종 검수 · 발행실',
-      keywords: /검수|품질|발행|승인|오류\s*점검|체크/i
+      keywords: /검수|품질|발행|승인|점검|체크/i
     }
   ];
 
-  const IDLE_BUBBLES = [
-    '커피 한 잔 ☕',
+  const IDLE_LINES = [
+    '커피 한 잔 마시는 중 ☕',
     '잠깐 스트레칭~',
-    '다음 업무 대기 중',
-    '밥상충전소 체크 중',
-    '숨 고르는 중 ✨',
-    '신상품 아이디어 구상'
+    '신상품 아이디어 체크 중',
+    '라운지에서 숨 고르는 중 ✨',
+    '다음 업무 대기 중이에요'
   ];
 
   /* ── Runtime State ──────────────────────────────────────── */
-  const canvas = $('#office-canvas');
-  const ctx = canvas.getContext('2d');
-  let W = 1280;
-  let H = 760;
-  let dpr = Math.min(window.devicePixelRatio || 1, 2);
-  let lastFrameTs = performance.now();
-  let animTime = 0;
+  const spaceCanvas = $('#space-canvas');
+  const sctx = spaceCanvas.getContext('2d');
+  const fxCanvas = $('#stage-fx-canvas');
+  const fctx = fxCanvas.getContext('2d');
 
-  let parallaxEnabled = true;
-  let targetMouseX = 0;
-  let targetMouseY = 0;
-  let smoothMouseX = 0;
-  let smoothMouseY = 0;
-
+  let viewMode = 'office'; // 'office' | 'space'
   let bizScope = 'babsang'; // 'babsang' | 'dephos'
-  let selectedAgentId = null;
-  let pendingApprovalAction = null;
-  let demoTimers = [];
-  let toastTimer = null;
-
-  // Live synced workspace summary
+  let activeQuickCmd = 'all_work';
+  let selectedId = null;
+  let pendingApproval = null;
+  let activePanelTab = 'active';
   let liveMeta = {};
   let workerOnline = false;
-  let activePanelTab = 'active';
   let officeReports = [];
+  let seqTimers = [];
+  let toastTimer = null;
 
-  // Space stars & nebulae (3 lightweight depth layers)
-  const stars = [];
+  // Cosmic parallax & drag-to-swim state
+  let animTime = 0;
+  let lastTs = performance.now();
+  let mouseNormX = 0, mouseNormY = 0;
+  let smoothMouseX = 0, smoothMouseY = 0;
+  let dragOffsetX = 0, dragOffsetY = 0;
+  let dragVelX = 0;
+  let isDraggingSpace = false;
+  let dragLastX = 0, dragLastY = 0;
+
+  // Starfield + nebulae + planets for cosmic travel
+  const stars = Array.from({ length: 210 }, (_, i) => {
+    const layer = i < 100 ? 0 : i < 170 ? 1 : 2;
+    return {
+      x: Math.random(),
+      y: Math.random(),
+      r: layer === 0 ? 0.8 + Math.random() * 0.7 : layer === 1 ? 1.3 + Math.random() * 0.8 : 2.0 + Math.random() * 1.1,
+      depth: layer === 0 ? 18 : layer === 1 ? 44 : 86,
+      phase: Math.random() * Math.PI * 2,
+      speed: 1.1 + Math.random() * 2.2,
+      color: layer === 2 ? (Math.random() < 0.5 ? '#bae6fd' : '#e9d5ff') : '#f1f5f9'
+    };
+  });
   const nebulae = [
-    { x: 0.22, y: 0.25, r: 0.34, color: 'rgba(14, 165, 233, 0.14)', depth: 0.25 },
-    { x: 0.78, y: 0.22, r: 0.36, color: 'rgba(139, 92, 246, 0.15)', depth: 0.35 },
-    { x: 0.52, y: 0.78, r: 0.32, color: 'rgba(16, 185, 129, 0.12)', depth: 0.2 }
+    { x: 0.16, y: 0.24, r: 0.36, c1: 'rgba(14, 165, 233, 0.20)', depth: 0.42 },
+    { x: 0.84, y: 0.26, r: 0.38, c1: 'rgba(139, 92, 246, 0.20)', depth: 0.55 },
+    { x: 0.50, y: 0.82, r: 0.34, c1: 'rgba(16, 185, 129, 0.15)', depth: 0.32 },
+    { x: 0.32, y: 0.62, r: 0.28, c1: 'rgba(245, 158, 11, 0.11)', depth: 0.48 }
   ];
   let shootingStar = null;
 
-  for (let i = 0; i < 150; i++) {
-    const layer = i < 70 ? 0 : i < 120 ? 1 : 2;
-    stars.push({
-      x: Math.random(),
-      y: Math.random(),
-      size: layer === 0 ? 0.9 + Math.random() * 0.7 : layer === 1 ? 1.3 + Math.random() * 0.9 : 1.9 + Math.random() * 1.1,
-      depth: layer === 0 ? 14 : layer === 1 ? 32 : 58,
-      twinklePhase: Math.random() * Math.PI * 2,
-      twinkleSpeed: 1.2 + Math.random() * 2.2,
-      hue: layer === 2 ? (Math.random() < 0.5 ? '#bae6fd' : '#d8b4fe') : '#e2e8f0'
+  // Floor light pulses inside office stage (normalized 0..100%)
+  const stagePulses = [];
+
+  // Create live DOM character actors
+  const charsLayer = $('#characters-layer');
+  const actors = CHARACTER_DEFS.map((def, idx) => {
+    // Initial scene matches concept image lively composition: some at desks, some reporting at CEO desk, some in lounge!
+    const initAtLounge = def.id === 'blog' || def.id === 'research';
+    const initAtMeeting = def.id === 'video_dir' || def.id === 'qa';
+    const startX = initAtLounge ? def.loungeX : initAtMeeting ? def.meetingX : def.homeX;
+    const startY = initAtLounge ? def.loungeY : initAtMeeting ? def.meetingY : def.homeY;
+
+    const el = document.createElement('div');
+    el.className = 'char-node is-idle';
+    el.dataset.id = def.id;
+    el.innerHTML = `
+      <div class="char-sprite-wrap">
+        <div class="char-bubble hidden"></div>
+        <img class="char-img" src="${def.sprite}" alt="${def.fullName}" draggable="false">
+        <span class="char-nametag">
+          <span class="char-dot w-2 h-2 rounded-full" style="background:${def.dotColor};"></span>
+          <span>${def.name}</span>
+        </span>
+      </div>`;
+    el.addEventListener('click', ev => {
+      ev.stopPropagation();
+      openPopover(def.id);
     });
-  }
+    charsLayer.appendChild(el);
 
-  // Glowing floor pulse signals traveling from A -> B
-  const floorPulses = [];
-
-  // Central Babi live state
-  const babiActor = {
-    ...BABI_HUB,
-    bubble: '대표님, 무엇을 지시하실까요?',
-    bubbleUntil: 0,
-    pulseStrength: 0
-  };
-
-  // 8 animated staff actors
-  const actors = STAFF_DEFS.map((def, idx) => {
-    const rad = (def.angleDeg * Math.PI) / 180;
-    const deskNx = Math.cos(rad) * 0.66;
-    const deskNy = Math.sin(rad) * 0.58;
-    // Start idle staff spread naturally in the lounge & around the deck
-    const loungeSlot = getLoungeSpot(idx);
     return {
       ...def,
-      deskNx,
-      deskNy,
-      nx: loungeSlot.nx,
-      ny: loungeSlot.ny,
-      targetNx: loungeSlot.nx,
-      targetNy: loungeSlot.ny,
-      state: 'idle', // 'idle' | 'receiving' | 'working' | 'collaborating' | 'completed' | 'blocked'
-      manualOverrideUntil: 0,
-      taskText: '라운지에서 대기 중',
+      el,
+      bubbleEl: el.querySelector('.char-bubble'),
+      dotEl: el.querySelector('.char-dot'),
+      x: startX,
+      y: startY,
+      targetX: startX,
+      targetY: startY,
+      state: initAtLounge ? 'idle' : (def.id === 'detail' || def.id === 'design' || def.id === 'anti' ? 'working' : 'reporting'),
+      taskText: initAtLounge ? '라운지에서 커피 마시며 휴식 중' : initAtMeeting ? '대표님 자리에서 보고·검수 조율 중' : '담당 책상에서 업무 진행 중',
       bubble: '',
-      bubbleTone: 'info', // 'info' | 'work' | 'ok' | 'err'
+      bubbleTone: 'info',
       bubbleUntil: 0,
-      walkPhase: Math.random() * Math.PI * 2,
-      idleAction: idx % 3 === 0 ? 'coffee' : idx % 3 === 1 ? 'stretch' : 'sit',
-      nextIdleMoveAt: 4 + Math.random() * 7,
-      facing: 1,
-      carryingDoc: false,
-      collabPartnerId: null,
-      screenX: 0,
-      screenY: 0,
-      deskScreenX: 0,
-      deskScreenY: 0
+      manualUntil: 0,
+      nextWanderAt: 6 + idx * 1.4,
+      isWalking: false
     };
   });
 
-  function getLoungeSpot(idx) {
-    // Cozy lower-left lounge area inside the circular deck
-    const spots = [
-      { nx: -0.58, ny: 0.44 },
-      { nx: -0.45, ny: 0.52 },
-      { nx: -0.34, ny: 0.48 },
-      { nx: -0.52, ny: 0.34 },
-      { nx: -0.25, ny: 0.55 },
-      { nx: 0.38, ny: -0.46 }, // near meeting table
-      { nx: 0.50, ny: -0.40 }, // near meeting table
-      { nx: -0.48, ny: -0.42 } // near product shelf
-    ];
-    return spots[idx % spots.length];
-  }
-
-  /* ── Helpers ────────────────────────────────────────────── */
-  function showToast(msg) {
-    const el = $('#toast');
-    const txt = $('#toastText');
-    if (!el || !txt) return;
-    txt.textContent = msg;
-    el.classList.remove('hidden-toast');
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.add('hidden-toast'), 3200);
-  }
-
+  /* ── Utilities ──────────────────────────────────────────── */
   function esc(s) {
     return String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
   }
 
-  function kstTimeStr() {
+  function showToast(msg) {
+    const t = $('#toast'), tx = $('#toastText');
+    if (!t || !tx) return;
+    tx.textContent = msg;
+    t.classList.remove('hidden-toast');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.add('hidden-toast'), 3000);
+  }
+
+  function kstHHMM() {
     const d = new Date(Date.now() + 9 * 3600 * 1000);
     return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
   }
 
-  function pushOfficeReport(who, text, tone = 'info') {
-    officeReports.unshift({ who, text, tone, at: kstTimeStr() });
-    officeReports = officeReports.slice(0, 25);
-    renderSidePanel();
+  function setTicker(msg) {
+    const el = $('#live-ticker-pill');
+    if (el && msg) el.textContent = msg;
   }
 
-  function emitFloorPulse(fromNx, fromNy, toNx, toNy, color = '#34d399') {
-    floorPulses.push({ fromNx, fromNy, toNx, toNy, color, t: 0, speed: 0.95 });
+  function pushReport(who, text, tone = 'info') {
+    officeReports.unshift({ who, text, tone, at: kstHHMM() });
+    officeReports = officeReports.slice(0, 24);
+    setTicker(`${who}: ${text}`);
+    renderAuxDrawer();
   }
 
-  function setActorBehavior(actor, nextState, { taskText, bubble, bubbleTone = 'info', durationSec = 0, targetNx, targetNy, carryingDoc = false, collabPartnerId = null } = {}) {
+  function emitPulse(fromActor, toActor, color = '#38bdf8') {
+    if (!fromActor || !toActor) return;
+    stagePulses.push({
+      x1: fromActor.x, y1: fromActor.y - 3,
+      x2: toActor.x, y2: toActor.y - 3,
+      color, t: 0, speed: 0.9
+    });
+  }
+
+  function getActor(id) { return actors.find(a => a.id === id); }
+
+  function setActorState(actor, nextState, { x, y, taskText, bubble, tone = 'info', holdSec = 0 } = {}) {
     if (!actor) return;
     actor.state = nextState;
+    if (x != null) actor.targetX = x;
+    if (y != null) actor.targetY = y;
     if (taskText !== undefined) actor.taskText = taskText;
     if (bubble !== undefined) {
       actor.bubble = bubble;
-      actor.bubbleTone = bubbleTone;
-      actor.bubbleUntil = animTime + (durationSec > 0 ? durationSec : 8);
+      actor.bubbleTone = tone;
+      actor.bubbleUntil = animTime + (holdSec > 0 ? holdSec : 6.5);
     }
-    actor.carryingDoc = Boolean(carryingDoc);
-    actor.collabPartnerId = collabPartnerId;
-    if (targetNx != null && targetNy != null) {
-      actor.targetNx = targetNx;
-      actor.targetNy = targetNy;
-    } else if (nextState === 'working' || nextState === 'receiving' || nextState === 'blocked') {
-      actor.targetNx = actor.deskNx;
-      actor.targetNy = actor.deskNy;
-    } else if (nextState === 'completed') {
-      // Walk to Babi central console to report!
-      const ang = Math.atan2(actor.deskNy, actor.deskNx);
-      actor.targetNx = Math.cos(ang) * 0.21;
-      actor.targetNy = Math.sin(ang) * 0.19;
-    } else if (nextState === 'idle') {
-      const spot = getLoungeSpot(actors.indexOf(actor));
-      actor.targetNx = spot.nx;
-      actor.targetNy = spot.ny;
-    }
-    if (durationSec > 0) {
-      actor.manualOverrideUntil = animTime + durationSec;
-    }
+    if (holdSec > 0) actor.manualUntil = animTime + holdSec;
+    updateTopCounts();
   }
 
-  function speakBabi(text, sec = 6) {
-    babiActor.bubble = text;
-    babiActor.bubbleUntil = animTime + sec;
-    babiActor.pulseStrength = 1;
+  function updateTopCounts() {
+    const staffOnly = actors.filter(a => !a.isHub);
+    const working = staffOnly.filter(a => a.state === 'working').length;
+    const moving = staffOnly.filter(a => a.state === 'receiving' || a.state === 'collaborating' || a.state === 'reporting' || a.state === 'completed' || a.isWalking).length;
+    const resting = Math.max(0, staffOnly.length - working - moving);
+    const el = $('#top-counts-text');
+    if (el) el.textContent = `업무 중 ${working} · 이동/보고 ${moving} · 휴식 ${resting}`;
   }
 
-  /* ── Coordinate Projection (Starship Circular Isometric Deck) ── */
-  function getDeckTransform() {
-    const sideOpen = !$('#office-sidepanel')?.classList.contains('translate-x-[120%]') && W >= 900;
-    const cx = sideOpen ? (W - 280) * 0.5 : W * 0.5;
-    const cy = H * 0.51;
-    const rx = Math.min((sideOpen ? W - 340 : W - 64) * 0.46, 520);
-    const ry = Math.min((H - 170) * 0.44, 300);
-    // Subtle mouse parallax shift on deck (gentle so clicking stays effortless)
-    const deckShiftX = parallaxEnabled ? smoothMouseX * -14 : 0;
-    const deckShiftY = parallaxEnabled ? smoothMouseY * -9 : 0;
-    return { cx: cx + deckShiftX, cy: cy + deckShiftY, rx: Math.max(220, rx), ry: Math.max(145, ry) };
-  }
+  /* ── View Mode Switch ([사무실] <-> [창밖]) ──────────────── */
+  function setViewMode(mode) {
+    viewMode = mode === 'space' ? 'space' : 'office';
+    const isSpace = viewMode === 'space';
+    $('#office-stage')?.classList.toggle('space-only', isSpace);
+    $('#space-mode-overlay')?.classList.toggle('hidden', !isSpace);
 
-  function deckToScreen(nx, ny, deck) {
-    return {
-      x: deck.cx + nx * deck.rx,
-      y: deck.cy + ny * deck.ry
-    };
-  }
-
-  /* ── Real Workspace / Firebase State Sync ───────────────── */
-  function readWorkspaceMeta() {
-    try {
-      return JSON.parse(localStorage.getItem(META_KEY) || '{}') || {};
-    } catch {
-      return {};
+    const offBtn = $('#view-office-btn');
+    const spBtn = $('#view-space-btn');
+    if (offBtn && spBtn) {
+      offBtn.className = !isSpace
+        ? 'px-3.5 py-1 rounded-full bg-sky-500 text-white text-xs font-bold transition-colors'
+        : 'px-3.5 py-1 rounded-full text-slate-300 hover:text-white text-xs font-semibold transition-colors';
+      spBtn.className = isSpace
+        ? 'px-3.5 py-1 rounded-full bg-sky-500 text-white text-xs font-bold transition-colors'
+        : 'px-3.5 py-1 rounded-full text-slate-300 hover:text-white text-xs font-semibold transition-colors';
     }
   }
 
-  function applyLiveWorkspaceState() {
-    liveMeta = readWorkspaceMeta();
+  /* ── 6 Quick Action Modes (Matching Concept Image Chips) ── */
+  function clearSeqTimers() {
+    seqTimers.forEach(t => clearTimeout(t));
+    seqTimers = [];
+  }
+
+  function runQuickAction(cmd) {
+    clearSeqTimers();
+    activeQuickCmd = cmd;
+    document.querySelectorAll('.quick-chip').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.quickCmd === cmd);
+    });
+
+    const babi = getActor('babi');
+    if (cmd === 'space') {
+      setViewMode('space');
+      showToast('🌌 창밖 성운 유영 모드입니다. 화면을 좌우로 드래그해 보세요!');
+      return;
+    }
+
+    setViewMode('office');
+
+    if (cmd === 'all_work') {
+      setActorState(babi, 'working', { x: babi.homeX, y: babi.homeY, bubble: '전원 자리로! 업무 시작합니다 ✨', tone: 'ok', holdSec: 18 });
+      actors.filter(a => !a.isHub).forEach(a => {
+        emitPulse(babi, a, a.dotColor);
+        setActorState(a, 'working', {
+          x: a.homeX, y: a.homeY,
+          taskText: `${a.name} 담당 업무 진행 중`,
+          bubble: a.id === 'anti' ? 'PC 워커 · 코드 점검 중 ⚙️' : '네! 업무 시작합니다 💻',
+          tone: 'work',
+          holdSec: 20
+        });
+      });
+      pushReport('총괄 바비', '전원 업무 시작 지시 — 8인 직원 및 안티 배치 완료', 'ok');
+    } else if (cmd === 'autocommerce') {
+      setActorState(babi, 'working', { x: babi.homeX, y: babi.homeY, bubble: '밥상충전소·오토커머스 협업 개시!', tone: 'ok', holdSec: 22 });
+      const src = getActor('sourcing'), det = getActor('detail'), des = getActor('design'), vd = getActor('video_dir'), qa = getActor('qa'), anti = getActor('anti');
+      [src, det, des, vd, anti].forEach(a => {
+        emitPulse(babi, a, a.dotColor);
+        setActorState(a, 'working', { x: a.homeX, y: a.homeY, taskText: '상품 소싱·상세·화보·영상 자동화 작업', bubble: '작업 착수했습니다!', tone: 'work', holdSec: 18 });
+      });
+      seqTimers.push(setTimeout(() => {
+        emitPulse(src, det, '#34d399');
+        setActorState(src, 'collaborating', { x: det.homeX - 5, y: det.homeY + 2, taskText: '상세 과장에게 검증 자료 전달', bubble: '산지 검증서 전달드려요 📄', tone: 'info', holdSec: 6 });
+        emitPulse(vd, qa, '#f472b6');
+        setActorState(vd, 'reporting', { x: qa.homeX - 4, y: qa.homeY + 1, taskText: '검수 부장에게 영상 최종본 전달', bubble: '밥충이 목소리·영상 검수 부탁해요 🎬', tone: 'info', holdSec: 7 });
+        setActorState(qa, 'working', { x: qa.homeX, y: qa.homeY, taskText: '상세·영상 교차 검수 진행 중', bubble: '품질 교차 검수 중 🔍', tone: 'work', holdSec: 8 });
+      }, 3800));
+      seqTimers.push(setTimeout(() => {
+        emitPulse(qa, babi, '#34d399');
+        setActorState(qa, 'completed', { x: babi.homeX + 5, y: babi.homeY - 6, taskText: '바비에게 최종 검수 통과 보고', bubble: '검수 통과! 대표님 승인 대기 등록 ✅', tone: 'ok', holdSec: 6 });
+        setActorState(babi, 'working', { bubble: '검수 보고 접수 완료! 대표님 확인 부탁드려요 ✅', tone: 'ok', holdSec: 6 });
+        pushReport('검수 부장', '밥상충전소·오토커머스 협업 검수 완료 → 바비 보고', 'ok');
+      }, 9500));
+      pushReport('총괄 바비', '오토커머스 협업 시퀀스 가동 (소싱→상세→디자인→영상→검수)', 'info');
+    } else if (cmd === 'rest') {
+      setActorState(babi, 'idle', { x: babi.homeX, y: babi.homeY, bubble: '잠시 쉬면서 재충전해요 🌿', tone: 'info', holdSec: 16 });
+      actors.filter(a => !a.isHub).forEach((a, i) => {
+        setActorState(a, 'idle', {
+          x: a.loungeX + ((i % 3) - 1) * 2.2,
+          y: a.loungeY + ((i % 2) - 0.5) * 2.0,
+          taskText: '휴식 라운지에서 재충전 중',
+          bubble: IDLE_LINES[i % IDLE_LINES.length],
+          tone: 'info',
+          holdSec: 18
+        });
+      });
+      pushReport('총괄 바비', '전 직원 휴식 시간 전환 — 라운지 이동', 'info');
+    } else if (cmd === 'meeting') {
+      setActorState(babi, 'working', { x: 51.5, y: 44.0, bubble: '전원 회의 소집! 진행 상황 공유해요 📋', tone: 'ok', holdSec: 18 });
+      actors.filter(a => !a.isHub).forEach(a => {
+        emitPulse(babi, a, '#fbbf24');
+        setActorState(a, 'reporting', {
+          x: a.meetingX, y: a.meetingY,
+          taskText: '중앙 콘솔 · 대표님 자리 합동 회의 참석',
+          bubble: '네, 회의 참석합니다! 📋',
+          tone: 'info',
+          holdSec: 18
+        });
+      });
+      pushReport('총괄 바비', '전체 팀 합동 회의 소집', 'info');
+    } else if (cmd === 'coffee') {
+      setActorState(babi, 'idle', { x: 35.0, y: 63.0, bubble: '커피 타임! 다 같이 한 잔 해요 ☕', tone: 'ok', holdSec: 18 });
+      const spots = [
+        [15.5, 72.0], [21.5, 73.0], [18.5, 78.5], [25.5, 76.5],
+        [13.5, 76.5], [28.0, 71.0], [22.0, 68.5], [31.0, 74.0], [26.0, 81.0]
+      ];
+      actors.filter(a => !a.isHub).forEach((a, i) => {
+        const sp = spots[i % spots.length];
+        setActorState(a, 'idle', {
+          x: sp[0], y: sp[1],
+          taskText: '라운지 커피 타임 ☕',
+          bubble: i % 2 === 0 ? '따뜻한 라떼 한 잔 ☕' : '아아 수혈 완료! ✨',
+          tone: 'info',
+          holdSec: 18
+        });
+      });
+      pushReport('총괄 바비', '라운지 커피 타임 시작 ☕', 'info');
+    }
+  }
+
+  /* ── Real Firebase / PC Worker Queue Sync ───────────────── */
+  function readMeta() {
+    try { return JSON.parse(localStorage.getItem(META_KEY) || '{}') || {}; } catch { return {}; }
+  }
+
+  function syncLiveWorkspace() {
+    liveMeta = readMeta();
     const ws = liveMeta.workerStatus || {};
     const hbAge = ws.heartbeatAt ? Date.now() - Date.parse(ws.heartbeatAt) : Infinity;
     workerOnline = Number.isFinite(hbAge) && hbAge < 5 * 60 * 1000;
 
-    // Update worker status indicators
     const liveDot = $('#worker-live-dot');
     const antiMini = $('#anti-worker-mini');
-    if (liveDot) {
-      liveDot.className = workerOnline
-        ? 'w-2.5 h-2.5 rounded-full bg-emerald-400 live-dot'
-        : 'w-2.5 h-2.5 rounded-full bg-amber-400';
-    }
+    if (liveDot) liveDot.className = workerOnline ? 'w-2 h-2 rounded-full bg-emerald-400' : 'w-2 h-2 rounded-full bg-amber-400';
     if (antiMini) {
-      antiMini.textContent = workerOnline ? 'PC 워커 가동 중' : '워커 대기/오프라인';
+      antiMini.textContent = workerOnline ? 'PC 워커 온라인' : '워커 대기';
       antiMini.className = workerOnline ? 'text-emerald-300 font-semibold' : 'text-amber-300';
     }
 
@@ -392,240 +495,156 @@
 
     const runningAuto = autoJobs.find(j => j.status === 'running' || j.status === 'queued');
     const erroredAuto = autoJobs.find(j => j.status === 'error');
-    const runningSourcing = sourcingJobs.find(j => j.status === 'running' || j.status === 'queued');
-    const rebuildingReview = reviewQueue.find(r => r.status === 'rebuilding_shorts');
-    const publishingReview = reviewQueue.find(r => r.status === 'publishing');
+    const runningSrc = sourcingJobs.find(j => j.status === 'running' || j.status === 'queued');
+    const rebuilding = reviewQueue.find(r => r.status === 'rebuilding_shorts');
+    const publishing = reviewQueue.find(r => r.status === 'publishing');
     const pendingReviews = reviewQueue.filter(r => r.status === 'pending_review');
 
-    // Compute live target state per actor (unless currently in a user-triggered dispatch animation!)
-    const activeMap = new Map(); // actorId -> { state, taskText, bubble, bubbleTone }
-
-    if (runningSourcing) {
-      const pTxt = runningSourcing.progressText || '실시간 소싱 API 수집 중…';
-      activeMap.set('sourcing', {
-        state: 'working',
-        taskText: pTxt,
-        bubble: pTxt.slice(0, 26),
-        bubbleTone: 'work'
-      });
+    const badgeEl = $('#drawer-badge');
+    if (badgeEl) {
+      badgeEl.textContent = String(pendingReviews.length);
+      badgeEl.classList.toggle('hidden', pendingReviews.length === 0);
     }
 
+    const activeOverrides = new Map();
+    if (runningSrc) {
+      activeOverrides.set('sourcing', {
+        state: 'working',
+        taskText: runningSrc.progressText || '실시간 소싱 API 수집 중…',
+        bubble: (runningSrc.progressText || '소싱 실시간 수집 중 🔎').slice(0, 26),
+        tone: 'work'
+      });
+    }
     if (runningAuto) {
       const p = String(runningAuto.progressText || '');
-      const prod = String(runningAuto.productName || '상품').slice(0, 16);
+      const prod = String(runningAuto.productName || '상품').slice(0, 14);
       if (/1\/3|상세|이미지|분석/.test(p)) {
-        activeMap.set('research', { state: 'working', taskText: `${prod} 원물·키워드 분석 중`, bubble: `${prod} 분석 중`, bubbleTone: 'work' });
-        activeMap.set('detail', { state: 'working', taskText: `${prod} 상세페이지 8섹션 작성 중`, bubble: '상세 카피 작성 중', bubbleTone: 'work' });
+        activeOverrides.set('research', { state: 'working', taskText: `${prod} 원물·키워드 분석`, bubble: `${prod} 분석 중 📊`, tone: 'work' });
+        activeOverrides.set('detail', { state: 'working', taskText: `${prod} 상세페이지 작성`, bubble: '상세 8섹션 작성 중', tone: 'work' });
         if (/실사|화보|디자인|PNG/.test(p)) {
-          activeMap.set('design', { state: 'working', taskText: `${prod} 실사 화보 합성 중`, bubble: '화보 디자인 중 🎨', bubbleTone: 'work' });
+          activeOverrides.set('design', { state: 'working', taskText: `${prod} 실사 화보 합성`, bubble: '화보 디자인 중 🎨', tone: 'work' });
         }
       } else if (/2\/3|블로그/.test(p)) {
-        activeMap.set('blog', { state: 'working', taskText: `${prod} 네이버 SEO 원고·카드 생성 중`, bubble: '블로그 원고 작성 중', bubbleTone: 'work' });
+        activeOverrides.set('blog', { state: 'working', taskText: `${prod} 네이버 SEO 원고 생성`, bubble: '블로그 원고 작성 중', tone: 'work' });
       } else if (/3\/3|숏츠|영상|성우|드라마/.test(p)) {
-        activeMap.set('video_script', { state: 'working', taskText: `${prod} 숏츠 대본·자막 구성 중`, bubble: '영상 대본 구성 중', bubbleTone: 'work' });
-        activeMap.set('video_dir', { state: 'working', taskText: `${prod} 9:16 영상 렌더링 중`, bubble: '영상 촬영·렌더링 🎬', bubbleTone: 'work' });
-      } else if (/검수|QA/.test(p)) {
-        activeMap.set('qa', { state: 'working', taskText: `${prod} 교차 검수 진행 중`, bubble: '품질 교차 검수 중 🔍', bubbleTone: 'work' });
+        activeOverrides.set('video_script', { state: 'working', taskText: `${prod} 영상 대본 구성`, bubble: '4컷 대본 작성 중 🎬', tone: 'work' });
+        activeOverrides.set('video_dir', { state: 'working', taskText: `${prod} 영상 최종 렌더링`, bubble: '영상 렌더링 중 🎥', tone: 'work' });
       } else {
-        activeMap.set('research', { state: 'working', taskText: `${prod} 자동화 착수 중`, bubble: `${prod} 작업 접수!`, bubbleTone: 'work' });
+        activeOverrides.set('qa', { state: 'working', taskText: `${prod} 교차 검수 진행 중`, bubble: '교차 검수 중 🔍', tone: 'work' });
       }
+      setTicker(`자동화 진행 중 · ${prod} (${p.slice(0, 34)})`);
     }
-
-    if (rebuildingReview) {
-      activeMap.set('video_dir', {
-        state: 'working',
-        taskText: `${rebuildingReview.productName || '숏츠'} 수정본 MP4 재렌더링 중`,
-        bubble: '수정본 MP4 렌더링 🎬',
-        bubbleTone: 'work'
-      });
+    if (rebuilding) {
+      activeOverrides.set('video_dir', { state: 'working', taskText: `${rebuilding.productName} 수정본 MP4 재렌더링`, bubble: '수정본 MP4 제작 🎬', tone: 'work' });
     }
-
-    if (publishingReview) {
-      activeMap.set('qa', {
-        state: 'working',
-        taskText: `${publishingReview.productName || '콘텐츠'} 5채널 발행 확인 중`,
-        bubble: '5채널 발행 체크 중 📡',
-        bubbleTone: 'work'
-      });
+    if (publishing) {
+      activeOverrides.set('anti', { state: 'working', taskText: `${publishing.productName} 5채널 자동 발행 중`, bubble: '5채널 자동 발행 중 🚀', tone: 'ok' });
     }
-
     if (erroredAuto && !runningAuto) {
-      activeMap.set('qa', {
-        state: 'blocked',
-        taskText: `막힘: ${erroredAuto.productName} (${erroredAuto.progressText || '확인 필요'})`,
-        bubble: '막힘! 확인 필요 🚨',
-        bubbleTone: 'err'
-      });
+      activeOverrides.set('qa', { state: 'blocked', taskText: `막힘: ${erroredAuto.productName} (${erroredAuto.progressText || '확인 필요'})`, bubble: '막힘! 확인 필요 🚨', tone: 'err' });
     }
 
-    // Apply live state to actors that are NOT in manual/demo override
     actors.forEach(a => {
-      if (animTime < a.manualOverrideUntil) return;
-      const live = activeMap.get(a.id);
+      if (a.isHub || animTime < a.manualUntil) return;
+      const live = activeOverrides.get(a.id);
       if (live) {
         const wasIdle = a.state === 'idle';
-        setActorBehavior(a, live.state, {
-          taskText: live.taskText,
-          bubble: live.bubble,
-          bubbleTone: live.bubbleTone
-        });
-        if (wasIdle) emitFloorPulse(babiActor.nx, babiActor.ny, a.deskNx, a.deskNy, a.color);
-      } else if (a.state !== 'idle') {
-        setActorBehavior(a, 'idle', { taskText: '라운지에서 다음 지시 대기 중' });
+        setActorState(a, live.state, { x: a.homeX, y: a.homeY, taskText: live.taskText, bubble: live.bubble, tone: live.tone });
+        if (wasIdle) emitPulse(getActor('babi'), a, a.dotColor);
       }
     });
 
-    // Update HUD counters & status summary
-    const workingCount = actors.filter(a => a.state === 'working' || a.state === 'receiving' || a.state === 'collaborating').length;
-    const activeCount = (runningAuto ? 1 : 0) + (runningSourcing ? 1 : 0) + (rebuildingReview ? 1 : 0) + (publishingReview ? 1 : 0);
-    if ($('#cnt-active')) $('#cnt-active').textContent = String(activeCount);
-    if ($('#cnt-review')) $('#cnt-review').textContent = String(pendingReviews.length);
-    if ($('#cnt-working')) $('#cnt-working').textContent = `${workingCount}/8`;
-
-    const summaryEl = $('#office-status-summary');
-    if (summaryEl) {
-      if (workingCount > 0) {
-        const names = actors.filter(a => a.state === 'working' || a.state === 'collaborating').map(a => a.name).slice(0, 2).join(', ');
-        summaryEl.textContent = `가동 중 · ${names} 작업 진행 (${workingCount}/8명)`;
-      } else if (pendingReviews.length > 0) {
-        summaryEl.textContent = `대표님 승인 대기 ${pendingReviews.length}건 · 직원 휴식 중`;
-      } else {
-        summaryEl.textContent = workerOnline
-          ? 'PC 워커 온라인 · 총괄 바비 지시 대기 중 (8인 배치)'
-          : '총괄 바비 대기 중 · 직원 8인 라운지 휴식';
-      }
-    }
-
-    renderSidePanel();
-    if (selectedAgentId) refreshPopover();
+    updateTopCounts();
+    renderAuxDrawer();
+    if (selectedId) refreshPopover();
   }
 
-  function renderSidePanel() {
+  function renderAuxDrawer() {
     const autoJobs = Array.isArray(liveMeta.autoJobs) ? liveMeta.autoJobs : [];
     const sourcingJobs = Array.isArray(liveMeta.sourcingJobs) ? liveMeta.sourcingJobs : [];
     const reviewQueue = Array.isArray(liveMeta.reviewQueue) ? liveMeta.reviewQueue : [];
     const agentLogs = Array.isArray(liveMeta.agentLogs) ? liveMeta.agentLogs : [];
 
-    // 1. Active Work
     const activeEl = $('#panel-active');
     if (activeEl) {
-      const items = [];
-      actors.filter(a => a.state !== 'idle').forEach(a => {
-        const badgeCls = a.state === 'blocked' ? 'bg-rose-500/20 text-rose-300' : a.state === 'completed' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-cyan-500/20 text-cyan-200';
-        const stLabel = { receiving: '접수', working: '작업중', collaborating: '협업', completed: '보고완료', blocked: '막힘' }[a.state] || a.state;
-        items.push(`
-          <div class="rounded-lg bg-white/5 border border-white/10 p-2 flex flex-col gap-1 cursor-pointer hover:border-cyan-400/40" data-focus-actor="${a.id}">
-            <div class="flex items-center justify-between gap-1">
-              <strong class="text-slate-100">${esc(a.name)}</strong>
-              <span class="px-1.5 py-0.5 rounded text-[10px] ${badgeCls}">${stLabel}</span>
-            </div>
-            <p class="text-[11px] text-slate-300 leading-snug">${esc(a.taskText)}</p>
-          </div>`);
-      });
+      const list = actors.filter(a => !a.isHub && a.state !== 'idle').map(a => `
+        <div class="rounded-xl bg-white/5 border border-white/10 p-2.5 flex items-center gap-2.5 cursor-pointer hover:border-sky-400/50" data-focus-id="${a.id}">
+          <img src="${a.sprite}" alt="${esc(a.name)}" class="w-9 h-9 object-contain shrink-0">
+          <div class="min-w-0 flex-1">
+            <div class="flex justify-between items-center"><strong class="text-white">${esc(a.name)}</strong><span class="text-[10px] text-cyan-300">${a.state === 'blocked' ? '막힘' : '진행'}</span></div>
+            <p class="text-[11px] text-slate-300 truncate">${esc(a.taskText)}</p>
+          </div>
+        </div>`);
       autoJobs.filter(j => j.status === 'running' || j.status === 'queued').forEach(j => {
-        items.push(`
-          <div class="rounded-lg bg-emerald-500/10 border border-emerald-400/25 p-2">
-            <div class="text-[11px] font-semibold text-emerald-200">🚀 완전자동 · ${esc(j.productName)}</div>
-            <div class="text-[10px] text-slate-300 mt-0.5">${esc(j.progressText || '대기 중')}</div>
-          </div>`);
+        list.unshift(`<div class="rounded-xl bg-emerald-500/15 border border-emerald-400/35 p-2.5"><div class="font-bold text-emerald-200">🚀 완전자동 · ${esc(j.productName)}</div><div class="text-[11px] text-slate-200 mt-0.5">${esc(j.progressText || '대기 중')}</div></div>`);
       });
       sourcingJobs.filter(j => j.status === 'running' || j.status === 'queued').forEach(j => {
-        items.push(`
-          <div class="rounded-lg bg-cyan-500/10 border border-cyan-400/25 p-2">
-            <div class="text-[11px] font-semibold text-cyan-200">🔎 소싱 수집 · ${esc(j.keyword || '제철 상위 5개')}</div>
-            <div class="text-[10px] text-slate-300 mt-0.5">${esc(j.progressText || '수집 중')}</div>
-          </div>`);
+        list.unshift(`<div class="rounded-xl bg-sky-500/15 border border-sky-400/35 p-2.5"><div class="font-bold text-sky-200">🔎 소싱 수집 · ${esc(j.keyword || '제철 상위 5개')}</div><div class="text-[11px] text-slate-200 mt-0.5">${esc(j.progressText || '수집 중')}</div></div>`);
       });
-      activeEl.innerHTML = items.join('') || `
-        <div class="rounded-lg bg-white/5 border border-white/10 p-3 text-center text-slate-400">
-          현재 진행 중인 자동화 업무가 없습니다.<br>하단 입력창이나 직원을 클릭해 지시해 보세요!
-        </div>`;
+      activeEl.innerHTML = list.join('') || '<p class="text-center text-slate-400 py-6">진행 중인 작업이 없습니다.</p>';
     }
 
-    // 2. Approvals waiting
     const appEl = $('#panel-approvals');
     if (appEl) {
       const pending = reviewQueue.filter(r => r.status === 'pending_review');
       appEl.innerHTML = pending.length
         ? pending.slice(0, 8).map(r => `
-          <a href="./review.html" class="block rounded-lg bg-amber-500/10 border border-amber-400/30 p-2 hover:bg-amber-500/20 transition-colors">
-            <div class="flex items-center justify-between gap-1">
-              <strong class="text-amber-200 truncate">${esc(r.productName || '검수 대기')}</strong>
-              <span class="text-[10px] text-amber-300 shrink-0">승인 ↗</span>
-            </div>
-            <p class="text-[10px] text-slate-300 mt-0.5 truncate">${esc(r.summary || '최종 검수 및 5채널 발행 대기')}</p>
+          <a href="./review.html" class="block rounded-xl bg-amber-500/15 border border-amber-400/35 p-2.5 hover:bg-amber-500/25">
+            <div class="flex justify-between"><strong class="text-amber-200 truncate">${esc(r.productName || '검수 대기')}</strong><span class="text-[10px] text-amber-300 shrink-0">열기 ↗</span></div>
+            <p class="text-[11px] text-slate-300 truncate mt-0.5">${esc(r.summary || '대표님 최종 승인 대기')}</p>
           </a>`).join('')
-        : `<div class="rounded-lg bg-white/5 border border-white/10 p-3 text-center text-slate-400">승인 대기 중인 항목이 없습니다.</div>`;
+        : '<p class="text-center text-slate-400 py-6">승인 대기 중인 항목이 없습니다.</p>';
     }
 
-    // 3. Recent reports
     const repEl = $('#panel-reports');
     if (repEl) {
-      const combined = [
-        ...officeReports.map(r => ({ who: r.who, text: r.text, at: r.at, tone: r.tone })),
-        ...agentLogs.slice(0, 10).map(l => ({
-          who: l.kind === 'full_auto' ? '자동화 Gemini' : '스튜디오 보고',
-          text: l.summary || '',
-          at: l.at || '',
-          tone: l.status === 'error' ? 'err' : l.status === 'done' ? 'ok' : 'info'
-        }))
+      const rows = [
+        ...officeReports,
+        ...agentLogs.slice(0, 8).map(l => ({ who: l.kind === 'full_auto' ? '자동화 Gemini' : '스튜디오', text: l.summary || '', at: l.at || '', tone: l.status === 'done' ? 'ok' : 'info' }))
       ].slice(0, 16);
-      repEl.innerHTML = combined.length
-        ? combined.map(item => `
-          <div class="rounded-lg bg-white/5 border border-white/10 p-2 flex flex-col gap-0.5">
-            <div class="flex items-center justify-between text-[10px]">
-              <span class="font-semibold ${item.tone === 'ok' ? 'text-emerald-300' : item.tone === 'err' ? 'text-rose-300' : 'text-cyan-300'}">${esc(item.who)}</span>
-              <span class="text-slate-500 font-mono">${esc(item.at)}</span>
-            </div>
-            <p class="text-[11px] text-slate-200 leading-snug">${esc(item.text)}</p>
+      repEl.innerHTML = rows.length
+        ? rows.map(r => `
+          <div class="rounded-xl bg-white/5 border border-white/10 p-2.5">
+            <div class="flex justify-between text-[10px]"><span class="font-bold ${r.tone === 'ok' ? 'text-emerald-300' : 'text-sky-300'}">${esc(r.who)}</span><span class="text-slate-500">${esc(r.at)}</span></div>
+            <p class="text-[11px] text-slate-200 mt-0.5 leading-snug">${esc(r.text)}</p>
           </div>`).join('')
-        : `<div class="rounded-lg bg-white/5 border border-white/10 p-3 text-center text-slate-400">최근 보고 내역이 아직 없습니다.</div>`;
+        : '<p class="text-center text-slate-400 py-6">최근 보고가 없습니다.</p>';
     }
   }
 
-  /* ── Natural-Language Routing + Real Queue Execution ────── */
-  function needsPreApproval(cmdText) {
-    const t = String(cmdText || '');
-    if (/배포|푸시|push|deploy/i.test(t)) return '코드/페이지 외부 배포 요청은 대표님 사전 승인 후 실행됩니다.';
-    if (/이메일\s*발송|메일\s*보내|일괄\s*발송|발행해|업로드해/i.test(t)) return '외부 발송·채널 공개 발행은 대표님 사전 승인 후 실행됩니다.';
-    if (/결제|충전|유료|비용\s*지출/i.test(t)) return '비용이 발생하는 작업은 대표님 사전 승인 후 실행됩니다.';
-    if (/삭제|지워|초기화|제거해/i.test(t)) return '데이터 삭제 작업은 대표님 사전 승인 후 실행됩니다.';
+  /* ── Natural-Language Command Handling & Safety Gate ────── */
+  function checkPreApproval(cmd) {
+    if (/배포|푸시|push|deploy/i.test(cmd)) return '외부 배포 작업은 대표님 사전 승인 후 실행됩니다.';
+    if (/이메일\s*발송|메일\s*보내|일괄\s*발송|발행해|업로드해/i.test(cmd)) return '외부 발송·공개 발행은 대표님 사전 승인 후 실행됩니다.';
+    if (/결제|충전|유료|비용\s*지출/i.test(cmd)) return '비용 발생 작업은 대표님 사전 승인 후 실행됩니다.';
+    if (/삭제|지워|초기화|제거해/i.test(cmd)) return '데이터 삭제 작업은 대표님 사전 승인 후 실행됩니다.';
     return '';
   }
 
-  function detectTargetStaffIds(cmdText, forcedActorId = null) {
-    if (forcedActorId && forcedActorId !== 'babi') return [forcedActorId];
-    const t = String(cmdText || '');
-    // Direct name callout first
-    const byName = STAFF_DEFS.filter(s => t.includes(s.name) || t.includes(s.short));
-    if (byName.length) return byName.map(s => s.id);
-    // Full auto 3-piece production
-    if (/완전자동|풀\s*자동|3종\s*제작|상세.*블로그.*숏츠/.test(t)) {
-      return ['research', 'detail', 'design', 'blog', 'video_script', 'video_dir', 'qa'];
-    }
-    const matched = STAFF_DEFS.filter(s => s.keywords.test(t)).map(s => s.id);
-    if (matched.length) return matched.slice(0, 3);
-    return ['research', 'sourcing'];
+  function detectTargets(cmd, forcedId = null) {
+    if (forcedId && forcedId !== 'babi') return [forcedId];
+    const byName = CHARACTER_DEFS.filter(c => !c.isHub && (cmd.includes(c.name) || cmd.includes(c.fullName)));
+    if (byName.length) return byName.map(c => c.id);
+    if (/완전자동|풀\s*자동|3종\s*제작/.test(cmd)) return ['research', 'detail', 'design', 'blog', 'video_script', 'video_dir', 'qa'];
+    const byKw = CHARACTER_DEFS.filter(c => !c.isHub && c.keywords.test(cmd)).map(c => c.id);
+    if (byKw.length) return byKw.slice(0, 3);
+    return ['sourcing', 'research'];
   }
 
-  function extractSubjectFromCommand(cmdText) {
-    return String(cmdText || '')
+  function extractSubject(cmd) {
+    return String(cmd || '')
       .replace(/(리서치\s*대리|소싱\s*과장|상세\s*과장|디자인\s*과장|블로그\s*과장|영상\s*과장|영상\s*부장|검수\s*부장|바비|안티)/g, '')
       .replace(/(완전자동|풀자동|3종|소싱|조사|제작|작성|만들어|해줘|해\s*줘|부탁해|불러줘|확인해|검수해|실행해|줘|좀)/g, '')
-      .replace(/\s+/g, ' ')
-      .trim()
-      .slice(0, 36);
+      .replace(/\s+/g, ' ').trim().slice(0, 36);
   }
 
-  async function enqueueRealWorkStudioJob(cmdText, targetIds) {
+  async function enqueueWorkStudioJob(cmd, targetIds) {
     const scopeLabel = bizScope === 'dephos' ? '[De Phos 제휴]' : '[밥상충전소]';
-    const subject = extractSubjectFromCommand(cmdText);
-    const meta = readWorkspaceMeta();
+    const subject = extractSubject(cmd);
+    const meta = readMeta();
     const nowIso = new Date().toISOString();
-    const nowLbl = kstTimeStr();
 
-    // Case 1: Live Sourcing Research -> real PC Worker sourcingJobs queue!
-    if (targetIds.includes('sourcing') && /조사|소싱|찾아|트렌드|탐색|검색/.test(cmdText)) {
+    if (targetIds.includes('sourcing') && /조사|소싱|찾아|트렌드|탐색|검색/.test(cmd)) {
       if (!Array.isArray(meta.sourcingJobs)) meta.sourcingJobs = [];
       meta.sourcingJobs.unshift({
         id: `src_off_${Date.now().toString(36)}`,
@@ -635,1054 +654,467 @@
         channels: ['SNS', '쇼핑몰', '공식자료'],
         bizScope,
         createdAt: nowIso,
-        progressText: `${scopeLabel} 사무실 지시 접수 → NAVER API HUB·YouTube 실시간 수집 대기`
+        progressText: `${scopeLabel} 사무실 지시 → NAVER API HUB·YouTube 실시간 수집 대기`
       });
       meta.sourcingJobs = meta.sourcingJobs.slice(0, 15);
       localStorage.setItem(META_KEY, JSON.stringify(meta));
-      if (window.RuahWorkspaceSync?.pushAllLocalToCloud) {
-        await window.RuahWorkspaceSync.pushAllLocalToCloud().catch(() => {});
-      }
-      return { queuedType: 'sourcing', label: `PC 워커 실시간 소싱 큐 등록 (${subject || '제철 상위 5개'})` };
+      if (window.RuahWorkspaceSync?.pushAllLocalToCloud) await window.RuahWorkspaceSync.pushAllLocalToCloud().catch(() => {});
+      return { type: 'sourcing', msg: `PC 워커 실시간 소싱 큐 등록 (${subject || '제철 상위 5개'})` };
     }
 
-    // Case 2: Full Auto 3-Piece Production -> real PC Worker autoJobs queue!
-    if (/완전자동|풀\s*자동|3종\s*제작/.test(cmdText) && subject.length >= 2) {
+    if (/완전자동|풀\s*자동|3종\s*제작/.test(cmd) && subject.length >= 2) {
       if (!Array.isArray(meta.autoJobs)) meta.autoJobs = [];
       meta.autoJobs.unshift({
         id: `job_off_${Date.now().toString(36)}`,
         productName: subject,
-        productBrand: '',
-        productPrice: '',
-        notes: `${scopeLabel} AI 에이전트 사무실 자연어 지시: ${cmdText}`,
+        notes: `${scopeLabel} AI 사무실 자연어 지시: ${cmd}`,
         voice: 'auto',
         bizScope,
         status: 'queued',
         createdAt: nowIso,
-        createdLabel: nowLbl,
-        progressText: '사무실 지시 접수 → PC 워커 자동화 대기 중'
+        createdLabel: kstHHMM(),
+        progressText: '사무실 지시 접수 → PC 워커 자동화 대기'
       });
       meta.autoJobs = meta.autoJobs.slice(0, 30);
       localStorage.setItem(META_KEY, JSON.stringify(meta));
-      if (window.RuahWorkspaceSync?.pushAllLocalToCloud) {
-        await window.RuahWorkspaceSync.pushAllLocalToCloud().catch(() => {});
-      }
-      return { queuedType: 'full_auto', label: `PC 워커 완전자동 3종 큐 등록 (${subject})` };
+      if (window.RuahWorkspaceSync?.pushAllLocalToCloud) await window.RuahWorkspaceSync.pushAllLocalToCloud().catch(() => {});
+      return { type: 'full_auto', msg: `PC 워커 완전자동 3종 큐 등록 (${subject})` };
     }
 
-    // Case 3: General task logged to workspace tasks & agentLogs
     if (!Array.isArray(meta.agentLogs)) meta.agentLogs = [];
     meta.agentLogs.unshift({
       id: `office_${Date.now().toString(36)}`,
       kind: 'office',
       status: 'done',
-      summary: `${scopeLabel} 사무실 지시 → ${targetIds.map(id => actors.find(a => a.id === id)?.name || id).join(', ')}: ${cmdText}`,
-      at: nowLbl,
+      summary: `${scopeLabel} 사무실 지시 → ${targetIds.map(id => getActor(id)?.name || id).join(', ')}: ${cmd}`,
+      at: kstHHMM(),
       iso: nowIso
     });
     meta.agentLogs = meta.agentLogs.slice(0, 80);
     localStorage.setItem(META_KEY, JSON.stringify(meta));
-    if (window.RuahWorkspaceSync?.pushAllLocalToCloud) {
-      window.RuahWorkspaceSync.pushAllLocalToCloud().catch(() => {});
-    }
-    return { queuedType: 'office_dispatch', label: '담당 직원 배정 및 작업 기록 완료' };
+    if (window.RuahWorkspaceSync?.pushAllLocalToCloud) window.RuahWorkspaceSync.pushAllLocalToCloud().catch(() => {});
+    return { type: 'dispatch', msg: '담당 직원 배정 및 작업 기록 완료' };
   }
 
-  async function executeOfficeCommand(cmdText, forcedActorId = null, bypassApproval = false) {
-    const clean = String(cmdText || '').trim();
-    if (!clean) return;
+  async function runCommand(rawCmd, forcedId = null, approved = false) {
+    const cmd = String(rawCmd || '').trim();
+    if (!cmd) return;
 
-    if (!bypassApproval) {
-      const gateReason = needsPreApproval(clean);
-      if (gateReason) {
-        pendingApprovalAction = { cmdText: clean, forcedActorId };
-        $('#approval-reason').textContent = gateReason;
-        $('#approval-cmd-preview').textContent = `[${bizScope === 'dephos' ? 'De Phos 외부 제휴' : '밥상충전소'}] ${clean}`;
-        $('#approval-modal').classList.remove('hidden');
+    if (!approved) {
+      const gate = checkPreApproval(cmd);
+      if (gate) {
+        pendingApproval = { cmd, forcedId };
+        $('#approval-reason').textContent = gate;
+        $('#approval-cmd-preview').textContent = `[${bizScope === 'dephos' ? 'De Phos 외부 제휴' : '밥상충전소'}] ${cmd}`;
+        $('#approval-modal')?.classList.remove('hidden');
         return;
       }
     }
 
-    const targetIds = detectTargetStaffIds(clean, forcedActorId);
-    const targetActors = targetIds.map(id => actors.find(a => a.id === id)).filter(Boolean);
-    const scopeTag = bizScope === 'dephos' ? 'De Phos 제휴' : '밥상충전소';
+    setViewMode('office');
+    clearSeqTimers();
 
-    // Step 1: Babi receives instruction at central console
-    speakBabi(`접수 완료! ${targetActors.map(a => a.name).join('·')} 배정할게요`, 5.5);
-    pushOfficeReport('총괄 바비', `[${scopeTag}] "${clean}" 접수 → ${targetActors.map(a => a.name).join(', ')} 배정`, 'info');
+    const targets = detectTargets(cmd, forcedId).map(getActor).filter(Boolean);
+    const babi = getActor('babi');
+    const qa = getActor('qa');
+    const scopeTag = bizScope === 'dephos' ? 'De Phos' : '밥상충전소';
 
-    // Enqueue real Firebase/PC Worker job if applicable
-    const queueRes = await enqueueRealWorkStudioJob(clean, targetIds);
-    showToast(`바비 접수 완료: ${queueRes.label}`);
+    setActorState(babi, 'working', {
+      x: babi.homeX, y: babi.homeY,
+      bubble: `접수! ${targets.map(a => a.name).join('·')} 배정할게요 ✨`,
+      tone: 'ok',
+      holdSec: 12
+    });
+    pushReport('총괄 바비', `[${scopeTag}] "${cmd}" → ${targets.map(a => a.name).join(', ')} 배정`, 'info');
 
-    // Step 2: Animate glowing path + staff answering + walking to desk -> working -> QA handoff -> Babi report!
-    const primary = targetActors[0];
-    const qaActor = actors.find(a => a.id === 'qa');
+    const qRes = await enqueueWorkStudioJob(cmd, targets.map(a => a.id));
+    showToast(`바비 접수: ${qRes.msg}`);
 
-    targetActors.forEach((actor, idx) => {
-      emitFloorPulse(babiActor.nx, babiActor.ny, actor.deskNx, actor.deskNy, actor.color);
-      setActorBehavior(actor, 'receiving', {
-        taskText: `[${scopeTag}] ${clean}`,
+    targets.forEach((a, idx) => {
+      emitPulse(babi, a, a.dotColor);
+      setActorState(a, 'receiving', {
+        x: a.homeX, y: a.homeY,
+        taskText: `[${scopeTag}] ${cmd}`,
         bubble: '네! 바로 자리로 이동하겠습니다',
-        bubbleTone: 'info',
-        durationSec: 16
+        tone: 'info',
+        holdSec: 16
       });
-
-      const workTimer = setTimeout(() => {
-        setActorBehavior(actor, 'working', {
-          taskText: `[${scopeTag}] ${clean} 작업 진행 중`,
-          bubble: `${actor.short} 작업 진행 중…`,
-          bubbleTone: 'work',
-          durationSec: 14
+      seqTimers.push(setTimeout(() => {
+        setActorState(a, 'working', {
+          x: a.homeX, y: a.homeY,
+          taskText: `[${scopeTag}] ${cmd} 진행 중`,
+          bubble: `${a.name} 작업 중 💻`,
+          tone: 'work',
+          holdSec: 12
         });
-      }, 2200 + idx * 450);
-      demoTimers.push(workTimer);
+      }, 2200 + idx * 400));
     });
 
-    // If it's a non-worker office dispatch, animate full cycle (collaborate with QA -> report to Babi -> rest)
-    if (queueRes.queuedType === 'office_dispatch' && primary) {
-      const tCollab = setTimeout(() => {
-        if (qaActor && primary.id !== 'qa') {
-          emitFloorPulse(primary.deskNx, primary.deskNy, qaActor.deskNx, qaActor.deskNy, primary.color);
-          setActorBehavior(primary, 'collaborating', {
+    const primary = targets[0];
+    if (qRes.type === 'dispatch' && primary) {
+      seqTimers.push(setTimeout(() => {
+        if (qa && primary.id !== 'qa') {
+          emitPulse(primary, qa, primary.dotColor);
+          setActorState(primary, 'collaborating', {
+            x: qa.homeX - 4.5, y: qa.homeY + 1.5,
             taskText: '검수 부장에게 초안 전달 중',
-            bubble: '검수 부장님, 결과물 전달드려요 📄',
-            bubbleTone: 'info',
-            targetNx: qaActor.deskNx * 0.85,
-            targetNy: qaActor.deskNy * 0.85,
-            carryingDoc: true,
-            collabPartnerId: 'qa',
-            durationSec: 6
+            bubble: '검수 부장님, 확인 부탁드려요 📄',
+            tone: 'info',
+            holdSec: 6
           });
-          setActorBehavior(qaActor, 'working', {
-            taskText: `${primary.name} 결과물 교차 검수 중`,
-            bubble: '기준·팩트 교차 검수 중 🔍',
-            bubbleTone: 'work',
-            durationSec: 6
-          });
+          setActorState(qa, 'working', { x: qa.homeX, y: qa.homeY, taskText: `${primary.name} 결과물 검수 중`, bubble: '교차 검수 중 🔍', tone: 'work', holdSec: 6 });
         }
-      }, 7200);
-
-      const tDone = setTimeout(() => {
-        emitFloorPulse(primary.deskNx, primary.deskNy, babiActor.nx, babiActor.ny, '#34d399');
-        setActorBehavior(primary, 'completed', {
+      }, 6800));
+      seqTimers.push(setTimeout(() => {
+        emitPulse(primary, babi, '#34d399');
+        setActorState(primary, 'completed', {
+          x: babi.homeX + 5.5, y: babi.homeY - 4.5,
           taskText: '총괄 바비에게 완료 보고',
-          bubble: '보고 완료! 확인 부탁드려요 ✅',
-          bubbleTone: 'ok',
-          durationSec: 5
+          bubble: '보고 완료했습니다! ✅',
+          tone: 'ok',
+          holdSec: 6
         });
-        speakBabi(`${primary.name} 보고 확인! 대표님께 올려드렸습니다 ✅`, 6);
-        pushOfficeReport(primary.name, `"${clean}" 1차 작업 및 검수 전달 완료`, 'ok');
-      }, 12500);
+        setActorState(babi, 'working', { bubble: `${primary.name} 완료 보고 접수했어요 ✅`, tone: 'ok', holdSec: 6 });
+        pushReport(primary.name, `"${cmd}" 작업 및 바비 보고 완료`, 'ok');
+      }, 11500));
+    }
+  }
 
-      demoTimers.push(tCollab, tDone);
+  /* ── Character Popover ──────────────────────────────────── */
+  function refreshPopover() {
+    if (!selectedId) return;
+    const a = getActor(selectedId);
+    if (!a) return;
+    $('#pop-img').src = a.sprite;
+    $('#pop-name').textContent = a.fullName;
+    $('#pop-tier').textContent = a.tierLabel;
+    $('#pop-engine').textContent = a.engine;
+    $('#pop-module-link').href = a.moduleUrl;
+    $('#pop-module-link').textContent = `${a.moduleLabel} ↗`;
+    const stMap = { idle: '라운지 휴식/대기', receiving: '접수 · 이동 중', working: '책상 작업 중', collaborating: '동료 협업 중', reporting: '회의 · 보고 중', completed: '보고 완료', blocked: '막힘 · 확인 필요' };
+    $('#pop-state-badge').textContent = stMap[a.state] || '대기 중';
+    $('#pop-task').textContent = a.taskText || '대기 중입니다.';
+  }
+
+  function openPopover(id) {
+    selectedId = id;
+    refreshPopover();
+    $('#agent-popover')?.classList.remove('hidden');
+    $('#pop-direct-input')?.focus();
+  }
+
+  /* ── Voice Recognition (ko-KR) ──────────────────────────── */
+  let speechRec = null;
+  let listening = false;
+  function toggleVoice() {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) { showToast('이 브라우저는 음성 인식을 지원하지 않습니다.'); return; }
+    if (listening && speechRec) { speechRec.stop(); return; }
+    speechRec = new SR();
+    speechRec.lang = 'ko-KR';
+    speechRec.onstart = () => {
+      listening = true;
+      $('#office-voice-btn')?.classList.add('bg-rose-500/40', 'border-rose-400', 'text-rose-200');
+      $('#office-voice-icon').textContent = 'graphic_eq';
+      showToast('🎤 말씀해 주세요! (예: "제주 감귤 소싱 조사해줘")');
+    };
+    speechRec.onresult = ev => {
+      const txt = ev.results?.[0]?.[0]?.transcript || '';
+      if (txt) {
+        $('#office-cmd-input').value = txt;
+        runCommand(txt);
+      }
+    };
+    speechRec.onerror = () => showToast('음성 인식이 취소되었거나 마이크 권한이 필요합니다.');
+    speechRec.onend = () => {
+      listening = false;
+      $('#office-voice-btn')?.classList.remove('bg-rose-500/40', 'border-rose-400', 'text-rose-200');
+      $('#office-voice-icon').textContent = 'mic';
+    };
+    speechRec.start();
+  }
+
+  /* ── Space Parallax Canvas + Stage FX + Smooth Character Movement Loop ── */
+  function resizeCanvases() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    spaceCanvas.width = Math.round(window.innerWidth * dpr);
+    spaceCanvas.height = Math.round(window.innerHeight * dpr);
+    sctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const rect = fxCanvas.getBoundingClientRect();
+    fxCanvas.width = Math.max(1, Math.round(rect.width * dpr));
+    fxCanvas.height = Math.max(1, Math.round(rect.height * dpr));
+    fctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function drawSpaceCanvas(dt) {
+    const sw = window.innerWidth;
+    const sh = window.innerHeight;
+    smoothMouseX += (mouseNormX - smoothMouseX) * Math.min(1, dt * 4.5);
+    smoothMouseY += (mouseNormY - smoothMouseY) * Math.min(1, dt * 4.5);
+
+    if (!isDraggingSpace) {
+      dragOffsetX += dragVelX * dt;
+      dragVelX *= Math.pow(0.08, dt);
+      // Gentle constant cosmic swim drift
+      dragOffsetX += (viewMode === 'space' ? 18 : 6) * dt;
     }
 
-    renderSidePanel();
-  }
+    const bg = sctx.createRadialGradient(sw * 0.5, sh * 0.45, 30, sw * 0.5, sh * 0.5, Math.max(sw, sh) * 0.9);
+    bg.addColorStop(0, '#0c1836');
+    bg.addColorStop(0.55, '#060c1f');
+    bg.addColorStop(1, '#02050d');
+    sctx.fillStyle = bg;
+    sctx.fillRect(0, 0, sw, sh);
 
-  /* ── Choreographed Multi-Agent Showcase Demo ────────────── */
-  function clearDemoTimers() {
-    demoTimers.forEach(t => clearTimeout(t));
-    demoTimers = [];
-  }
+    const panX = dragOffsetX + smoothMouseX * 90;
+    const panY = dragOffsetY + smoothMouseY * 55;
 
-  function runChoreographedDemo() {
-    clearDemoTimers();
-    const byId = id => actors.find(a => a.id === id);
-    const scopeTag = bizScope === 'dephos' ? 'De Phos 제휴 상품' : '제주 감귤 신상품';
-
-    speakBabi(`전체 팀 호출! ${scopeTag} 풀 파이프라인 시작합니다!`, 5);
-    pushOfficeReport('총괄 바비', `[시연] ${scopeTag} 전 부서 협업 파이프라인 개시`, 'info');
-    showToast('🎬 AI 에이전트 8인 협업 시연을 시작합니다!');
-
-    // T+0s: Research & Sourcing receive
-    ['research', 'sourcing'].forEach(id => {
-      const a = byId(id);
-      emitFloorPulse(0, 0, a.deskNx, a.deskNy, a.color);
-      setActorBehavior(a, 'receiving', { taskText: `${scopeTag} 트렌드·공급처 조사`, bubble: '네, 바로 조사하겠습니다!', durationSec: 9 });
+    // Swirling nebulae
+    nebulae.forEach((n, i) => {
+      const nx = (((n.x * sw - panX * n.depth) % (sw * 1.4)) + sw * 1.4) % (sw * 1.4) - sw * 0.2;
+      const ny = n.y * sh - panY * n.depth * 0.55 + Math.sin(animTime * 0.25 + i) * 14;
+      const r = Math.max(sw, sh) * n.r;
+      const g = sctx.createRadialGradient(nx, ny, 8, nx, ny, r);
+      g.addColorStop(0, n.c1);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      sctx.fillStyle = g;
+      sctx.fillRect(0, 0, sw, sh);
     });
 
-    // T+2.2s: Research & Sourcing working; Detail & Design called
-    demoTimers.push(setTimeout(() => {
-      setActorBehavior(byId('research'), 'working', { taskText: '키워드·이미지 분석 중', bubble: '검색량·후기 분석 중 📊', bubbleTone: 'work', durationSec: 7 });
-      setActorBehavior(byId('sourcing'), 'working', { taskText: 'NAVER API HUB 공급처 검증', bubble: '산지 생산자 검증 중 🔎', bubbleTone: 'work', durationSec: 7 });
-    }, 2200));
+    // Ringed planet visible in deep space (especially prominent in [창밖] view!)
+    const planetX = (((sw * 0.78 - panX * 0.48) % (sw * 1.5)) + sw * 1.5) % (sw * 1.5) - sw * 0.25;
+    const planetY = sh * 0.26 - panY * 0.24;
+    const pr = viewMode === 'space' ? Math.min(sw, sh) * 0.11 : Math.min(sw, sh) * 0.065;
+    sctx.save();
+    sctx.globalAlpha = viewMode === 'space' ? 0.92 : 0.45;
+    const pg = sctx.createRadialGradient(planetX - pr * 0.35, planetY - pr * 0.3, pr * 0.1, planetX, planetY, pr);
+    pg.addColorStop(0, '#93c5fd');
+    pg.addColorStop(0.55, '#3b82f6');
+    pg.addColorStop(1, '#1e1b4b');
+    sctx.fillStyle = pg;
+    sctx.beginPath();
+    sctx.arc(planetX, planetY, pr, 0, Math.PI * 2);
+    sctx.fill();
+    sctx.strokeStyle = 'rgba(186, 230, 253, 0.55)';
+    sctx.lineWidth = viewMode === 'space' ? 5 : 3;
+    sctx.beginPath();
+    sctx.ellipse(planetX, planetY, pr * 1.9, pr * 0.42, -0.32, 0, Math.PI * 2);
+    sctx.stroke();
+    sctx.restore();
 
-    // T+5.5s: Sourcing hands over to Detail -> Detail & Design & Blog start working
-    demoTimers.push(setTimeout(() => {
-      const src = byId('sourcing'), det = byId('detail'), des = byId('design'), blg = byId('blog');
-      emitFloorPulse(src.deskNx, src.deskNy, det.deskNx, det.deskNy, src.color);
-      setActorBehavior(src, 'collaborating', { taskText: '상세 과장에게 검증 자료 전달', bubble: '원물 검증서 전달드려요 📄', targetNx: det.deskNx * 0.86, targetNy: det.deskNy * 0.86, carryingDoc: true, durationSec: 4.5 });
-      [det, des, blg].forEach(a => {
-        emitFloorPulse(0, 0, a.deskNx, a.deskNy, a.color);
-        setActorBehavior(a, 'working', { taskText: `${scopeTag} 콘텐츠 제작`, bubble: `${a.short} 작업 중 ✨`, bubbleTone: 'work', durationSec: 9 });
-      });
-    }, 5500));
+    // 3-layer twinkling stars
+    stars.forEach(s => {
+      const sx = (((s.x * sw - panX * (s.depth / 65)) % sw) + sw) % sw;
+      const sy = (((s.y * sh - panY * (s.depth / 95)) % sh) + sh) % sh;
+      const alpha = 0.4 + 0.6 * (0.5 + 0.5 * Math.sin(animTime * s.speed + s.phase));
+      sctx.globalAlpha = alpha;
+      sctx.fillStyle = s.color;
+      sctx.beginPath();
+      sctx.arc(sx, sy, s.r, 0, Math.PI * 2);
+      sctx.fill();
+    });
+    sctx.globalAlpha = 1;
 
-    // T+9.5s: Video Script -> Video Director collaboration + Blog finishes
-    demoTimers.push(setTimeout(() => {
-      const vs = byId('video_script'), vd = byId('video_dir'), qa = byId('qa');
-      emitFloorPulse(0, 0, vs.deskNx, vs.deskNy, vs.color);
-      setActorBehavior(vs, 'collaborating', { taskText: '영상 부장에게 드라마 4컷 대본 전달', bubble: '드라마 4컷 대본 넘길게요 🎬', targetNx: vd.deskNx * 0.86, targetNy: vd.deskNy * 0.86, carryingDoc: true, durationSec: 5 });
-      setActorBehavior(vd, 'working', { taskText: '6초×4컷 실사 영상 렌더링', bubble: '실사 9:16 촬영·합성 중 🎥', bubbleTone: 'work', durationSec: 7 });
-      setActorBehavior(qa, 'working', { taskText: '상세·블로그·영상 교차 검수', bubble: '최종 품질 교차 검수 중 🔍', bubbleTone: 'work', durationSec: 8 });
-      pushOfficeReport('자동화 Gemini', '리서치 → 상세·디자인·블로그 → 영상 → 검수 부장 단계 전환', 'info');
-    }, 9500));
-
-    // T+15s: QA reports completion to Babi!
-    demoTimers.push(setTimeout(() => {
-      const qa = byId('qa');
-      emitFloorPulse(qa.deskNx, qa.deskNy, 0, 0, '#34d399');
-      setActorBehavior(qa, 'completed', { taskText: '검수 통과 · 총괄 바비에게 보고', bubble: '전 항목 검수 통과! 승인 대기 등록 ✅', bubbleTone: 'ok', durationSec: 5 });
-      speakBabi('전 부서 완료! 대표님 최종 검수실에 올려드렸습니다 ✅', 6);
-      pushOfficeReport('검수 부장', `${scopeTag} 상세·블로그·영상 검수 통과 → 대표님 승인 대기`, 'ok');
-    }, 15000));
-  }
-
-  /* ── Physics & Autonomous Lounge Animation Loop ─────────── */
-  function updateActors(dt) {
-    // Smooth mouse parallax interpolation
-    smoothMouseX += (targetMouseX - smoothMouseX) * Math.min(1, dt * 4.5);
-    smoothMouseY += (targetMouseY - smoothMouseY) * Math.min(1, dt * 4.5);
-
-    // Occasional shooting star in space background
-    if (!shootingStar && Math.random() < dt * 0.12) {
-      shootingStar = {
-        x: Math.random() * 0.8 + 0.1,
-        y: Math.random() * 0.35 + 0.05,
-        vx: (Math.random() < 0.5 ? 1 : -1) * (0.28 + Math.random() * 0.2),
-        vy: 0.14 + Math.random() * 0.12,
-        life: 0,
-        maxLife: 0.9
-      };
+    // Shooting star
+    if (!shootingStar && Math.random() < dt * 0.22) {
+      shootingStar = { x: Math.random() * sw, y: Math.random() * sh * 0.45, vx: (Math.random() < 0.5 ? 1 : -1) * 460, vy: 210, life: 0, maxLife: 0.75 };
     }
     if (shootingStar) {
       shootingStar.x += shootingStar.vx * dt;
       shootingStar.y += shootingStar.vy * dt;
       shootingStar.life += dt;
+      const a = Math.sin((shootingStar.life / shootingStar.maxLife) * Math.PI) * 0.9;
+      const g = sctx.createLinearGradient(shootingStar.x, shootingStar.y, shootingStar.x - shootingStar.vx * 0.18, shootingStar.y - shootingStar.vy * 0.18);
+      g.addColorStop(0, `rgba(224, 242, 254, ${a})`);
+      g.addColorStop(1, 'rgba(224, 242, 254, 0)');
+      sctx.strokeStyle = g;
+      sctx.lineWidth = 2.2;
+      sctx.beginPath();
+      sctx.moveTo(shootingStar.x, shootingStar.y);
+      sctx.lineTo(shootingStar.x - shootingStar.vx * 0.18, shootingStar.y - shootingStar.vy * 0.18);
+      sctx.stroke();
       if (shootingStar.life >= shootingStar.maxLife) shootingStar = null;
     }
+  }
 
-    // Floor pulses
-    for (let i = floorPulses.length - 1; i >= 0; i--) {
-      floorPulses[i].t += dt * floorPulses[i].speed;
-      if (floorPulses[i].t >= 1) floorPulses.splice(i, 1);
+  function updateCharactersAndStageFx(dt) {
+    const rect = fxCanvas.getBoundingClientRect();
+    const fw = rect.width;
+    const fh = rect.height;
+    fctx.clearRect(0, 0, fw, fh);
+
+    // Draw glowing energy beams for traveling dispatch pulses
+    for (let i = stagePulses.length - 1; i >= 0; i--) {
+      const p = stagePulses[i];
+      p.t += dt * p.speed;
+      if (p.t >= 1) { stagePulses.splice(i, 1); continue; }
+      const x1 = (p.x1 / 100) * fw, y1 = (p.y1 / 100) * fh;
+      const x2 = (p.x2 / 100) * fw, y2 = (p.y2 / 100) * fh;
+      const cx = x1 + (x2 - x1) * p.t;
+      const cy = y1 + (y2 - y1) * p.t;
+
+      fctx.save();
+      fctx.strokeStyle = p.color;
+      fctx.globalAlpha = 0.55 * (1 - p.t * 0.5);
+      fctx.lineWidth = 2.5;
+      fctx.beginPath();
+      fctx.moveTo(x1, y1);
+      fctx.lineTo(x2, y2);
+      fctx.stroke();
+
+      fctx.globalAlpha = 1;
+      fctx.fillStyle = p.color;
+      fctx.shadowColor = p.color;
+      fctx.shadowBlur = 16;
+      fctx.beginPath();
+      fctx.arc(cx, cy, 5.5, 0, Math.PI * 2);
+      fctx.fill();
+      fctx.restore();
     }
 
-    if (babiActor.pulseStrength > 0) {
-      babiActor.pulseStrength = Math.max(0, babiActor.pulseStrength - dt * 0.5);
+    // Subtle 3D tilt on office stage following mouse parallax
+    const stageEl = $('#office-stage');
+    if (stageEl && viewMode === 'office') {
+      const tx = smoothMouseX * -5;
+      const ty = smoothMouseY * -3.5;
+      stageEl.style.transform = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0)`;
     }
 
-    // Update each staff actor
+    // Smooth character movement + idle cozy wandering
+    let countDirty = false;
     actors.forEach((a, idx) => {
-      // Return to idle gracefully after temporary override ends
-      if (a.manualOverrideUntil > 0 && animTime >= a.manualOverrideUntil) {
-        a.manualOverrideUntil = 0;
-        if (a.state !== 'idle') {
-          setActorBehavior(a, 'idle', { taskText: '라운지에서 휴식 · 대기 중' });
+      if (a.manualUntil > 0 && animTime >= a.manualUntil) {
+        a.manualUntil = 0;
+        if (!a.isHub && a.state !== 'working' && a.state !== 'idle') {
+          a.state = 'idle';
+          a.targetX = a.loungeX;
+          a.targetY = a.loungeY;
+          countDirty = true;
         }
       }
 
-      // Autonomous cozy lounge behaviors when idle
-      if (a.state === 'idle' && animTime >= a.nextIdleMoveAt) {
-        a.nextIdleMoveAt = animTime + 5 + Math.random() * 7;
-        const roll = Math.random();
-        if (roll < 0.36) {
-          // Stroll to a nearby lounge / shelf / meeting spot
-          const spot = getLoungeSpot(Math.floor(Math.random() * 8));
-          a.targetNx = spot.nx + (Math.random() - 0.5) * 0.09;
-          a.targetNy = spot.ny + (Math.random() - 0.5) * 0.07;
-          a.idleAction = 'stroll';
-        } else if (roll < 0.68) {
-          a.idleAction = 'coffee';
-          if (Math.random() < 0.35) {
-            a.bubble = IDLE_BUBBLES[idx % IDLE_BUBBLES.length];
-            a.bubbleTone = 'info';
-            a.bubbleUntil = animTime + 3.2;
-          }
-        } else {
-          a.idleAction = 'stretch';
+      // Cozy gentle lounge movement when idle
+      if (!a.isHub && a.state === 'idle' && animTime >= a.nextWanderAt) {
+        a.nextWanderAt = animTime + 7 + Math.random() * 8;
+        if (Math.random() < 0.45) {
+          a.targetX = Math.max(13, Math.min(31, a.loungeX + (Math.random() - 0.5) * 6));
+          a.targetY = Math.max(68, Math.min(82, a.loungeY + (Math.random() - 0.5) * 5));
+        }
+        if (Math.random() < 0.35) {
+          a.bubble = IDLE_LINES[idx % IDLE_LINES.length];
+          a.bubbleTone = 'info';
+          a.bubbleUntil = animTime + 3.4;
         }
       }
 
-      // Smooth movement toward target
-      const dx = a.targetNx - a.nx;
-      const dy = a.targetNy - a.ny;
+      const dx = a.targetX - a.x;
+      const dy = a.targetY - a.y;
       const dist = Math.hypot(dx, dy);
-      const speed = a.state === 'idle' ? 0.16 : 0.42;
-      if (dist > 0.008) {
+      const speed = a.state === 'idle' ? 7.5 : 16.5; // % per sec
+      const wasWalking = a.isWalking;
+      if (dist > 0.35) {
         const step = Math.min(dist, speed * dt);
-        a.nx += (dx / dist) * step;
-        a.ny += (dy / dist) * step;
-        a.facing = dx >= 0 ? 1 : -1;
-        a.walkPhase += dt * (a.state === 'idle' ? 7 : 12);
+        a.x += (dx / dist) * step;
+        a.y += (dy / dist) * step;
         a.isWalking = true;
       } else {
         a.isWalking = false;
       }
-    });
-  }
+      if (wasWalking !== a.isWalking) countDirty = true;
 
-  /* ── Canvas Drawing Engine ──────────────────────────────── */
-  function drawSpaceBackground() {
-    // Deep cosmic gradient
-    const bg = ctx.createRadialGradient(W * 0.5, H * 0.45, 40, W * 0.5, H * 0.5, Math.max(W, H) * 0.85);
-    bg.addColorStop(0, '#0d1a38');
-    bg.addColorStop(0.5, '#070f23');
-    bg.addColorStop(1, '#03060f');
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, W, H);
+      // Update DOM transform & depth-sort z-index by Y position!
+      a.el.style.left = `${a.x.toFixed(2)}%`;
+      a.el.style.top = `${a.y.toFixed(2)}%`;
+      a.el.style.zIndex = String(Math.round(a.y));
+      a.el.classList.toggle('is-walking', a.isWalking);
+      a.el.classList.toggle('is-working', a.state === 'working');
+      a.el.classList.toggle('is-idle', a.state === 'idle');
+      a.el.classList.toggle('is-blocked', a.state === 'blocked');
 
-    const px = parallaxEnabled ? smoothMouseX : 0;
-    const py = parallaxEnabled ? smoothMouseY : 0;
-
-    // Drifting Nebula layers
-    nebulae.forEach((n, idx) => {
-      const driftX = Math.sin(animTime * 0.12 + idx * 2) * 18;
-      const driftY = Math.cos(animTime * 0.1 + idx) * 12;
-      const x = n.x * W - px * 65 * n.depth + driftX;
-      const y = n.y * H - py * 45 * n.depth + driftY;
-      const r = Math.max(W, H) * n.r;
-      const g = ctx.createRadialGradient(x, y, 10, x, y, r);
-      g.addColorStop(0, n.color);
-      g.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, W, H);
-    });
-
-    // 3-depth parallax stars (wrapping seamlessly for endless space travel feel!)
-    const travelDrift = parallaxEnabled ? animTime * 0.004 : 0;
-    stars.forEach(s => {
-      const sx = (((s.x + travelDrift * (s.depth / 58)) % 1) * W - px * s.depth + W * 2) % W;
-      const sy = ((s.y * H - py * s.depth * 0.75) + H * 2) % H;
-      const alpha = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(animTime * s.twinkleSpeed + s.twinklePhase));
-      ctx.globalAlpha = alpha;
-      ctx.fillStyle = s.hue;
-      ctx.beginPath();
-      ctx.arc(sx, sy, s.size, 0, Math.PI * 2);
-      ctx.fill();
-    });
-    ctx.globalAlpha = 1;
-
-    // Shooting star
-    if (shootingStar) {
-      const p = shootingStar.life / shootingStar.maxLife;
-      const alpha = Math.sin(p * Math.PI) * 0.85;
-      const x1 = shootingStar.x * W;
-      const y1 = shootingStar.y * H;
-      const x2 = x1 - shootingStar.vx * 110;
-      const y2 = y1 - shootingStar.vy * 110;
-      const grad = ctx.createLinearGradient(x1, y1, x2, y2);
-      grad.addColorStop(0, `rgba(186, 230, 253, ${alpha})`);
-      grad.addColorStop(1, 'rgba(186, 230, 253, 0)');
-      ctx.strokeStyle = grad;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(x2, y2);
-      ctx.stroke();
-    }
-  }
-
-  function drawStarshipOfficeDeck(deck) {
-    const { cx, cy, rx, ry } = deck;
-
-    // Outer viewport cockpit glass ribs (subtle starship window arcs behind deck)
-    ctx.save();
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.14)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.ellipse(cx, cy - ry * 0.06, rx * 1.15, ry * 1.12, 0, Math.PI * 1.06, Math.PI * 1.94);
-    ctx.stroke();
-
-    // Soft under-glow below floating circular office platform
-    const underGlow = ctx.createRadialGradient(cx, cy + ry * 0.18, ry * 0.2, cx, cy + ry * 0.15, rx * 1.08);
-    underGlow.addColorStop(0, 'rgba(16, 185, 129, 0.18)');
-    underGlow.addColorStop(0.6, 'rgba(14, 165, 233, 0.09)');
-    underGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    ctx.fillStyle = underGlow;
-    ctx.beginPath();
-    ctx.ellipse(cx, cy + 16, rx * 1.08, ry * 1.06, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // 3D platform rim thickness
-    ctx.fillStyle = '#0c182e';
-    ctx.beginPath();
-    ctx.ellipse(cx, cy + 14, rx * 1.01, ry * 1.01, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Main circular deck surface
-    const floorGrad = ctx.createRadialGradient(cx, cy - ry * 0.15, 20, cx, cy, rx);
-    floorGrad.addColorStop(0, '#162847');
-    floorGrad.addColorStop(0.55, '#0f1d36');
-    floorGrad.addColorStop(1, '#091224');
-    ctx.fillStyle = floorGrad;
-    ctx.beginPath();
-    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Neon rim border
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
-    ctx.lineWidth = 2.5;
-    ctx.stroke();
-
-    // Concentric orbital rings on floor
-    [0.28, 0.62, 0.90].forEach((rMul, idx) => {
-      ctx.strokeStyle = idx === 0 ? 'rgba(52, 211, 153, 0.34)' : 'rgba(94, 234, 212, 0.12)';
-      ctx.lineWidth = idx === 0 ? 1.8 : 1;
-      ctx.setLineDash(idx === 1 ? [6, 6] : []);
-      ctx.beginPath();
-      ctx.ellipse(cx, cy, rx * rMul, ry * rMul, 0, 0, Math.PI * 2);
-      ctx.stroke();
-    });
-    ctx.setLineDash([]);
-
-    // Glowing floor pathways from Central Babi Hub -> Each of 8 Staff Desks
-    const hub = deckToScreen(babiActor.nx, babiActor.ny, deck);
-    actors.forEach(a => {
-      const deskPt = deckToScreen(a.deskNx, a.deskNy, deck);
-      const isActive = a.state === 'working' || a.state === 'receiving' || a.state === 'collaborating';
-      ctx.strokeStyle = isActive ? a.color : 'rgba(56, 189, 248, 0.18)';
-      ctx.lineWidth = isActive ? 2.6 : 1.3;
-      ctx.globalAlpha = isActive ? 0.78 : 0.55;
-      ctx.beginPath();
-      ctx.moveTo(hub.x, hub.y);
-      ctx.lineTo(deskPt.x, deskPt.y);
-      ctx.stroke();
-
-      // Traveling energy dot when actively working
-      if (isActive) {
-        const t = (animTime * 0.55 + (actors.indexOf(a) * 0.17)) % 1;
-        const px = hub.x + (deskPt.x - hub.x) * t;
-        const py = hub.y + (deskPt.y - hub.y) * t;
-        ctx.globalAlpha = 0.95;
-        ctx.fillStyle = a.color;
-        ctx.beginPath();
-        ctx.arc(px, py, 3.5, 0, Math.PI * 2);
-        ctx.fill();
+      // Speech bubble visibility
+      const showBubble = Boolean(a.bubble && animTime < a.bubbleUntil);
+      a.bubbleEl.classList.toggle('hidden', !showBubble);
+      if (showBubble) {
+        if (a.bubbleEl.textContent !== a.bubble) a.bubbleEl.textContent = a.bubble;
+        a.bubbleEl.className = `char-bubble tone-${a.bubbleTone || 'info'}`;
       }
+
+      // Status dot color
+      a.dotEl.style.background = a.state === 'blocked' ? '#fb7185' : a.state === 'working' ? '#34d399' : a.dotColor;
     });
-    ctx.globalAlpha = 1;
-
-    // One-shot dispatch pulses along floor
-    floorPulses.forEach(p => {
-      const a = deckToScreen(p.fromNx, p.fromNy, deck);
-      const b = deckToScreen(p.toNx, p.toNy, deck);
-      const x = a.x + (b.x - a.x) * p.t;
-      const y = a.y + (b.y - a.y) * p.t;
-      ctx.fillStyle = p.color;
-      ctx.shadowColor = p.color;
-      ctx.shadowBlur = 14;
-      ctx.beginPath();
-      ctx.arc(x, y, 5.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.shadowBlur = 0;
-    });
-
-    ctx.restore();
+    if (countDirty) updateTopCounts();
   }
 
-  function drawZoneFurniture(deck) {
-    // 1. 휴식 라운지 (소파 · 커피머신) — Lower-Left
-    const lPos = deckToScreen(-0.46, 0.48, deck);
-    ctx.save();
-    // Cozy lounge rug
-    ctx.fillStyle = 'rgba(16, 185, 129, 0.12)';
-    ctx.strokeStyle = 'rgba(52, 211, 153, 0.28)';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.ellipse(lPos.x, lPos.y, 74, 34, -0.18, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // Sofa
-    ctx.fillStyle = '#1e3a5f';
-    ctx.strokeStyle = '#38bdf8';
-    ctx.lineWidth = 1.2;
-    roundRect(ctx, lPos.x - 42, lPos.y - 20, 56, 18, 6);
-    ctx.fill();
-    ctx.stroke();
-    // Coffee bar & rising steam
-    ctx.fillStyle = '#334155';
-    roundRect(ctx, lPos.x + 24, lPos.y - 16, 22, 16, 4);
-    ctx.fill();
-    ctx.fillStyle = '#f59e0b';
-    ctx.fillRect(lPos.x + 31, lPos.y - 12, 8, 5);
-    // Gentle steam puffs
-    const steamY = (animTime * 14) % 12;
-    ctx.strokeStyle = `rgba(226, 232, 240, ${0.45 * (1 - steamY / 12)})`;
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.moveTo(lPos.x + 35, lPos.y - 18 - steamY);
-    ctx.quadraticCurveTo(lPos.x + 39, lPos.y - 23 - steamY, lPos.x + 34, lPos.y - 27 - steamY);
-    ctx.stroke();
-    drawZoneLabel(lPos.x, lPos.y + 26, '☕ 휴식 라운지');
-
-    // 2. 회의 테이블 — Upper-Right
-    const mPos = deckToScreen(0.45, -0.44, deck);
-    ctx.fillStyle = 'rgba(139, 92, 246, 0.18)';
-    ctx.strokeStyle = 'rgba(167, 139, 250, 0.5)';
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.ellipse(mPos.x, mPos.y, 34, 17, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    drawZoneLabel(mPos.x, mPos.y + 24, '📋 회의 테이블');
-
-    // 3. 밥상충전소 상품 진열 선반 — Upper-Left
-    const sPos = deckToScreen(-0.48, -0.44, deck);
-    ctx.fillStyle = '#1e293b';
-    ctx.strokeStyle = bizScope === 'dephos' ? 'rgba(192, 132, 252, 0.65)' : 'rgba(52, 211, 153, 0.55)';
-    ctx.lineWidth = 1.3;
-    roundRect(ctx, sPos.x - 36, sPos.y - 18, 72, 24, 5);
-    ctx.fill();
-    ctx.stroke();
-    // Tiny colorful product items on shelf (감귤·유정란·고구마·과메기)
-    ['#fb923c', '#facc15', '#a855f7', '#38bdf8', '#4ade80'].forEach((col, i) => {
-      ctx.fillStyle = col;
-      ctx.beginPath();
-      ctx.arc(sPos.x - 24 + i * 12, sPos.y - 6, 4, 0, Math.PI * 2);
-      ctx.fill();
-    });
-    drawZoneLabel(sPos.x, sPos.y + 18, bizScope === 'dephos' ? '🛍️ De Phos 제휴 선반' : '🍊 밥상충전소 진열대');
-
-    // 4. 개발·PC 워커 도크 (안티) — Lower-Right
-    const aPos = deckToScreen(0.46, 0.46, deck);
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
-    ctx.strokeStyle = workerOnline ? 'rgba(52, 211, 153, 0.7)' : 'rgba(251, 191, 36, 0.5)';
-    ctx.lineWidth = 1.5;
-    roundRect(ctx, aPos.x - 38, aPos.y - 16, 76, 26, 6);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = workerOnline ? '#34d399' : '#fbbf24';
-    ctx.beginPath();
-    ctx.arc(aPos.x - 26, aPos.y - 3, 4, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#e2e8f0';
-    ctx.font = '600 10px "Noto Sans KR", sans-serif';
-    ctx.textAlign = 'left';
-    ctx.fillText('개발 · 안티', aPos.x - 17, aPos.y);
-    drawZoneLabel(aPos.x, aPos.y + 22, workerOnline ? '⚙️ PC 워커 온라인' : '⚙️ PC 워커 대기');
-    ctx.restore();
-  }
-
-  function drawZoneLabel(x, y, text) {
-    ctx.save();
-    ctx.font = '600 10px "Noto Sans KR", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillStyle = 'rgba(148, 163, 184, 0.9)';
-    ctx.fillText(text, x, y);
-    ctx.restore();
-  }
-
-  function drawCentralBabiHub(deck) {
-    const pos = deckToScreen(babiActor.nx, babiActor.ny, deck);
-    babiActor.screenX = pos.x;
-    babiActor.screenY = pos.y;
-
-    ctx.save();
-    // Pulsing holographic bridge ring
-    const pulseR = 48 + Math.sin(animTime * 2.5) * 3 + babiActor.pulseStrength * 14;
-    ctx.strokeStyle = `rgba(52, 211, 153, ${0.35 + babiActor.pulseStrength * 0.45})`;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.ellipse(pos.x, pos.y + 6, pulseR, pulseR * 0.55, 0, 0, Math.PI * 2);
-    ctx.stroke();
-
-    // Central circular console desk
-    const cg = ctx.createRadialGradient(pos.x, pos.y - 2, 6, pos.x, pos.y + 4, 42);
-    cg.addColorStop(0, '#134e4a');
-    cg.addColorStop(1, '#0f172a');
-    ctx.fillStyle = cg;
-    ctx.strokeStyle = '#2dd4bf';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.ellipse(pos.x, pos.y + 6, 40, 22, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // Draw Babi sprite right behind/at the central holo-console
-    drawCharacterSprite(pos.x, pos.y - 4, {
-      hair: babiActor.hair,
-      outfit: babiActor.outfit,
-      accent: '#34d399',
-      isWalking: false,
-      isTyping: true,
-      walkPhase: animTime * 4,
-      state: 'working',
-      scale: 1.12
-    });
-
-    // Label plate
-    ctx.fillStyle = 'rgba(5, 15, 32, 0.88)';
-    ctx.strokeStyle = 'rgba(52, 211, 153, 0.65)';
-    ctx.lineWidth = 1;
-    roundRect(ctx, pos.x - 42, pos.y + 18, 84, 18, 9);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#a7f3d0';
-    ctx.font = '700 10.5px "Noto Sans KR", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('★ 총괄 바비', pos.x, pos.y + 30.5);
-
-    // Speech bubble
-    if (babiActor.bubble && animTime < babiActor.bubbleUntil) {
-      drawSpeechBubble(pos.x, pos.y - 46, babiActor.bubble, 'ok');
-    }
-    ctx.restore();
-  }
-
-  function drawStaffDesk(actor, deck) {
-    const pt = deckToScreen(actor.deskNx, actor.deskNy, deck);
-    actor.deskScreenX = pt.x;
-    actor.deskScreenY = pt.y;
-    const isWorking = actor.state === 'working';
-    const isBlocked = actor.state === 'blocked';
-    const isSelected = selectedAgentId === actor.id;
-
-    ctx.save();
-    // Desk glow halo if active or selected
-    if (isWorking || isBlocked || isSelected) {
-      ctx.strokeStyle = isBlocked ? 'rgba(244, 63, 94, 0.85)' : actor.color;
-      ctx.lineWidth = isSelected ? 2.4 : 1.5;
-      ctx.globalAlpha = 0.65 + 0.25 * Math.sin(animTime * 4);
-      ctx.beginPath();
-      ctx.ellipse(pt.x, pt.y + 5, 34, 19, 0, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.globalAlpha = 1;
-    }
-
-    // Isometric desk top
-    ctx.fillStyle = '#162542';
-    ctx.strokeStyle = isBlocked ? '#f43f5e' : isWorking ? actor.color : 'rgba(148, 163, 184, 0.38)';
-    ctx.lineWidth = 1.5;
-    roundRect(ctx, pt.x - 24, pt.y - 7, 48, 22, 6);
-    ctx.fill();
-    ctx.stroke();
-
-    // Monitor on desk
-    ctx.fillStyle = isWorking ? actor.color : '#1e293b';
-    ctx.globalAlpha = isWorking ? 0.88 : 0.7;
-    roundRect(ctx, pt.x - 11, pt.y - 16, 22, 11, 2.5);
-    ctx.fill();
-    ctx.globalAlpha = 1;
-    if (isWorking) {
-      // Animated monitor scanlines
-      ctx.fillStyle = 'rgba(255,255,255,0.75)';
-      const w1 = 6 + ((animTime * 18 + actor.angleDeg) % 10);
-      ctx.fillRect(pt.x - 8, pt.y - 13, w1, 2);
-      ctx.fillRect(pt.x - 8, pt.y - 9, 12, 2);
-    }
-
-    // Status LED dot on desk corner
-    ctx.fillStyle = isBlocked ? '#f43f5e' : isWorking ? '#34d399' : '#64748b';
-    ctx.beginPath();
-    ctx.arc(pt.x + 18, pt.y - 2, 3, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Nameplate below desk
-    ctx.fillStyle = 'rgba(7, 15, 32, 0.85)';
-    roundRect(ctx, pt.x - 36, pt.y + 18, 72, 16, 8);
-    ctx.fill();
-    ctx.fillStyle = isWorking ? '#ffffff' : '#cbd5e1';
-    ctx.font = '600 10px "Noto Sans KR", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(actor.name, pt.x, pt.y + 29.5);
-    ctx.restore();
-  }
-
-  function drawCharacterSprite(x, y, opts) {
-    const scale = opts.scale || 1;
-    const bob = opts.isWalking ? Math.abs(Math.sin(opts.walkPhase)) * -3.5 : Math.sin(animTime * 2.4 + x) * 0.9;
-    const py = y + bob;
-
-    ctx.save();
-    ctx.translate(x, py);
-    ctx.scale(scale, scale);
-
-    // Drop shadow
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
-    ctx.beginPath();
-    ctx.ellipse(0, 14 - bob, 9, 4, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Legs (animated walk swing)
-    const legSwing = opts.isWalking ? Math.sin(opts.walkPhase) * 4 : 0;
-    ctx.strokeStyle = '#0f172a';
-    ctx.lineWidth = 3.2;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(-3, 7);
-    ctx.lineTo(-3 - legSwing, 13);
-    ctx.moveTo(3, 7);
-    ctx.lineTo(3 + legSwing, 13);
-    ctx.stroke();
-
-    // Body / jacket
-    ctx.fillStyle = opts.outfit || '#0284c7';
-    roundRect(ctx, -7.5, -5, 15, 13, 4.5);
-    ctx.fill();
-    // Subtle collar accent
-    ctx.fillStyle = opts.accent || '#38bdf8';
-    ctx.fillRect(-3, -4, 6, 3);
-
-    // Arms (typing / blocked hands-up / stretch / coffee / carrying doc)
-    ctx.strokeStyle = opts.outfit || '#0284c7';
-    ctx.lineWidth = 3;
-    if (opts.state === 'blocked' || opts.idleAction === 'stretch') {
-      // Both hands raised!
-      ctx.beginPath();
-      ctx.moveTo(-7, -2); ctx.lineTo(-12, -12);
-      ctx.moveTo(7, -2); ctx.lineTo(12, -12);
-      ctx.stroke();
-    } else if (opts.isTyping) {
-      const typ = Math.sin(animTime * 18) * 1.6;
-      ctx.beginPath();
-      ctx.moveTo(-7, -1); ctx.lineTo(-10, 3 + typ);
-      ctx.moveTo(7, -1); ctx.lineTo(10, 3 - typ);
-      ctx.stroke();
-    } else {
-      const armSwing = opts.isWalking ? -legSwing : 0;
-      ctx.beginPath();
-      ctx.moveTo(-7, -1); ctx.lineTo(-10, 5 + armSwing * 0.6);
-      ctx.moveTo(7, -1); ctx.lineTo(10, 5 - armSwing * 0.6);
-      ctx.stroke();
-    }
-
-    // Coffee cup when relaxing in lounge
-    if (opts.state === 'idle' && !opts.isWalking && opts.idleAction === 'coffee') {
-      ctx.fillStyle = '#f8fafc';
-      roundRect(ctx, 8, 1, 5, 6, 1.5);
-      ctx.fill();
-      ctx.fillStyle = '#92400e';
-      ctx.fillRect(8.5, 1.5, 4, 2);
-    }
-
-    // Glowing document when collaborating!
-    if (opts.carryingDoc) {
-      ctx.fillStyle = '#fef3c7';
-      ctx.strokeStyle = '#fbbf24';
-      ctx.lineWidth = 1;
-      roundRect(ctx, 7, -3, 8, 10, 1.5);
-      ctx.fill();
-      ctx.stroke();
-    }
-
-    // Head
-    ctx.fillStyle = '#fde68a';
-    ctx.beginPath();
-    ctx.arc(0, -12, 7.2, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Hair cap
-    ctx.fillStyle = opts.hair || '#1e293b';
-    ctx.beginPath();
-    ctx.arc(0, -13.5, 7.5, Math.PI, Math.PI * 2);
-    ctx.fill();
-
-    // Cute eyes
-    ctx.fillStyle = '#0f172a';
-    ctx.beginPath();
-    ctx.arc(-2.5, -11.5, 1.1, 0, Math.PI * 2);
-    ctx.arc(2.5, -11.5, 1.1, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Red pulsing beacon when blocked
-    if (opts.state === 'blocked') {
-      const r = 4 + Math.sin(animTime * 8) * 1.5;
-      ctx.fillStyle = '#f43f5e';
-      ctx.shadowColor = '#f43f5e';
-      ctx.shadowBlur = 12;
-      ctx.beginPath();
-      ctx.arc(0, -25, r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.shadowBlur = 0;
-    }
-
-    ctx.restore();
-  }
-
-  function drawSpeechBubble(x, y, text, tone = 'info') {
-    const label = String(text || '').slice(0, 30);
-    if (!label) return;
-    ctx.save();
-    ctx.font = '600 10.5px "Noto Sans KR", sans-serif';
-    const tw = ctx.measureText(label).width;
-    const bw = Math.min(220, tw + 18);
-    const bh = 22;
-    const bx = Math.max(12, Math.min(W - bw - 12, x - bw / 2));
-    const by = Math.max(58, y - bh);
-
-    ctx.fillStyle = tone === 'err' ? 'rgba(136, 19, 55, 0.94)'
-      : tone === 'ok' ? 'rgba(6, 78, 59, 0.94)'
-      : tone === 'work' ? 'rgba(12, 42, 74, 0.94)'
-      : 'rgba(15, 23, 42, 0.92)';
-    ctx.strokeStyle = tone === 'err' ? '#fb7185'
-      : tone === 'ok' ? '#34d399'
-      : tone === 'work' ? '#38bdf8'
-      : 'rgba(148, 163, 184, 0.5)';
-    ctx.lineWidth = 1.2;
-    roundRect(ctx, bx, by, bw, bh, 8);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = '#f8fafc';
-    ctx.textAlign = 'center';
-    ctx.fillText(label, bx + bw / 2, by + 14.5);
-    ctx.restore();
-  }
-
-  function roundRect(c, x, y, w, h, r) {
-    const rr = Math.min(r, w / 2, h / 2);
-    c.beginPath();
-    c.moveTo(x + rr, y);
-    c.arcTo(x + w, y, x + w, y + h, rr);
-    c.arcTo(x + w, y + h, x, y + h, rr);
-    c.arcTo(x, y + h, x, y, rr);
-    c.arcTo(x, y, x + w, y, rr);
-    c.closePath();
-  }
-
-  function renderScene() {
-    drawSpaceBackground();
-    const deck = getDeckTransform();
-    drawStarshipOfficeDeck(deck);
-    drawZoneFurniture(deck);
-
-    // Draw all 8 desks first
-    actors.forEach(a => drawStaffDesk(a, deck));
-
-    // Draw Central Babi Hub + all 8 actors depth-sorted by Y for clean 2D isometric overlap!
-    const drawables = [
-      { y: deckToScreen(babiActor.nx, babiActor.ny, deck).y, draw: () => drawCentralBabiHub(deck) },
-      ...actors.map(a => {
-        const pt = deckToScreen(a.nx, a.ny, deck);
-        a.screenX = pt.x;
-        a.screenY = pt.y;
-        return {
-          y: pt.y,
-          draw: () => {
-            const atDeskWorking = a.state === 'working' && !a.isWalking;
-            drawCharacterSprite(pt.x, pt.y - 6, {
-              hair: a.hair,
-              outfit: a.outfit,
-              accent: a.color,
-              isWalking: a.isWalking,
-              isTyping: atDeskWorking,
-              walkPhase: a.walkPhase,
-              state: a.state,
-              idleAction: a.idleAction,
-              carryingDoc: a.carryingDoc,
-              scale: selectedAgentId === a.id ? 1.15 : 1.0
-            });
-            // Small floating badge when away from desk so you always know who's strolling!
-            if (Math.hypot(a.nx - a.deskNx, a.ny - a.deskNy) > 0.14) {
-              ctx.save();
-              ctx.font = '600 9.5px "Noto Sans KR", sans-serif';
-              ctx.textAlign = 'center';
-              ctx.fillStyle = a.color;
-              ctx.fillText(a.short, pt.x, pt.y + 18);
-              ctx.restore();
-            }
-          }
-        };
-      })
-    ];
-
-    drawables.sort((a, b) => a.y - b.y).forEach(d => d.draw());
-
-    // Draw speech bubbles on top of every character
-    actors.forEach(a => {
-      if (a.bubble && animTime < a.bubbleUntil) {
-        drawSpeechBubble(a.screenX, a.screenY - 30, a.bubble, a.bubbleTone);
-      }
-    });
-  }
-
-  function loop(now) {
-    const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameTs) / 1000));
-    lastFrameTs = now;
+  function frame(now) {
+    const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
+    lastTs = now;
     if (!document.hidden) {
       animTime += dt;
-      updateActors(dt);
-      renderScene();
+      drawSpaceCanvas(dt);
+      updateCharactersAndStageFx(dt);
     }
-    requestAnimationFrame(loop);
-  }
-
-  /* ── Canvas Sizing & Hit Testing ────────────────────────── */
-  function resizeCanvas() {
-    const rect = canvas.parentElement.getBoundingClientRect();
-    W = Math.max(320, Math.round(rect.width));
-    H = Math.max(320, Math.round(rect.height));
-    dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = Math.round(W * dpr);
-    canvas.height = Math.round(H * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  }
-
-  function hitTestActor(clickX, clickY) {
-    // Check Babi first
-    if (Math.hypot(clickX - babiActor.screenX, clickY - babiActor.screenY) < 42) {
-      return babiActor;
-    }
-    // Check 8 staff sprites or their desks
-    let best = null;
-    let bestDist = 42;
-    for (const a of actors) {
-      const dSprite = Math.hypot(clickX - a.screenX, clickY - (a.screenY - 8));
-      const dDesk = Math.hypot(clickX - a.deskScreenX, clickY - a.deskScreenY);
-      const d = Math.min(dSprite, dDesk);
-      if (d < bestDist) {
-        bestDist = d;
-        best = a;
-      }
-    }
-    return best;
-  }
-
-  function refreshPopover() {
-    const pop = $('#agent-popover');
-    if (!pop || !selectedAgentId) return;
-    const target = selectedAgentId === 'babi' ? babiActor : actors.find(a => a.id === selectedAgentId);
-    if (!target) return;
-
-    $('#pop-avatar').textContent = target.short.slice(0, 1);
-    $('#pop-avatar').style.borderColor = target.color || '#34d399';
-    $('#pop-name').textContent = target.name;
-    $('#pop-tier').textContent = target.tierLabel;
-    $('#pop-engine').textContent = target.engine;
-    $('#pop-module-link').href = target.moduleUrl;
-    $('#pop-module-link').textContent = `${target.moduleLabel} ↗`;
-
-    const stMap = {
-      idle: '대기 / 라운지 휴식',
-      receiving: '지시 접수 · 이동 중',
-      working: '책상 작업 진행 중',
-      collaborating: '동료와 협업 · 전달 중',
-      completed: '완료 · 총괄 보고 중',
-      blocked: '막힘 · 대표님 확인 필요'
-    };
-    const st = target.id === 'babi' ? '중앙 콘솔 총괄 중' : (stMap[target.state] || '대기 중');
-    $('#pop-state-badge').textContent = st;
-    $('#pop-task').textContent = target.id === 'babi'
-      ? (babiActor.bubble || '대표님 지시를 접수해 8인 직원에게 배정하고 결과를 보고합니다.')
-      : (target.taskText || '라운지에서 대기 중입니다.');
-  }
-
-  function openPopoverFor(target) {
-    selectedAgentId = target.id;
-    refreshPopover();
-    const pop = $('#agent-popover');
-    if (!pop) return;
-    const left = Math.max(12, Math.min(W - 332, target.screenX + 24));
-    const top = Math.max(66, Math.min(H - 290, target.screenY - 80));
-    pop.style.left = `${Math.round(left)}px`;
-    pop.style.top = `${Math.round(top)}px`;
-    pop.classList.remove('hidden');
-    $('#pop-direct-input')?.focus();
-  }
-
-  /* ── Voice Input (Korean Web Speech API) ────────────────── */
-  let recognition = null;
-  let isListening = false;
-
-  function toggleVoiceCommand() {
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) {
-      showToast('이 브라우저는 음성 인식을 지원하지 않습니다. 크롬/엣지에서 사용해 주세요.');
-      return;
-    }
-    if (isListening && recognition) {
-      recognition.stop();
-      return;
-    }
-    recognition = new SR();
-    recognition.lang = 'ko-KR';
-    recognition.interimResults = false;
-    recognition.maxAlternatives = 1;
-    recognition.onstart = () => {
-      isListening = true;
-      $('#office-voice-btn')?.classList.add('bg-rose-500/30', 'border-rose-400', 'text-rose-200');
-      $('#office-voice-icon').textContent = 'graphic_eq';
-      showToast('🎤 말씀해 주세요! (예: "제주 감귤 소싱 조사해 줘")');
-    };
-    recognition.onresult = ev => {
-      const transcript = ev.results?.[0]?.[0]?.transcript || '';
-      if (transcript) {
-        $('#office-cmd-input').value = transcript;
-        executeOfficeCommand(transcript);
-      }
-    };
-    recognition.onerror = () => showToast('음성 인식이 취소되었거나 마이크 권한이 필요합니다.');
-    recognition.onend = () => {
-      isListening = false;
-      $('#office-voice-btn')?.classList.remove('bg-rose-500/30', 'border-rose-400', 'text-rose-200');
-      $('#office-voice-icon').textContent = 'mic';
-    };
-    recognition.start();
+    requestAnimationFrame(frame);
   }
 
   /* ── Event Bindings ─────────────────────────────────────── */
   function bindEvents() {
-    window.addEventListener('resize', resizeCanvas);
+    window.addEventListener('resize', resizeCanvases);
 
-    // Mouse & touch space parallax
-    canvas.addEventListener('mousemove', e => {
-      const rect = canvas.getBoundingClientRect();
-      targetMouseX = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
-      targetMouseY = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
-    });
-    canvas.addEventListener('mouseleave', () => {
-      targetMouseX = 0;
-      targetMouseY = 0;
-    });
-    canvas.addEventListener('click', e => {
-      const rect = canvas.getBoundingClientRect();
-      const hit = hitTestActor(e.clientX - rect.left, e.clientY - rect.top);
-      if (hit) openPopoverFor(hit);
-      else {
-        selectedAgentId = null;
-        $('#agent-popover')?.classList.add('hidden');
+    // Mouse parallax across whole window
+    window.addEventListener('mousemove', e => {
+      mouseNormX = (e.clientX / window.innerWidth - 0.5) * 2;
+      mouseNormY = (e.clientY / window.innerHeight - 0.5) * 2;
+      if (isDraggingSpace) {
+        const dx = e.clientX - dragLastX;
+        const dy = e.clientY - dragLastY;
+        dragOffsetX -= dx * 1.15;
+        dragOffsetY -= dy * 0.45;
+        dragVelX = -dx * 16;
+        dragLastX = e.clientX;
+        dragLastY = e.clientY;
       }
     });
 
-    // Mobile sidebar toggle
-    $('#mobile-nav-btn')?.addEventListener('click', () => {
-      const sb = $('#office-sidebar');
-      if (!sb) return;
-      const hidden = sb.classList.contains('hidden');
-      sb.classList.toggle('hidden', !hidden);
-      sb.classList.toggle('flex', hidden);
-      sb.classList.toggle('fixed', hidden);
-      sb.classList.toggle('inset-y-0', hidden);
-      sb.classList.toggle('left-0', hidden);
-    });
+    // Horizontal drag anywhere on space background swims smoothly through nebulae!
+    const startDrag = (clientX, clientY, target) => {
+      if (target.closest('button, input, form, a, aside, #agent-popover')) return;
+      isDraggingSpace = true;
+      dragLastX = clientX;
+      dragLastY = clientY;
+      dragVelX = 0;
+    };
+    window.addEventListener('mousedown', e => startDrag(e.clientX, e.clientY, e.target));
+    window.addEventListener('mouseup', () => { isDraggingSpace = false; });
+    window.addEventListener('touchstart', e => {
+      if (e.touches[0]) startDrag(e.touches[0].clientX, e.touches[0].clientY, e.target);
+    }, { passive: true });
+    window.addEventListener('touchmove', e => {
+      if (!isDraggingSpace || !e.touches[0]) return;
+      const dx = e.touches[0].clientX - dragLastX;
+      dragOffsetX -= dx * 1.25;
+      dragVelX = -dx * 14;
+      dragLastX = e.touches[0].clientX;
+    }, { passive: true });
+    window.addEventListener('touchend', () => { isDraggingSpace = false; });
 
-    // Parallax ON/OFF toggle
-    $('#toggle-parallax-btn')?.addEventListener('click', () => {
-      parallaxEnabled = !parallaxEnabled;
-      $('#parallax-btn-label').textContent = parallaxEnabled ? '우주 시차 ON' : '우주 시차 OFF';
-      $('#toggle-parallax-btn').setAttribute('aria-pressed', String(parallaxEnabled));
-      if (!parallaxEnabled) { targetMouseX = 0; targetMouseY = 0; }
-    });
+    // Top-right view mode buttons
+    $('#view-office-btn')?.addEventListener('click', () => setViewMode('office'));
+    $('#view-space-btn')?.addEventListener('click', () => setViewMode('space'));
 
-    // Slim sidepanel toggle
-    $('#toggle-sidepanel-btn')?.addEventListener('click', () => {
-      const p = $('#office-sidepanel');
-      if (!p) return;
-      p.classList.toggle('translate-x-[120%]');
-    });
+    // Slide-out drawers
+    $('#open-nav-btn')?.addEventListener('click', () => $('#nav-drawer')?.classList.remove('-translate-x-full'));
+    $('#close-nav-btn')?.addEventListener('click', () => $('#nav-drawer')?.classList.add('-translate-x-full'));
+    $('#toggle-drawer-btn')?.addEventListener('click', () => $('#aux-drawer')?.classList.toggle('translate-x-full'));
+    $('#close-drawer-btn')?.addEventListener('click', () => $('#aux-drawer')?.classList.add('translate-x-full'));
 
-    // Panel tabs
+    // Aux drawer tabs
     document.querySelectorAll('.panel-tab-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         activePanelTab = btn.dataset.panelTab;
         document.querySelectorAll('.panel-tab-btn').forEach(b => {
           const on = b.dataset.panelTab === activePanelTab;
-          b.className = on
-            ? 'panel-tab-btn py-1 rounded-md bg-cyan-500/25 text-cyan-200 font-semibold'
-            : 'panel-tab-btn py-1 rounded-md text-slate-400 hover:text-slate-200';
+          b.className = on ? 'panel-tab-btn py-1 rounded-md bg-sky-500/30 text-sky-200 font-semibold' : 'panel-tab-btn py-1 rounded-md text-slate-400';
         });
         $('#panel-active').classList.toggle('hidden', activePanelTab !== 'active');
         $('#panel-approvals').classList.toggle('hidden', activePanelTab !== 'approvals');
@@ -1690,46 +1122,45 @@
       });
     });
 
-    // Clicking an item in panel focuses that staff member
     $('#panel-active')?.addEventListener('click', e => {
-      const card = e.target.closest('[data-focus-actor]');
-      if (!card) return;
-      const a = actors.find(x => x.id === card.dataset.focusActor);
-      if (a) openPopoverFor(a);
+      const card = e.target.closest('[data-focus-id]');
+      if (card) openPopover(card.dataset.focusId);
     });
 
-    // Business scope toggle (밥상충전소 vs De Phos 제휴)
-    document.querySelectorAll('.biz-scope-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        bizScope = btn.dataset.bizScope === 'dephos' ? 'dephos' : 'babsang';
-        document.querySelectorAll('.biz-scope-btn').forEach(b => {
-          const on = b.dataset.bizScope === bizScope;
-          b.className = on
-            ? (bizScope === 'dephos'
-                ? 'biz-scope-btn px-2.5 py-1 rounded-lg bg-violet-500/35 text-violet-200 text-[11px] font-semibold transition-colors'
-                : 'biz-scope-btn px-2.5 py-1 rounded-lg bg-emerald-500/30 text-emerald-200 text-[11px] font-semibold transition-colors')
-            : 'biz-scope-btn px-2.5 py-1 rounded-lg text-slate-400 hover:text-white text-[11px] font-semibold transition-colors';
-        });
-        showToast(bizScope === 'dephos'
-          ? '외부 제휴(수수료) 프로젝트 모드 — De Phos로 전환했습니다.'
-          : '자사 상품 모드 — 밥상충전소(기본)로 전환했습니다.');
-      });
+    // Business scope toggle pill (밥상충전소 <-> De Phos 제휴)
+    $('#biz-scope-pill')?.addEventListener('click', () => {
+      bizScope = bizScope === 'dephos' ? 'babsang' : 'dephos';
+      const pill = $('#biz-scope-pill');
+      if (bizScope === 'dephos') {
+        pill.textContent = 'De Phos 외부 제휴 · 수수료 프로젝트 운영 중';
+        pill.className = 'cosmic-pill rounded-full px-3.5 py-1 text-[11px] font-semibold bg-violet-950/90 border border-violet-400/60 text-violet-200 hover:opacity-90 transition-opacity';
+        showToast('외부 제휴(수수료) 모드 — De Phos로 전환했습니다.');
+      } else {
+        pill.textContent = '밥상충전소 · 오토커머스 함께 운영 중';
+        pill.className = 'cosmic-pill cosmic-pill-gold rounded-full px-3.5 py-1 text-[11px] font-semibold hover:opacity-90 transition-opacity';
+        showToast('밥상충전소 · 오토커머스 기본 모드로 전환했습니다.');
+      }
     });
 
-    // Bottom command bar submit & voice
+    // 6 Quick Action Chips
+    document.querySelectorAll('.quick-chip').forEach(btn => {
+      btn.addEventListener('click', () => runQuickAction(btn.dataset.quickCmd));
+    });
+
+    // Bottom command bar + voice
     $('#office-cmd-form')?.addEventListener('submit', e => {
       e.preventDefault();
       const inp = $('#office-cmd-input');
       const cmd = (inp?.value || '').trim();
       if (!cmd) return;
       inp.value = '';
-      executeOfficeCommand(cmd);
+      runCommand(cmd);
     });
-    $('#office-voice-btn')?.addEventListener('click', toggleVoiceCommand);
+    $('#office-voice-btn')?.addEventListener('click', toggleVoice);
 
-    // Popover close & direct command submit
+    // Popover close & direct command
     $('#pop-close-btn')?.addEventListener('click', () => {
-      selectedAgentId = null;
+      selectedId = null;
       $('#agent-popover')?.classList.add('hidden');
     });
     $('#pop-direct-form')?.addEventListener('submit', e => {
@@ -1739,41 +1170,43 @@
       if (!cmd) return;
       inp.value = '';
       $('#agent-popover')?.classList.add('hidden');
-      executeOfficeCommand(cmd, selectedAgentId);
+      runCommand(cmd, selectedId);
     });
 
-    // Pre-approval safety modal
+    // Close popover when clicking background
+    $('#office-stage')?.addEventListener('click', () => {
+      selectedId = null;
+      $('#agent-popover')?.classList.add('hidden');
+    });
+
+    // Pre-approval modal
     $('#approval-cancel-btn')?.addEventListener('click', () => {
-      pendingApprovalAction = null;
+      pendingApproval = null;
       $('#approval-modal')?.classList.add('hidden');
       showToast('사전 승인 요청을 취소했습니다.');
     });
     $('#approval-confirm-btn')?.addEventListener('click', () => {
-      const act = pendingApprovalAction;
-      pendingApprovalAction = null;
+      const p = pendingApproval;
+      pendingApproval = null;
       $('#approval-modal')?.classList.add('hidden');
-      if (act) executeOfficeCommand(act.cmdText, act.forcedActorId, true);
+      if (p) runCommand(p.cmd, p.forcedId, true);
     });
-
-    // Choreographed demo button
-    $('#demo-workflow-btn')?.addEventListener('click', runChoreographedDemo);
   }
 
   /* ── Boot ───────────────────────────────────────────────── */
-  resizeCanvas();
+  resizeCanvases();
   bindEvents();
-  speakBabi('안녕하세요 대표님! 우주 관제 사무실 8인 대기 중입니다 ✨', 6);
-  pushOfficeReport('총괄 바비', 'AI 에이전트 우주 관제 사무실 v2 가동 시작 (8인 직원 배치)', 'ok');
-  applyLiveWorkspaceState();
+  updateTopCounts();
+  syncLiveWorkspace();
+  pushReport('영상 부장', '바비에게 보고했어요 · 밥상충전소 숏폼 점검 대기 중', 'ok');
 
-  // Sync Firebase cloud state every 6 seconds so real jobs animate staff live!
   setInterval(() => {
     if (window.RuahWorkspaceSync?.pullCloudToLocal) {
-      window.RuahWorkspaceSync.pullCloudToLocal().then(() => applyLiveWorkspaceState()).catch(() => applyLiveWorkspaceState());
+      window.RuahWorkspaceSync.pullCloudToLocal().then(() => syncLiveWorkspace()).catch(() => syncLiveWorkspace());
     } else {
-      applyLiveWorkspaceState();
+      syncLiveWorkspace();
     }
   }, 6000);
 
-  requestAnimationFrame(loop);
+  requestAnimationFrame(frame);
 })();
