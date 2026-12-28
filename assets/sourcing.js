@@ -125,7 +125,7 @@
    * - 초기 예시 후보와 주간 조사 상품·업체의 중복을 제거해 조사 기준 ID로 통합한다.
    * - 주간 조사 순위(rank/prevRank/note/metrics/evidence/sources)는 최신 조사 데이터로 갱신한다.
    * - 운영자 입력 필드(상태/메모/점수/고정/이메일 초안/발송 이력/직접 확인 공급조건)는 보존한다. */
-  var MERGE_SCHEMA_VERSION = 2;
+  var MERGE_SCHEMA_VERSION = 3;
   var OPERATOR_VENDOR_FIELDS = ['stage', 'proposalStatus', 'memo', 'scores', 'rankOrder', 'emailDraft', 'emailSentAt', 'lastEmailError'];
   function isFilled(v) {
     if (v == null || v === '') return false;
@@ -348,6 +348,205 @@
   }
   try { mergeResearch(state, window.RUAH_SOURCING_RESEARCH); } catch (e) { /* 병합 실패 시 기존 데이터 유지 */ }
   if (typeof window !== 'undefined') window.__sourcingMergeResearch = mergeResearch;
+
+  /* --- 근거 기반 자동 점수 산출 & 상위 10개 자동 정리 --- */
+  var PROTECTED_PROPOSAL_STATUSES = ['제안 발송', '회신 대기', '조건 협의', '샘플 검토', '입점 확정'];
+  function isProtectedVendor(v) {
+    if (!v) return false;
+    return Boolean(v.emailSentAt) || PROTECTED_PROPOSAL_STATUSES.indexOf(v.proposalStatus) >= 0;
+  }
+  function autoScoreVendor(v, weights, products, snsRecords) {
+    if (!v) return;
+    v.scores = v.scores || emptyScores();
+    var w = weights || { sales: 25, quality: 25, producer: 20, supply: 20, contact: 10 };
+    var pKey = normalizeProductKey(v.productName);
+    var matchedProd = (products || []).find(function (p) {
+      return p && (p.name === v.productName || (pKey && normalizeProductKey(p.name) === pKey));
+    });
+    var matchedSns = (snsRecords || []).filter(function (r) {
+      if (!r) return false;
+      var rk = normalizeProductKey(r.productName);
+      return r.productName === v.productName || (pKey && rk && rk === pKey);
+    });
+
+    function setAuto(key, rawScore, basisParts) {
+      var cur = v.scores[key];
+      // 운영자가 모달에서 직접 수정한 점수(auto === false)는 절대 덮어쓰지 않음
+      if (cur && cur.auto === false && cur.score != null && cur.score !== '') return;
+      var maxW = Number(w[key]) || 0;
+      var val = Math.max(0, Math.min(maxW, Math.round(rawScore)));
+      if (val > 0 || (basisParts && basisParts.length)) {
+        v.scores[key] = {
+          score: val,
+          basis: (basisParts && basisParts.length ? basisParts.join(' · ') : '수집 근거 기반 자동 산출') + ' (자동)',
+          auto: true
+        };
+      }
+    }
+
+    // 1. 판매 실적 · 수요 근거 (sales)
+    var sPts = 0, sBasis = [];
+    var m = v.metrics || {};
+    var pm = (matchedProd && matchedProd.metrics) || {};
+    var reviews = m.reviews != null ? Number(m.reviews) : (pm.reviews != null ? Number(pm.reviews) : null);
+    var rating = m.rating != null ? Number(m.rating) : (pm.rating != null ? Number(pm.rating) : null);
+    var purchases = m.purchases != null ? Number(m.purchases) : (pm.purchases != null ? Number(pm.purchases) : null);
+    var trendVal = pm.searchInterest != null ? Number(pm.searchInterest) : null;
+    if (matchedProd && matchedProd.rank >= 1 && matchedProd.rank <= 5) {
+      sPts += Math.max(8, 15 - matchedProd.rank);
+      sBasis.push('인기 순위 ' + matchedProd.rank + '위');
+    } else if (matchedProd && matchedProd.rank >= 6 && matchedProd.rank <= 10) {
+      sPts += 6;
+      sBasis.push('후보 순위 ' + matchedProd.rank + '위');
+    }
+    if (trendVal != null && trendVal > 0) {
+      sPts += Math.min(7, Math.max(3, Math.round(trendVal / 15)));
+      sBasis.push('검색 관심도 ' + trendVal);
+    }
+    if (purchases != null && purchases > 0) {
+      sPts += purchases >= 500 ? 7 : 4;
+      sBasis.push('구매 ' + fmtNum(purchases) + '건');
+    }
+    if (reviews != null && reviews > 0) {
+      sPts += reviews >= 1000 ? 7 : (reviews >= 100 ? 5 : 3);
+      sBasis.push('상품평 ' + fmtNum(reviews) + '건');
+    }
+    if (rating != null && rating > 0) {
+      sPts += rating >= 4.5 ? 5 : (rating >= 4.0 ? 3 : 1);
+      sBasis.push('평점 ' + rating);
+    }
+    if (matchedSns.length > 0) {
+      var topViews = matchedSns.reduce(function (mx, r) { return Math.max(mx, Number(r.views) || 0); }, 0);
+      sPts += topViews >= 50000 ? 6 : 4;
+      sBasis.push('SNS 실측 ' + matchedSns.length + '건');
+    }
+    if (sPts > 0) setAuto('sales', sPts, sBasis);
+
+    // 2. 품질 · 인증 근거 (quality)
+    var qPts = 0, qBasis = [];
+    var q = v.quality || {};
+    var srcCnt = Array.isArray(v.sources) ? v.sources.filter(function (x) { return x && x.url; }).length : 0;
+    if (v.certification) { qPts += 10; qBasis.push('인증(' + v.certification + ')'); }
+    if (v.certScope) { qPts += 3; }
+    if (v.origin) { qPts += 6; qBasis.push('원산지 확인'); }
+    var qDetails = [q.variety, q.method, q.packaging, q.storage, q.pros].filter(Boolean).length;
+    if (qDetails > 0) { qPts += Math.min(6, qDetails * 2); qBasis.push('품질정보 ' + qDetails + '항목'); }
+    if (srcCnt > 0) { qPts += Math.min(6, srcCnt * 3); qBasis.push('공식 출처 ' + srcCnt + '건'); }
+    if (qPts > 0) setAuto('quality', qPts, qBasis);
+
+    // 3. 생산자 · 제조원 명확성 (producer)
+    var pPts = 0, pBasis = [];
+    var roles = Array.isArray(v.roles) ? v.roles : [];
+    if (v.producerConfirmed) {
+      pPts += 18; pBasis.push('생산자 확인 완료');
+    } else if (roles.indexOf('직접 재배 농가') >= 0 || roles.indexOf('직접 제조·가공업체') >= 0 || roles.indexOf('생산자단체 및 농협') >= 0) {
+      pPts += 14; pBasis.push(roles.filter(function (r) { return r !== '역할 확인 필요'; }).join('/'));
+    } else if (roles.indexOf('산지 전문 유통업체') >= 0 || roles.indexOf('OEM·위탁생산 브랜드') >= 0) {
+      pPts += 9; pBasis.push(roles.filter(function (r) { return r !== '역할 확인 필요'; }).join('/'));
+    }
+    if (v.producer || v.manufacturer) { pPts += 5; pBasis.push('생산·제조원 표기'); }
+    else if (v.seller) { pPts += 4; pBasis.push('판매자 확인'); }
+    if (v.region) { pPts += 2; }
+    if (pPts > 0) setAuto('producer', pPts, pBasis);
+
+    // 4. 공급 가능성 (supply)
+    var supPts = 0, supBasis = [];
+    var confirmedSupply = SUPPLY_ITEMS.filter(function (it) {
+      return v.supply && v.supply[it[0]] && v.supply[it[0]].status === '확인됨';
+    }).length;
+    if (confirmedSupply > 0) {
+      supPts += Math.min(14, Math.round(confirmedSupply * 2.5));
+      supBasis.push('공급조건 ' + confirmedSupply + '건 확인');
+    }
+    if (v.researchPriority && v.researchPriority.indexOf('우선') >= 0) {
+      supPts += 8; supBasis.push('우선 제안 후보');
+    }
+    if (m.price || m.spec) { supPts += 4; supBasis.push('가격·규격 확인'); }
+    if (v.region && /농업회사법인|영농조합|수산|농협|식품|농장/.test(v.company || '')) {
+      supPts += 5; supBasis.push('산지 전문 법인/조합');
+    }
+    if (supPts > 0) setAuto('supply', supPts, supBasis);
+
+    // 5. 연락처 · 정보 확인 수준 (contact)
+    var cPts = 0, cBasis = [];
+    var c = v.contact || {};
+    if (hasEmail(v)) { cPts += 5; cBasis.push('공식 이메일'); }
+    if (c.phone) { cPts += 3; cBasis.push('전화번호'); }
+    if (c.homepage || c.form) { cPts += 2; cBasis.push('홈페이지/문의처'); }
+    if (c.sourceUrl) { cPts += 1; }
+    if (cPts > 0) setAuto('contact', cPts, cBasis);
+
+    // 확인 점수 기준 추천 단계 자동 갱신 (운영자가 수동 변경한 적 없을 때만)
+    if (!v.stageManual) {
+      var sum = scoreSummary(v).confirmed;
+      if (sum >= 55) v.stage = '우선 제안';
+      else if (sum >= 38) v.stage = '조건 확인 후 제안';
+      else if (sum >= 25) v.stage = '소량 시험 판매';
+      else v.stage = '추가 조사 필요';
+    }
+  }
+
+  function scoreAndPruneTopN(st, limit) {
+    var cap = Math.max(1, Number(limit) || 10);
+    st.vendors = Array.isArray(st.vendors) ? st.vendors : [];
+    st.products = Array.isArray(st.products) ? st.products : [];
+    st.vendors.forEach(function (v) {
+      autoScoreVendor(v, st.weights, st.products, st.snsRecords);
+    });
+
+    var beforeV = st.vendors.length;
+    st.vendors.sort(function (a, b) {
+      var pa = isProtectedVendor(a) ? 1 : 0;
+      var pb = isProtectedVendor(b) ? 1 : 0;
+      if (pa !== pb) return pb - pa;
+      var sa = scoreSummary(a), sb = scoreSummary(b);
+      if (sb.confirmed !== sa.confirmed) return sb.confirmed - sa.confirmed;
+      if (sb.fillRate !== sa.fillRate) return sb.fillRate - sa.fillRate;
+      var srcA = Array.isArray(a.sources) ? a.sources.length : 0;
+      var srcB = Array.isArray(b.sources) ? b.sources.length : 0;
+      return srcB - srcA;
+    });
+
+    // 상위 cap개 유지 (이미 제안 발송·협의·확정된 진행 중 업체는 안전하게 보호)
+    var keptVendors = [];
+    st.vendors.forEach(function (v) {
+      if (keptVendors.length < cap || isProtectedVendor(v)) keptVendors.push(v);
+    });
+    st.vendors = keptVendors;
+    st.vendors.forEach(function (v, idx) { v.rankOrder = idx + 1; });
+
+    // 후보 상품도 고정(pinned) + 상위 cap개로 깔끔하게 유지
+    var beforeP = st.products.length;
+    st.products.sort(function (a, b) {
+      if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1;
+      return (a.rank || 999) - (b.rank || 999);
+    });
+    var keptProducts = [];
+    st.products.forEach(function (p) {
+      if (keptProducts.length < cap || p.pinned) keptProducts.push(p);
+    });
+    st.products = keptProducts;
+
+    normalizeState();
+    return {
+      keptVendors: st.vendors.length,
+      removedVendors: Math.max(0, beforeV - st.vendors.length),
+      keptProducts: st.products.length,
+      removedProducts: Math.max(0, beforeP - st.products.length)
+    };
+  }
+
+  // 모든 기존 업체에도 근거 기반 점수를 즉시 반영하고, 상위 10개 초과 시 정리
+  if ((state.appliedScoreSchemaVersion || 0) < 1) {
+    scoreAndPruneTopN(state, 10);
+    state.appliedScoreSchemaVersion = 1;
+  } else {
+    state.vendors.forEach(function (v) {
+      autoScoreVendor(v, state.weights, state.products, state.snsRecords);
+    });
+  }
+  if (typeof window !== 'undefined') window.__sourcingScoreAndPrune = scoreAndPruneTopN;
+
   normalizeState();
   save();
 
@@ -767,9 +966,11 @@
       var dup = state.vendors.find(function (x) { return x.id !== editingVendorId && x.company === company && x.productName === productName; });
       if (dup && !confirm('같은 상품·업체가 이미 등록되어 있습니다. 그래도 저장할까요?')) return;
       var nv = v;
+      var prevStage = nv.stage;
       ['productName', 'company', 'region', 'origin', 'producer', 'manufacturer', 'processor', 'distributor', 'seller', 'mailOrder', 'facility', 'certification', 'certScope', 'certDetail', 'verifyStatus', 'stage', 'memo'].forEach(function (k) {
         nv[k] = String(fd.get(k) || '').trim();
       });
+      if (nv.stage !== prevStage) nv.stageManual = true;
       nv.roles = fd.getAll('role'); if (!nv.roles.length) nv.roles = ['역할 확인 필요'];
       nv.producerConfirmed = !!fd.get('producerConfirmed');
       nv.metrics = {
@@ -794,7 +995,11 @@
         nv.supply[it[0]] = { status: String(fd.get('supply-status-' + it[0]) || '문의 필요'), value: String(fd.get('supply-value-' + it[0]) || '') };
       });
       SCORE_ITEMS.forEach(function (it) {
-        nv.scores[it[0]] = { score: numOrNull(fd.get('score-' + it[0])), basis: String(fd.get('score-basis-' + it[0]) || '') };
+        var prev = nv.scores && nv.scores[it[0]];
+        var nextScore = numOrNull(fd.get('score-' + it[0]));
+        var nextBasis = String(fd.get('score-basis-' + it[0]) || '');
+        var unchangedAuto = Boolean(prev && prev.auto === true && prev.score === nextScore && (prev.basis || '') === nextBasis);
+        nv.scores[it[0]] = { score: nextScore, basis: nextBasis, auto: unchangedAuto };
       });
       nv.unknowns = String(fd.get('unknowns') || '').split('\n').map(function (x) { return x.trim(); }).filter(Boolean);
       nv.sources = String(fd.get('sources') || '').split('\n').map(function (line) {
@@ -803,6 +1008,7 @@
       }).filter(Boolean);
       nv.updatedAt = today();
       if (!state.vendors.find(function (x) { return x.id === nv.id; })) state.vendors.push(nv);
+      autoScoreVendor(nv, state.weights, state.products, state.snsRecords);
       if (!state.products.find(function (p) { return p.name === nv.productName; })) {
         state.products.push({ id: uid(), name: nv.productName, pinned: false, provisional: true, rank: state.products.length + 1, prevRank: null, note: '업체 등록으로 추가' });
       }
@@ -936,12 +1142,14 @@
             });
           }
         });
+        var pruneInfo = scoreAndPruneTopN(state, 10);
         var liveMsg = '✅ 실시간 직접 연동 수집 완료 (' + (liveRes.usedChannels || []).join(', ') + '): 상품 ' +
-          (liveRes.products || []).length + '개 · 업체 ' + (liveRes.suppliers || []).length + '곳 · SNS 실측 ' + (liveRes.snsRecords || []).length + '건 반영!';
+          (liveRes.products || []).length + '개 · 업체 ' + (liveRes.suppliers || []).length + '곳 · SNS 실측 ' + (liveRes.snsRecords || []).length + '건 반영 · 점수 기준 상위 ' + pruneInfo.keptVendors + '개 유지' +
+          (pruneInfo.removedVendors > 0 ? ' (하위 ' + pruneInfo.removedVendors + '개 자동 삭제)' : '') + '!';
         statusEl.textContent = liveMsg;
         resultEl.innerHTML = '<p class="font-body text-body-md text-light-success">' + esc(liveMsg) + '</p>' +
           (liveRes.run && liveRes.run.message ? '<p class="font-label text-label-md text-light-on-surface-variant">' + esc(liveRes.run.message) + '</p>' : '');
-        toast('실시간 API 소싱 조사를 완료했습니다!');
+        toast('실시간 API 조사 · 점수 반영 · 상위 10개 정리를 완료했습니다!');
         return;
       }
 
@@ -995,7 +1203,9 @@
           likes: numOrNull(r.likes), views: numOrNull(r.views), comments: numOrNull(r.comments),
           purchases: null, purchasesPeriod: '', reviews: null, rating: null, checkedAt: today() });
       });
-      var msg = 'AI 조사 완료: 새 상품 ' + newProducts + '개, 새 업체 ' + newVendors + '곳 저장.' +
+      var pruneRes = scoreAndPruneTopN(state, 10);
+      var msg = 'AI 조사 완료: 새 상품 ' + newProducts + '개, 새 업체 ' + newVendors + '곳 반영 · 점수 기준 상위 ' + pruneRes.keptVendors + '개 유지' +
+        (pruneRes.removedVendors > 0 ? ' (하위 ' + pruneRes.removedVendors + '개 자동 삭제)' : '') + '.' +
         (dupWarnings.length ? ' 중복 업체 경고(건너뜀): ' + dupWarnings.join(', ') + '.' : '') +
         (data.notes ? ' 메모: ' + data.notes : '') + ' 모든 신규 정보는 재검증이 필요합니다.';
       recordRun(keyword, periodDays, channels, '완료', msg, changes);
@@ -1210,7 +1420,33 @@
     renderBadges(); renderDashboard(); renderCompare(); renderProposal(); renderSelectedEmails(); renderHistory(); renderSettings();
   }
 
+  function switchSourcingTab(tabId) {
+    var valid = ['dashboard', 'research', 'compare', 'proposal', 'history', 'settings'];
+    var target = valid.indexOf(tabId) >= 0 ? tabId : 'dashboard';
+    document.querySelectorAll('.sourcing-tab-panel').forEach(function (panel) {
+      panel.classList.toggle('hidden', panel.dataset.sourcingPanel !== target);
+    });
+    document.querySelectorAll('.sourcing-tab-btn').forEach(function (btn) {
+      var active = btn.dataset.sourcingTab === target;
+      btn.setAttribute('aria-selected', String(active));
+      btn.classList.toggle('bg-light-primary', active);
+      btn.classList.toggle('text-light-on-primary', active);
+      btn.classList.toggle('bg-light-surface-container-low', !active);
+      btn.classList.toggle('text-light-on-surface-variant', !active);
+      btn.classList.toggle('border', !active);
+      btn.classList.toggle('border-light-outline-variant', !active);
+    });
+  }
+
   document.addEventListener('DOMContentLoaded', function () {
+    var initHash = (window.location.hash || '').replace(/^#/, '');
+    switchSourcingTab(initHash || 'dashboard');
+    document.querySelectorAll('.sourcing-tab-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        switchSourcingTab(btn.dataset.sourcingTab);
+      });
+    });
+
     var stageSel = document.getElementById('compare-stage-filter');
     stageSel.innerHTML = '<option value="">평가 단계 전체</option>' + STAGES.map(function (s) { return '<option>' + s + '</option>'; }).join('');
     document.getElementById('research-period').value = state.periodDays;
@@ -1277,7 +1513,11 @@
 
     document.body.addEventListener('click', function (e) {
       var t = e.target.closest('button'); if (!t) return;
-      if (t.dataset.selectAll !== undefined) {
+      if (t.dataset.pruneTop10 !== undefined) {
+        var pr = scoreAndPruneTopN(state, 10);
+        save(); renderAll();
+        toast('근거 점수를 반영해 상위 ' + pr.keptVendors + '개 업체만 남겼습니다.' + (pr.removedVendors > 0 ? ' (하위 ' + pr.removedVendors + '개 삭제)' : ''));
+      } else if (t.dataset.selectAll !== undefined) {
         state.selectedVendorIds = state.vendors.map(function (v) { return v.id; });
         state.vendors.forEach(ensureEmailDraft); save(); renderAll(); toast('전체 업체를 선택하고 이메일 초안을 생성했습니다.');
       } else if (t.dataset.clearSelection !== undefined) {
@@ -1310,7 +1550,7 @@
       } else if (t.dataset.emailVendor) {
         document.getElementById('email-vendor-select').value = t.dataset.emailVendor;
         document.getElementById('email-generate-btn').click();
-        document.getElementById('proposal').scrollIntoView({ behavior: 'smooth' });
+        switchSourcingTab('proposal');
       } else if (t.id === 'settings-save-btn') {
         state.settings.managerName = document.getElementById('set-manager-name').value.trim();
         state.settings.managerContact = document.getElementById('set-manager-contact').value.trim();
@@ -1322,7 +1562,8 @@
         document.querySelectorAll('[data-weight]').forEach(function (inp) {
           state.weights[inp.dataset.weight] = Math.max(0, Number(inp.value) || 0);
         });
-        save(); renderAll(); toast('배점을 저장했습니다.');
+        scoreAndPruneTopN(state, 10);
+        save(); renderAll(); toast('배점을 저장하고 전체 점수를 다시 계산했습니다.');
       } else if (t.id === 'schedule-save-btn') {
         state.schedule.weekday = document.getElementById('schedule-weekday').value;
         state.schedule.time = document.getElementById('schedule-time').value || '09:00';
