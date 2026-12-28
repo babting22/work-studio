@@ -274,8 +274,8 @@
       }
     });
 
-    // 이번 주간 조사 순위에 포함되지 않은 초기 예시·이전 후보는 상위 5 아래로 정렬되도록 순위 보정
-    if (Object.keys(researchProdIds).length > 0) {
+    // 이번 주간 조사 순위(상위 5개 전체 갱신)에 포함되지 않은 초기 예시·이전 후보는 상위 5 아래로 정렬되도록 순위 보정
+    if (Object.keys(researchProdIds).length >= 5) {
       var offRank = 101;
       st.products.forEach(function (x) {
         if (!x || researchProdIds[x.id]) return;
@@ -407,11 +407,35 @@
     catch (e) { return false; }
   }
 
+  function getDirectSourcingInfo() {
+    try {
+      var meta = JSON.parse(localStorage.getItem('ruah_workspace_meta_v1') || '{}');
+      var ws = meta && meta.workerStatus;
+      if (!ws || !ws.heartbeatAt) return { connected: false, online: false, label: '' };
+      var ageMs = Date.now() - Date.parse(ws.heartbeatAt);
+      var online = !isNaN(ageMs) && ageMs < 5 * 60 * 1000;
+      var ch = ws.channels || {};
+      return {
+        connected: Boolean(online && ch.sourcing_direct),
+        online: online,
+        label: String(ch.sourcing_sources || '네이버 API HUB · YouTube')
+      };
+    } catch (e) {
+      return { connected: false, online: false, label: '' };
+    }
+  }
+
   function renderBadges() {
     var el = document.getElementById('conn-badges');
+    var direct = getDirectSourcingInfo();
     el.innerHTML =
       badge(aiKeyConnected() ? 'AI 조사 키 연결됨' : 'AI 조사 키 미연결', aiKeyConnected() ? 'ok' : 'warn') +
-      badge('SNS·쇼핑몰 직접 연동 미연결', 'warn') +
+      badge(
+        direct.connected
+          ? 'SNS·쇼핑몰 직접 연동됨 (' + direct.label + ')'
+          : (direct.online ? 'SNS·쇼핑몰 직접 연동 미연결 (워커 API 키 확인)' : 'SNS·쇼핑몰 직접 연동 미연결'),
+        direct.connected ? 'ok' : 'warn'
+      ) +
       badge('주간 조사: 밥이 매주 월요일 오전 9시에 조사해 갱신', 'ok') +
       badge(state.mailSettings.endpoint ? '이메일 발송 서버 연결됨' : '이메일 발송 서버 미연결', state.mailSettings.endpoint ? 'ok' : 'warn');
   }
@@ -829,6 +853,43 @@
     state.lastResearchAt = today(); state.periodDays = periodDays; save();
   }
 
+  async function runDirectWorkerResearch(keyword, periodDays, channels, statusEl) {
+    var jobId = 'src_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
+    var meta = {};
+    try { meta = JSON.parse(localStorage.getItem('ruah_workspace_meta_v1') || '{}') || {}; } catch (e) { meta = {}; }
+    if (!Array.isArray(meta.sourcingJobs)) meta.sourcingJobs = [];
+    meta.sourcingJobs.unshift({
+      id: jobId,
+      status: 'queued',
+      keyword: keyword,
+      periodDays: periodDays,
+      channels: channels,
+      createdAt: new Date().toISOString(),
+      progressText: 'PC 워커에 실시간 API 수집 요청 전송 중…'
+    });
+    meta.sourcingJobs = meta.sourcingJobs.slice(0, 15);
+    localStorage.setItem('ruah_workspace_meta_v1', JSON.stringify(meta));
+    if (window.RuahWorkspaceSync && window.RuahWorkspaceSync.pushAllLocalToCloud) {
+      await window.RuahWorkspaceSync.pushAllLocalToCloud();
+    }
+
+    var deadline = Date.now() + 110000;
+    while (Date.now() < deadline) {
+      await new Promise(function (r) { setTimeout(r, 3000); });
+      if (window.RuahWorkspaceSync && window.RuahWorkspaceSync.pullCloudToLocal) {
+        await window.RuahWorkspaceSync.pullCloudToLocal().catch(function () {});
+      }
+      var curMeta = {};
+      try { curMeta = JSON.parse(localStorage.getItem('ruah_workspace_meta_v1') || '{}') || {}; } catch (e) { curMeta = {}; }
+      var job = (curMeta.sourcingJobs || []).find(function (j) { return j.id === jobId; });
+      if (!job) continue;
+      if (job.progressText && statusEl) statusEl.textContent = job.progressText;
+      if (job.status === 'done' && job.result) return job.result;
+      if (job.status === 'error') throw new Error(job.error || job.progressText || 'PC 워커 실시간 수집 실패');
+    }
+    throw new Error('PC 워커 실시간 수집 응답 시간 초과 (110초)');
+  }
+
   async function runResearch() {
     var keyword = document.getElementById('research-keyword').value.trim();
     var periodDays = Math.max(1, Number(document.getElementById('research-period').value) || 15);
@@ -840,6 +901,50 @@
     renderManualLinks();
     var changes = [];
     try {
+      // 1. PC 워커 실시간 직접 연동(NAVER API HUB + YouTube)이 켜져 있으면 우선 사용!
+      var directInfo = getDirectSourcingInfo();
+      if (directInfo.connected && window.RuahWorkspaceSync) {
+        statusEl.textContent = '📡 PC 워커 직접 연동(' + directInfo.label + ')으로 실시간 데이터를 수집하고 있습니다…';
+        var liveRes = await runDirectWorkerResearch(keyword, periodDays, channels, statusEl);
+        var nextVer = Math.max(Number(state.appliedResearchVersion) || 0, 100) + 1;
+        mergeResearch(state, {
+          version: nextVer,
+          researchedAt: liveRes.researchedAt || today(),
+          periodDays: liveRes.periodDays || periodDays,
+          products: liveRes.products || [],
+          suppliers: liveRes.suppliers || [],
+          runs: liveRes.run ? [liveRes.run] : [],
+          notes: liveRes.notes || ''
+        });
+        (liveRes.snsRecords || []).forEach(function (r) {
+          if (!r || !r.url) return;
+          if (!state.snsRecords.some(function (x) { return x.url === r.url; })) {
+            state.snsRecords.push({
+              id: uid(),
+              productName: r.productName || keyword || '제철 식품',
+              channel: r.channel || 'YouTube',
+              url: r.url,
+              postedAt: r.postedAt || '',
+              likes: numOrNull(r.likes),
+              views: numOrNull(r.views),
+              comments: numOrNull(r.comments),
+              purchases: null,
+              purchasesPeriod: '',
+              reviews: null,
+              rating: null,
+              checkedAt: r.checkedAt || today()
+            });
+          }
+        });
+        var liveMsg = '✅ 실시간 직접 연동 수집 완료 (' + (liveRes.usedChannels || []).join(', ') + '): 상품 ' +
+          (liveRes.products || []).length + '개 · 업체 ' + (liveRes.suppliers || []).length + '곳 · SNS 실측 ' + (liveRes.snsRecords || []).length + '건 반영!';
+        statusEl.textContent = liveMsg;
+        resultEl.innerHTML = '<p class="font-body text-body-md text-light-success">' + esc(liveMsg) + '</p>' +
+          (liveRes.run && liveRes.run.message ? '<p class="font-label text-label-md text-light-on-surface-variant">' + esc(liveRes.run.message) + '</p>' : '');
+        toast('실시간 API 소싱 조사를 완료했습니다!');
+        return;
+      }
+
       if (!window.RuahAiRouter || !window.RuahAiRouter.callOpenRouterJson) throw new Error('AI 라우터가 로드되지 않았습니다.');
       var systemPrompt = '당신은 국내 농수산물·가공식품 입점 소싱 조사원이다. 반드시 JSON만 반환한다. ' +
         '확인 불가 지표는 null로 두고 추정하지 않는다. 모든 수치와 업체 정보에는 출처 URL이 필수이며, 출처 없는 항목은 넣지 않는다. ' +
@@ -1111,6 +1216,7 @@
     document.getElementById('research-period').value = state.periodDays;
     populateMailSettings();
     renderManualForm(); renderManualLinks(); renderAll();
+    setInterval(function () { renderBadges(); }, 10000);
     document.getElementById('mail-settings-save-btn').addEventListener('click', function () { saveMailSettingsFromForm(); toast('발송 설정을 저장했습니다.'); });
     document.getElementById('send-selected-btn').addEventListener('click', function () { saveMailSettingsFromForm(); openSendConfirm(); });
     var bulkStatusSel = document.getElementById('bulk-proposal-status');
