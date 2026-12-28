@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>영상 에이전트 (숏츠 · 롱폼 자동 제작) — 루아에프앤비 업무자동화</title>
+  <title>영상 자동제작 (숏츠 · 롱폼 에이전트) — 루아에프앤비 업무자동화</title>
   <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
   <script src="./assets/tailwind-config.js"></script>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&family=Red+Hat+Display:wght@600;700&family=Source+Code+Pro:wght@500;600&display=swap" rel="stylesheet">
@@ -69,7 +69,7 @@
 
           <a href="./shorts-generator.html" aria-current="page" class="flex items-center gap-md px-md py-md rounded bg-light-primary text-light-on-primary transition-colors duration-state-change">
             <span class="material-symbols-outlined text-title-lg shrink-0" style="font-variation-settings: 'FILL' 1;" aria-hidden="true">movie</span>
-            <span class="font-label text-label-lg truncate">숏츠 영상 자동 제작</span>
+            <span class="font-label text-label-lg truncate">영상 자동제작</span>
           </a>
 
           <a href="./review.html" class="flex items-center gap-md px-md py-md rounded text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface transition-colors duration-state-change">
@@ -117,7 +117,7 @@
               <span class="px-md py-xs rounded-full bg-light-surface-container text-light-primary font-label text-label-md">영상 과장(대본) · 영상 부장(Gemini Veo)</span>
               <span id="shorts-status-text" class="font-mono text-mono-md text-light-on-surface-variant tabular-nums">STEP 04 · 상세페이지 연동</span>
             </div>
-            <h1 class="font-headline text-headline-lg text-light-on-surface text-balance">영상 에이전트 (숏츠 · 롱폼 자동 제작)</h1>
+            <h1 class="font-headline text-headline-lg text-light-on-surface text-balance">영상 자동제작 (숏츠 · 롱폼 에이전트)</h1>
             <p class="font-body text-body-md text-light-on-surface-variant text-pretty">
               30초·45초 숏츠부터 3분·5분 롱폼까지 제작합니다. 시나리오·대본은 <strong>영상 과장(ChatGPT/Claude)</strong>, 실제 영상 생성은 <strong>영상 부장(Gemini Veo)</strong>이 담당합니다.
             </p>
@@ -136,7 +136,7 @@
 
             <button type="button" id="render-video-btn" class="inline-flex items-center justify-center gap-sm px-lg py-md rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors duration-state-change disabled:opacity-60">
               <span class="material-symbols-outlined text-title-md" aria-hidden="true">movie_creation</span>
-              <span id="render-video-label" class="font-label text-label-lg">숏츠 영상 렌더링</span>
+              <span id="render-video-label" class="font-label text-label-lg">영상 렌더링</span>
             </button>
 
             <button type="button" id="sync-shorts-to-review-btn" class="inline-flex items-center justify-center gap-sm px-lg py-md rounded bg-light-secondary text-light-on-secondary hover:opacity-90 transition-opacity duration-state-change disabled:opacity-60" title="수정한 숏츠 대사·성우·BGM으로 PC 워커가 새 MP4를 재렌더링해 최종 검수실에 반영합니다">
