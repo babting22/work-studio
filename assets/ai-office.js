@@ -68,7 +68,7 @@
       homeX: 23.4, homeY: 43.2,
       seatFace: 'left',
       workIcon: '🔎',
-      loungeX: 22.0, loungeY: 74.5,
+      loungeX: 34.5, loungeY: 47.0,
       meetingX: 39.5, meetingY: 36.5,
       moduleUrl: './detail-builder.html',
       moduleLabel: '상세페이지 리서치',
@@ -88,7 +88,7 @@
       homeX: 35.0, homeY: 32.5,
       seatFace: 'left',
       workIcon: '📦',
-      loungeX: 25.0, loungeY: 71.0,
+      loungeX: 40.5, loungeY: 36.5,
       meetingX: 45.0, meetingY: 30.5,
       moduleUrl: './sourcing.html',
       moduleLabel: '입점 후보 소싱',
@@ -108,7 +108,7 @@
       homeX: 79.8, homeY: 51.8,
       seatFace: 'right',
       workIcon: '⌨️',
-      loungeX: 19.0, loungeY: 78.5,
+      loungeX: 24.5, loungeY: 82.8,
       meetingX: 60.5, meetingY: 36.5,
       moduleUrl: './detail-builder.html',
       moduleLabel: '상세페이지 구성',
@@ -128,7 +128,7 @@
       homeX: 74.8, homeY: 64.5,
       seatFace: 'right',
       workIcon: '🎨',
-      loungeX: 14.5, loungeY: 76.5,
+      loungeX: 22.8, loungeY: 74.8,
       meetingX: 63.5, meetingY: 46.0,
       moduleUrl: './detail-builder.html',
       moduleLabel: '상세 디자인 화보',
@@ -148,7 +148,7 @@
       homeX: 23.0, homeY: 58.2,
       seatFace: 'left',
       workIcon: '📝',
-      loungeX: 16.0, loungeY: 72.5,
+      loungeX: 14.2, loungeY: 74.2,
       meetingX: 38.5, meetingY: 48.0,
       moduleUrl: './blog-generator.html',
       moduleLabel: '네이버 블로그 생성',
@@ -168,7 +168,7 @@
       homeX: 36.8, homeY: 73.0,
       seatFace: 'left',
       workIcon: '✍️',
-      loungeX: 24.5, loungeY: 78.5,
+      loungeX: 35.0, loungeY: 62.0,
       meetingX: 43.0, meetingY: 58.5,
       moduleUrl: './shorts-generator.html',
       moduleLabel: '영상 대본 스튜디오',
@@ -188,7 +188,7 @@
       homeX: 63.2, homeY: 74.8,
       seatFace: 'right',
       workIcon: '🎬',
-      loungeX: 27.5, loungeY: 74.5,
+      loungeX: 64.0, loungeY: 58.0,
       meetingX: 54.0, meetingY: 28.5,
       moduleUrl: './shorts-generator.html',
       moduleLabel: '실사 영상 제작',
@@ -208,7 +208,7 @@
       homeX: 74.5, homeY: 36.8,
       seatFace: 'right',
       workIcon: '🔍',
-      loungeX: 21.0, loungeY: 70.5,
+      loungeX: 63.0, loungeY: 36.5,
       meetingX: 59.5, meetingY: 28.5,
       moduleUrl: './review.html',
       moduleLabel: '최종 검수 · 발행실',
@@ -232,7 +232,7 @@
 
   let viewMode = 'office'; // 'office' | 'space'
   let bizScope = 'babsang'; // 'babsang' | 'dephos'
-  let activeQuickCmd = 'all_work';
+  let activeQuickCmd = 'rest';
   let selectedId = null;
   let pendingApproval = null;
   let activePanelTab = 'active';
@@ -287,12 +287,12 @@
   // Create live DOM character actors
   const charsLayer = $('#characters-layer');
   const actors = CHARACTER_DEFS.map((def, idx) => {
-    // All 10 team members start cleanly at their dedicated desks (including new 블로그 과장 & 검수 부장 desks!)
-    const startX = def.homeX;
-    const startY = def.homeY;
+    // Honest default: NO fake tasks when idle! Staff rest in lounge until real Firebase job or CEO instruction starts them.
+    const startX = (def.isHub || def.isDev) ? def.homeX : def.loungeX;
+    const startY = (def.isHub || def.isDev) ? def.homeY : def.loungeY;
 
     const el = document.createElement('div');
-    el.className = 'char-node is-working is-seated-working';
+    el.className = 'char-node is-idle';
     el.dataset.id = def.id;
     el.dataset.face = def.seatFace || 'center';
     el.innerHTML = `
@@ -325,8 +325,8 @@
       y: startY,
       targetX: startX,
       targetY: startY,
-      state: 'working',
-      taskText: def.defaultWorkTask,
+      state: 'idle',
+      taskText: def.defaultIdleTask,
       bubble: '',
       bubbleTone: 'info',
       bubbleUntil: 0,
@@ -630,6 +630,17 @@
         const wasIdle = a.state === 'idle';
         setActorState(a, live.state, { x: a.homeX, y: a.homeY, taskText: live.taskText, bubble: live.bubble, tone: live.tone });
         if (wasIdle) emitPulse(getActor('babi'), a, a.dotColor);
+      } else {
+        // No real active job for this staff member -> honestly show idle/resting state!
+        const idleText = a.isDev && workerOnline
+          ? '대기 중 · PC 워커 온라인 (10초 주기 바비 요청 감시 중)'
+          : a.defaultIdleTask;
+        if (a.state !== 'idle' || a.taskText !== idleText) {
+          a.state = 'idle';
+          a.taskText = idleText;
+          a.targetX = a.isDev ? a.homeX : a.loungeX;
+          a.targetY = a.isDev ? a.homeY : a.loungeY;
+        }
       }
     });
 
@@ -657,8 +668,8 @@
     if (activeEl) {
       const blocks = [];
 
-      // 1) Babi-first workflow tracker cards (shows intake -> assignment -> execution -> Babi review -> CEO report)
-      officeTasks.slice(0, 6).forEach(t => {
+      // 1) Babi-first workflow tracker cards (only currently active tasks; completed tasks move to 최근 보고)
+      officeTasks.filter(t => t.stage !== 'reported_to_ceo').slice(0, 6).forEach(t => {
         const sm = stageMeta[t.stage] || stageMeta.received;
         const stepPills = stepNames.map((label, idx) => {
           const done = idx + 1 < sm.step;
@@ -717,7 +728,7 @@
           </div>`);
       });
 
-      activeEl.innerHTML = blocks.join('') || '<p class="text-center text-slate-400 py-6">진행 중인 작업이 없습니다.</p>';
+      activeEl.innerHTML = blocks.join('') || '<div class="rounded-xl bg-white/5 border border-white/10 p-4 text-center flex flex-col gap-1.5"><div class="text-xs font-semibold text-slate-200">현재 진행 중인 업무가 없습니다</div><p class="text-[11px] text-slate-400 leading-relaxed">전 직원이 대기·휴식 중입니다.<br>하단에서 바비에게 지시하면 바로 접수·배정됩니다.</p></div>';
     }
 
     const appEl = $('#panel-approvals');
@@ -1326,23 +1337,24 @@
     actors.forEach((a, idx) => {
       if (a.manualUntil > 0 && animTime >= a.manualUntil) {
         a.manualUntil = 0;
-        if (!a.isHub && a.state !== 'working' && a.state !== 'idle') {
+        if (!a.isHub && a.state !== 'idle') {
           a.state = 'idle';
           a.taskText = a.defaultIdleTask;
-          a.targetX = a.loungeX;
-          a.targetY = a.loungeY;
+          a.targetX = a.isDev ? a.homeX : a.loungeX;
+          a.targetY = a.isDev ? a.homeY : a.loungeY;
           countDirty = true;
+          renderAuxDrawer();
         }
       }
 
-      // Cozy gentle lounge movement when idle
-      if (!a.isHub && a.state === 'idle' && animTime >= a.nextWanderAt) {
-        a.nextWanderAt = animTime + 7 + Math.random() * 8;
-        if (Math.random() < 0.45) {
-          a.targetX = Math.max(13, Math.min(31, a.loungeX + (Math.random() - 0.5) * 6));
-          a.targetY = Math.max(68, Math.min(82, a.loungeY + (Math.random() - 0.5) * 5));
+      // Cozy gentle relaxation wandering around each staff member's rest spot when idle
+      if (!a.isHub && !a.isDev && a.state === 'idle' && animTime >= a.nextWanderAt) {
+        a.nextWanderAt = animTime + 8 + Math.random() * 9;
+        if (Math.random() < 0.42) {
+          a.targetX = Math.max(12, Math.min(72, a.loungeX + (Math.random() - 0.5) * 4.5));
+          a.targetY = Math.max(32, Math.min(84, a.loungeY + (Math.random() - 0.5) * 3.5));
         }
-        if (Math.random() < 0.35) {
+        if (Math.random() < 0.30) {
           a.bubble = IDLE_LINES[idx % IDLE_LINES.length];
           a.bubbleTone = 'info';
           a.bubbleUntil = animTime + 3.4;
@@ -1569,7 +1581,7 @@
   bindEvents();
   updateTopCounts();
   syncLiveWorkspace();
-  pushReport('영상 부장', '바비에게 보고했어요 · 밥상충전소 숏폼 점검 대기 중', 'ok');
+  setTicker('현재 진행 중인 업무 없음 · 총괄 바비가 대표님 지시를 대기 중입니다');
 
   setInterval(() => {
     if (window.RuahWorkspaceSync?.pullCloudToLocal) {
