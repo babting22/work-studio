@@ -225,6 +225,52 @@
                 </div>
               </div>
 
+              <!-- Video Production Style Switcher: Live-Action Drama PPL vs Slideshow -->
+              <div class="p-md rounded bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-sm">
+                <div class="flex flex-wrap items-center justify-between gap-xs">
+                  <div class="flex items-center gap-xs">
+                    <span class="material-symbols-outlined text-title-md text-light-primary" aria-hidden="true">theaters</span>
+                    <span class="font-label text-label-md text-light-on-surface">숏폼 연출 스타일</span>
+                  </div>
+                  <span id="video-style-badge" class="px-sm py-0.5 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm">기존 슬라이드형</span>
+                </div>
+
+                <div role="radiogroup" aria-label="숏폼 연출 스타일 선택" class="grid grid-cols-1 sm:grid-cols-2 gap-xs">
+                  <button type="button" data-video-style="drama" class="video-style-btn flex flex-col items-start gap-0.5 px-md py-sm rounded border border-light-outline-variant bg-light-surface-container-lowest text-left transition-colors duration-state-change">
+                    <span class="font-label text-label-md text-light-on-surface">🎬 드라마·영화 실사형 (PPL)</span>
+                    <span class="font-body text-[11px] text-light-on-surface-variant">6초×4컷(24초) 기승전결 스토리 · PC 워커 풀 실사 렌더링</span>
+                  </button>
+                  <button type="button" data-video-style="slideshow" class="video-style-btn flex flex-col items-start gap-0.5 px-md py-sm rounded border-2 border-light-primary bg-light-surface-container text-left transition-colors duration-state-change">
+                    <span class="font-label text-label-md text-light-primary">📸 기존 상품 소개형 (슬라이드)</span>
+                    <span class="font-body text-[11px] text-light-on-surface-variant">사진 4장 + AI 성우·BGM · 초저비용 즉시 렌더링</span>
+                  </button>
+                </div>
+
+                <!-- Drama Director Controls (visible only in Drama Live-Action Mode) -->
+                <div id="dramaDirectorPanel" class="hidden pt-sm border-t border-light-outline-variant/80 flex flex-col gap-sm">
+                  <div class="grid grid-cols-1 sm:grid-cols-12 gap-sm items-center">
+                    <div class="sm:col-span-6 flex flex-col gap-xs">
+                      <label for="drama-theme" class="font-label text-label-sm text-light-on-surface-variant">드라마 시나리오 테마 (기·승·전·결)</label>
+                      <select id="drama-theme" class="w-full px-sm py-xs rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-label-md focus:outline-none focus:border-light-primary">
+                        <option value="auto" selected>✨ 상품 맞춤 드라마 자동 추천</option>
+                        <option value="healing_home">🌙 퇴근 후 지친 저녁, 따뜻한 집밥 힐링</option>
+                        <option value="family_table">🏡 아이·가족 식탁 공감 미니 드라마</option>
+                        <option value="weekend_brunch">☀️ 주말 오전 감성 홈카페·브런치 영화</option>
+                        <option value="warm_gift">🎁 부모님·소중한 분께 건네는 감동 선물</option>
+                      </select>
+                    </div>
+                    <div class="sm:col-span-6 p-sm rounded bg-light-surface-container-lowest border border-light-outline-variant flex flex-col gap-0.5">
+                      <span class="font-label text-label-sm text-light-primary">⚙️ PC 무인 실사 엔진: Gemini Omni 1.2 Flash</span>
+                      <span class="font-body text-[11px] text-light-on-surface-variant leading-snug">검수실 반영 시 6초×4컷 풀 실사(720p 9:16 + 현장음)로 자동 제작되며, Google 결제 미연동 시 기존 시네마 영상으로 안전 폴백됩니다.</span>
+                    </div>
+                  </div>
+                  <div class="flex flex-col gap-xs">
+                    <label for="drama-character-sheet" class="font-label text-label-sm text-light-on-surface-variant">고정 주인공 · 의상 · 배경 시트 (4컷 일관성 유지)</label>
+                    <textarea id="drama-character-sheet" rows="2" placeholder="예: 30대 초반 한국 여성(베이지 니트, 자연스러운 묶음머리), 따뜻한 노란 저녁 조명의 모던 한국 아파트 우드 주방" class="w-full px-sm py-xs rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-label-md leading-snug resize-y focus:outline-none focus:border-light-primary"></textarea>
+                  </div>
+                </div>
+              </div>
+
               <!-- Duration & Voice -->
               <div class="grid grid-cols-1 md:grid-cols-2 gap-md">
                 <div class="flex flex-col gap-xs">
@@ -425,6 +471,6 @@
   <script src="./assets/archive-hub.js"></script>
   <script src="./assets/sample-images-data.js"></script>
   <script src="./assets/api-settings.js?v=20261221b"></script>
-  <script src="./assets/shorts-generator.js?v=20261221q"></script>
+  <script src="./assets/shorts-generator.js?v=20261228a"></script>
 </body>
 </html>
