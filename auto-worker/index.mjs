@@ -24,7 +24,7 @@ loadEnvFile();
 
 const POLL_MS = 5000;
 const HEARTBEAT_MS = 45000;
-const BABI_ISSUE_POLL_MS = 60000;
+const BABI_ISSUE_POLL_MS = 10000;
 const BABI_INBOX_FILE = path.join(WORKER_DIR, 'babi-inbox.json');
 let isBusy = false;
 let isPolling = false;
@@ -1655,7 +1655,7 @@ async function boot() {
   console.log(' • TikTok        :', ch.tiktok ? '✅ 연결됨' : '⚪ 키 미등록');
   console.log(' • Facebook Reels:', ch.facebook ? '✅ 연결됨' : '⚪ 키 미등록');
   console.log(' • Naver Blog    :', ch.naver_blog ? `✅ 연결됨 (${process.env.NAVER_BLOG_ID})` : '⚪ 최초 로그인 필요 (네이버_최초로그인.bat)');
-  console.log(' • 바비(뮤즈)자동:', isBabiAutoFixEnabled() ? `✅ 무인 안티 자동수정 활성 (60초 감시 → ${process.env.OPENROUTER_AUTOFIX_MODEL || 'anthropic/claude-sonnet-4.6'} 패치·검증·배포·muse-done)` : (process.env.GITHUB_TOKEN ? '🟡 알림 전용 (BABI_AUTO_FIX=false)' : '⚪ GITHUB_TOKEN 미설정'));
+  console.log(' • 바비(뮤즈)자동:', isBabiAutoFixEnabled() ? `✅ 무인 안티 자동수정 활성 (10초 감시 → ${process.env.OPENROUTER_AUTOFIX_MODEL || 'anthropic/claude-sonnet-4.6'} 패치·검증·배포·muse-done)` : (process.env.GITHUB_TOKEN ? '🟡 알림 전용 (BABI_AUTO_FIX=false)' : '⚪ GITHUB_TOKEN 미설정'));
   const srcDirectBoot = getSourcingDirectStatus();
   console.log(' • 소싱 직접연동 :', srcDirectBoot.connected ? `✅ 활성 (${srcDirectBoot.label})` : '⚪ 미설정 (NAVER_HUB_CLIENT_ID/SECRET 입력 시 활성)');
   console.log(' • AI 교차 검수  :', isOpenRouterQaConfigured() ? `✅ OpenRouter(${process.env.OPENROUTER_QA_MODEL || 'openai/gpt-4o'}) 우선 활성화` : (isOpenAiQaConfigured() ? `✅ ChatGPT(${process.env.OPENAI_QA_MODEL || 'gpt-4o'}) + Gemini 무료 자동전환` : (isQaReviewerConfigured() ? '✅ Gemini 무료 교차검수 활성화' : '⚪ 키 미등록')));
