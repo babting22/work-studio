@@ -65,11 +65,11 @@
 
         <div class="flex flex-col gap-md">
           <div class="p-md rounded bg-light-success-container/40 border border-light-primary/30 flex flex-col gap-xs">
-            <span class="font-label text-label-md text-light-primary font-bold">🚀 OpenRouter 통합 키 1개만으로 7개 에이전트 분산 실행!</span>
+            <span class="font-label text-label-md text-light-primary font-bold">🚀 OpenRouter 통합 키 1개만으로 8인 AI 사무실 분산 실행!</span>
             <ul class="font-body text-label-md text-light-on-surface-variant list-disc pl-lg flex flex-col gap-0.5">
-              <li><strong>상세 카피·블로그 작성</strong> → 🟠 Claude Sonnet 4.6</li>
-              <li><strong>상세 디자인·실사 화보</strong> → 🎨 Nano Banana 2.1 / OpenAI Image 2</li>
-              <li><strong>숏츠 대본·최종 교차검수</strong> → 🟢 ChatGPT GPT-4o · <strong>리서치/총괄</strong> → 🔵 Gemini 3.8 Flash</li>
+              <li><strong>대리(낮은 엔진)</strong>: 🔍 리서치 대리 → 🔵 Gemini 3.8 Flash (OCR·단순분류)</li>
+              <li><strong>과장(중간 모델)</strong>: 📦 소싱·✍️ 상세·📝 블로그 과장(Claude/중간) · 🎨 디자인 과장(Nano Banana) · 🎬 영상 과장(대본)</li>
+              <li><strong>부장(높은/전용)</strong>: 🎥 영상 부장(Gemini Veo) · 🛡️ 검수 부장(ChatGPT 상위 모델)</li>
             </ul>
           </div>
 
