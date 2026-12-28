@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>상세페이지 기반 숏츠 영상 자동 제작 — 루아에프앤비 업무자동화</title>
+  <title>영상 에이전트 (숏츠 · 롱폼 자동 제작) — 루아에프앤비 업무자동화</title>
   <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
   <script src="./assets/tailwind-config.js"></script>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&family=Red+Hat+Display:wght@600;700&family=Source+Code+Pro:wght@500;600&display=swap" rel="stylesheet">
@@ -109,12 +109,12 @@
         <header class="flex flex-col xl:flex-row xl:items-end justify-between gap-lg">
           <div class="flex flex-col gap-xs">
             <div class="flex flex-wrap items-center gap-sm">
-              <span class="px-md py-xs rounded-full bg-light-surface-container text-light-primary font-label text-label-md">유튜브 숏츠 · 릴스 · 클립 자동화</span>
+              <span class="px-md py-xs rounded-full bg-light-surface-container text-light-primary font-label text-label-md">영상 과장(대본) · 영상 부장(Gemini Veo)</span>
               <span id="shorts-status-text" class="font-mono text-mono-md text-light-on-surface-variant tabular-nums">STEP 04 · 상세페이지 연동</span>
             </div>
-            <h1 class="font-headline text-headline-lg text-light-on-surface text-balance">숏츠 · 클립 영상 자동 제작 스튜디오</h1>
+            <h1 class="font-headline text-headline-lg text-light-on-surface text-balance">영상 에이전트 (숏츠 · 롱폼 자동 제작)</h1>
             <p class="font-body text-body-md text-light-on-surface-variant text-pretty">
-              상세페이지 연동 상품 숏폼은 물론, 맛집·여행·건강·살림 같은 독립 주제 9:16 숏츠·네이버 클립 영상과 자막을 자동 제작합니다.
+              30초·45초 숏츠부터 3분·5분 롱폼까지 제작합니다. 시나리오·대본은 <strong>영상 과장(ChatGPT/Claude)</strong>, 실제 영상 생성은 <strong>영상 부장(Gemini Veo)</strong>이 담당합니다.
             </p>
           </div>
 
@@ -265,8 +265,8 @@
                       </select>
                     </div>
                     <div class="sm:col-span-6 p-sm rounded bg-light-surface-container-lowest border border-light-outline-variant flex flex-col gap-0.5">
-                      <span class="font-label text-label-sm text-light-primary">⚙️ PC 무인 실사 엔진: Gemini Omni 1.2 Flash</span>
-                      <span class="font-body text-[11px] text-light-on-surface-variant leading-snug">검수실 반영 시 6초×4컷 풀 실사(720p 9:16 + 현장음)로 자동 제작되며, Google 결제 미연동 시 기존 시네마 영상으로 안전 폴백됩니다.</span>
+                      <span class="font-label text-label-sm text-light-primary">🎥 영상 부장 엔진: Gemini Veo / Omni 1.2</span>
+                      <span class="font-body text-[11px] text-light-on-surface-variant leading-snug">영상 과장이 기·승·전·결 대본을 쓰고, 영상 부장이 Gemini Veo로 실사 영상을 생성합니다(미연동 시 시네마 영상 안전 폴백).</span>
                     </div>
                   </div>
                   <div class="flex flex-col gap-xs">
@@ -276,13 +276,30 @@
                 </div>
               </div>
 
+              <!-- Commission Channel Distinction (밥상충전소 vs 외부 제휴 De Phos) -->
+              <div class="p-md rounded bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-xs">
+                <div class="flex flex-wrap items-center justify-between gap-xs">
+                  <span class="font-label text-label-md text-light-on-surface">수수료 · 채널 구분 (필수)</span>
+                  <span id="commission-badge" class="px-sm py-0.5 rounded-full bg-light-success-container text-light-on-success-container font-label text-label-sm">밥상충전소 자사 상품 (기본)</span>
+                </div>
+                <div class="flex flex-wrap gap-xs">
+                  <button type="button" data-commission="babsang" class="commission-chip px-md py-xs rounded-full bg-light-primary text-light-on-primary font-label text-label-sm transition-colors duration-state-change">🍚 밥상충전소 상품 영상 (우선 생성)</button>
+                  <button type="button" data-commission="dephos" class="commission-chip px-md py-xs rounded-full bg-light-surface-container-lowest text-light-on-surface-variant border border-light-outline-variant font-label text-label-sm transition-colors duration-state-change">💎 외부 제휴 상품 (De Phos · 수수료 수령)</button>
+                </div>
+                <p id="commission-notice-text" class="font-body text-[11.5px] text-light-on-surface-variant">
+                  밥상충전소 상품 영상을 우선 생성합니다. 외부 수수료 홍보 영상은 De Phos로 구분되며, De Phos 전용 웹페이지는 추후 대표님·바비·안티가 별도 구성 예정입니다.
+                </p>
+              </div>
+
               <!-- Duration & Voice -->
               <div class="grid grid-cols-1 md:grid-cols-2 gap-md">
                 <div class="flex flex-col gap-xs">
-                  <span class="font-label text-label-md text-light-on-surface-variant">영상 길이 (기본 30초 · 자막 길이에 맞춰 자동 조정)</span>
+                  <span class="font-label text-label-md text-light-on-surface-variant">영상 포맷 · 길이 (숏츠 30·45초 / 롱폼 3·5분)</span>
                   <div class="flex flex-wrap gap-xs">
-                    <button type="button" data-dur="30" class="dur-chip px-md py-xs rounded-full bg-light-primary text-light-on-primary font-label text-label-md tabular-nums transition-colors duration-state-change">30초 스토리 (기본)</button>
+                    <button type="button" data-dur="30" class="dur-chip px-md py-xs rounded-full bg-light-primary text-light-on-primary font-label text-label-md tabular-nums transition-colors duration-state-change">30초 숏츠 (기본)</button>
                     <button type="button" data-dur="45" class="dur-chip px-md py-xs rounded-full bg-light-surface-container-low text-light-on-surface-variant border border-light-outline-variant font-label text-label-md tabular-nums transition-colors duration-state-change">45초 레시피</button>
+                    <button type="button" data-dur="180" class="dur-chip px-md py-xs rounded-full bg-light-surface-container-low text-light-on-surface-variant border border-light-outline-variant font-label text-label-md tabular-nums transition-colors duration-state-change">3분 롱폼</button>
+                    <button type="button" data-dur="300" class="dur-chip px-md py-xs rounded-full bg-light-surface-container-low text-light-on-surface-variant border border-light-outline-variant font-label text-label-md tabular-nums transition-colors duration-state-change">5분 롱폼</button>
                   </div>
                 </div>
 
