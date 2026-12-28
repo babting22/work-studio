@@ -23,8 +23,10 @@
       defaultWorkTask: '대표님 지시 접수 · 8인 팀원 업무 배정 조율 중',
       defaultIdleTask: '대기 중 · 중앙 콘솔에서 대표님 지시 대기 중',
       dotColor: '#facc15',
-      homeX: 50.0, homeY: 50.5,
-      loungeX: 50.0, loungeY: 50.5,
+      homeX: 48.5, homeY: 46.8,
+      seatFace: 'center',
+      workIcon: '✨',
+      loungeX: 48.5, loungeY: 46.8,
       meetingX: 50.0, meetingY: 44.0,
       moduleUrl: './review.html',
       moduleLabel: '관제·검수실',
@@ -42,7 +44,9 @@
       defaultWorkTask: 'PC 무인 워커·5채널 자동 발행 파이프라인 점검 중',
       defaultIdleTask: '대기 중 · 개발실에서 다음 코드 요청 대기 중',
       dotColor: '#38bdf8',
-      homeX: 50.0, homeY: 77.5,
+      homeX: 50.0, homeY: 81.2,
+      seatFace: 'center',
+      workIcon: '⚙️',
       loungeX: 46.5, loungeY: 78.5,
       meetingX: 45.0, meetingY: 58.0,
       moduleUrl: './review.html',
@@ -61,7 +65,9 @@
       defaultWorkTask: '제철 상품 키워드·경쟁사 리뷰 OCR 분석 중',
       defaultIdleTask: '대기 중 · 라운지에서 휴식 중',
       dotColor: '#facc15',
-      homeX: 22.5, homeY: 42.5,
+      homeX: 23.4, homeY: 43.2,
+      seatFace: 'left',
+      workIcon: '🔎',
       loungeX: 22.0, loungeY: 74.5,
       meetingX: 39.5, meetingY: 36.5,
       moduleUrl: './detail-builder.html',
@@ -79,7 +85,9 @@
       defaultWorkTask: '제철 농수산물 입점 후보 10곳 조건 검증 중',
       defaultIdleTask: '대기 중 · 라운지에서 휴식 중',
       dotColor: '#34d399',
-      homeX: 34.0, homeY: 31.5,
+      homeX: 35.0, homeY: 32.5,
+      seatFace: 'left',
+      workIcon: '📦',
       loungeX: 25.0, loungeY: 71.0,
       meetingX: 45.0, meetingY: 30.5,
       moduleUrl: './sourcing.html',
@@ -97,7 +105,9 @@
       defaultWorkTask: '신상품 상세페이지 8섹션 카피·FAQ 초안 작성 중',
       defaultIdleTask: '대기 중 · 라운지에서 휴식 중',
       dotColor: '#4ade80',
-      homeX: 80.5, homeY: 50.5,
+      homeX: 79.8, homeY: 51.8,
+      seatFace: 'right',
+      workIcon: '⌨️',
       loungeX: 19.0, loungeY: 78.5,
       meetingX: 60.5, meetingY: 36.5,
       moduleUrl: './detail-builder.html',
@@ -115,7 +125,9 @@
       defaultWorkTask: '상세페이지 실사 화보 3장·누끼 합성 제작 중',
       defaultIdleTask: '대기 중 · 라운지에서 휴식 중',
       dotColor: '#2dd4bf',
-      homeX: 76.5, homeY: 63.5,
+      homeX: 74.8, homeY: 64.5,
+      seatFace: 'right',
+      workIcon: '🎨',
       loungeX: 14.5, loungeY: 76.5,
       meetingX: 63.5, meetingY: 46.0,
       moduleUrl: './detail-builder.html',
@@ -133,7 +145,9 @@
       defaultWorkTask: '네이버 SEO 블로그 원고·스튜디오카드 초안 작성 중',
       defaultIdleTask: '대기 중 · 라운지에서 휴식 중',
       dotColor: '#60a5fa',
-      homeX: 22.0, homeY: 57.5,
+      homeX: 23.0, homeY: 58.2,
+      seatFace: 'left',
+      workIcon: '📝',
       loungeX: 16.0, loungeY: 72.5,
       meetingX: 38.5, meetingY: 48.0,
       moduleUrl: './blog-generator.html',
@@ -151,7 +165,9 @@
       defaultWorkTask: '숏츠·롱폼 시나리오·내레이션 대본 구성 중',
       defaultIdleTask: '대기 중 · 라운지에서 휴식 중',
       dotColor: '#60a5fa',
-      homeX: 35.5, homeY: 72.0,
+      homeX: 36.8, homeY: 73.0,
+      seatFace: 'left',
+      workIcon: '✍️',
       loungeX: 24.5, loungeY: 78.5,
       meetingX: 43.0, meetingY: 58.5,
       moduleUrl: './shorts-generator.html',
@@ -169,7 +185,9 @@
       defaultWorkTask: '밥상충전소 홍보 영상 렌더링·오디오 믹싱 중',
       defaultIdleTask: '대기 중 · 라운지에서 휴식 중',
       dotColor: '#f472b6',
-      homeX: 64.5, homeY: 73.5,
+      homeX: 63.2, homeY: 74.8,
+      seatFace: 'right',
+      workIcon: '🎬',
       loungeX: 27.5, loungeY: 74.5,
       meetingX: 54.0, meetingY: 28.5,
       moduleUrl: './shorts-generator.html',
@@ -187,7 +205,9 @@
       defaultWorkTask: '상세·블로그·영상 교차 검수 및 발행 품질 확인 중',
       defaultIdleTask: '대기 중 · 라운지에서 휴식 중',
       dotColor: '#f472b6',
-      homeX: 75.5, homeY: 35.0,
+      homeX: 74.5, homeY: 36.8,
+      seatFace: 'right',
+      workIcon: '🔍',
       loungeX: 21.0, loungeY: 70.5,
       meetingX: 59.5, meetingY: 28.5,
       moduleUrl: './review.html',
@@ -272,12 +292,19 @@
     const startY = def.homeY;
 
     const el = document.createElement('div');
-    el.className = 'char-node is-working';
+    el.className = 'char-node is-working is-seated-working';
     el.dataset.id = def.id;
+    el.dataset.face = def.seatFace || 'center';
     el.innerHTML = `
       <div class="char-sprite-wrap">
         <div class="char-bubble hidden"></div>
-        <img class="char-img" src="${def.sprite}" alt="${def.fullName}" draggable="false">
+        <div class="char-seat-box">
+          <img class="char-img" src="${def.sprite}" alt="${def.fullName}" draggable="false">
+          <span class="char-work-fx" aria-hidden="true">
+            <span>${def.workIcon || '⌨️'}</span>
+            <span class="typing-dots"><i></i><i></i><i></i></span>
+          </span>
+        </div>
         <span class="char-nametag">
           <span class="char-dot w-2 h-2 rounded-full" style="background:${def.dotColor};"></span>
           <span>${def.name}</span>
@@ -1338,11 +1365,17 @@
       if (wasWalking !== a.isWalking) countDirty = true;
 
       // Update DOM transform & depth-sort z-index by Y position!
+      const atHomeDesk = Math.hypot(a.x - a.homeX, a.y - a.homeY) < 2.2;
+      const seatedWorking = !a.isWalking && a.state === 'working' && atHomeDesk;
+      const seatedLounge = !a.isWalking && a.state === 'idle' && !a.isHub && a.x < 34 && a.y > 65;
+
       a.el.style.left = `${a.x.toFixed(2)}%`;
       a.el.style.top = `${a.y.toFixed(2)}%`;
       a.el.style.zIndex = String(Math.round(a.y));
       a.el.classList.toggle('is-walking', a.isWalking);
       a.el.classList.toggle('is-working', a.state === 'working');
+      a.el.classList.toggle('is-seated-working', seatedWorking);
+      a.el.classList.toggle('is-seated-lounge', seatedLounge);
       a.el.classList.toggle('is-idle', a.state === 'idle');
       a.el.classList.toggle('is-blocked', a.state === 'blocked');
 
