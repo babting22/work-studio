@@ -18,6 +18,7 @@ import { isTikTokConfigured, publishToTikTok } from './publishers/tiktok.mjs';
 import { isNaverBlogConnected, publishToNaverBlog } from './publishers/naver-blog.mjs';
 import { isOpenRouterQaConfigured, isOpenAiQaConfigured, isQaReviewerConfigured, reviewProductionWithChatGPT } from './lib/qa-reviewer.mjs';
 import { isBabiAutoFixEnabled, autoFixBabiIssue } from './lib/babi-auto-fixer.mjs';
+import { getSourcingDirectStatus, runLiveSourcingResearch } from './lib/sourcing-collector.mjs';
 
 loadEnvFile();
 
@@ -32,13 +33,16 @@ let lastHeartbeatAt = 0;
 let lastBabiIssuePollAt = 0;
 
 function getChannelConfigStatus() {
+  const srcDirect = getSourcingDirectStatus();
   return {
     youtube: isYouTubeConfigured(),
     instagram: isInstagramConfigured(),
     tiktok: isTikTokConfigured(),
     facebook: isFacebookConfigured(),
     naver_blog: isNaverBlogConnected(),
-    openai_qa: isQaReviewerConfigured()
+    openai_qa: isQaReviewerConfigured(),
+    sourcing_direct: srcDirect.connected,
+    sourcing_sources: srcDirect.label
   };
 }
 
@@ -1277,6 +1281,48 @@ async function processCleanupQueue(meta) {
   }
 }
 
+async function processSourcingJob(job) {
+  console.log(`\n🔎 [소싱 실시간 API 수집 시작] 키워드="${job.keyword || '제철 상위 5개'}" (최근 ${job.periodDays || 15}일)`);
+  const updateJob = async (patch) => {
+    await updateMeta(m => {
+      if (!Array.isArray(m.sourcingJobs)) m.sourcingJobs = [];
+      const t = m.sourcingJobs.find(x => x.id === job.id);
+      if (t) {
+        Object.assign(t, patch, { updatedAt: new Date().toISOString(), updatedLabel: kstLabel() });
+      }
+      return m;
+    }, 'Ruah PC Worker (소싱 실시간 수집)').catch(() => {});
+  };
+
+  try {
+    await updateJob({ status: 'running', progressText: 'NAVER API HUB · YouTube 실시간 지표 수집 시작…' });
+    const res = await runLiveSourcingResearch({
+      keyword: job.keyword || '',
+      periodDays: Number(job.periodDays) || 15,
+      channels: Array.isArray(job.channels) ? job.channels : [],
+      onProgress: async msg => {
+        console.log(`   • [소싱 수집] ${msg}`);
+        await updateJob({ progressText: msg });
+      }
+    });
+
+    await updateJob({
+      status: 'done',
+      progressText: `수집 완료 (${res.usedChannels.join(', ')}) — 상품 ${res.products.length}건 · 업체 ${res.suppliers.length}곳 · SNS ${res.snsRecords.length}건`,
+      result: res
+    });
+    console.log(`✅ [소싱 실시간 수집 완료] 상품 ${res.products.length}건, 업체 ${res.suppliers.length}곳, SNS ${res.snsRecords.length}건`);
+  } catch (err) {
+    const errMsg = String(err?.message || err).slice(0, 240);
+    console.error(`❌ [소싱 실시간 수집 실패]: ${errMsg}`);
+    await updateJob({
+      status: 'error',
+      progressText: `실시간 수집 오류: ${errMsg}`,
+      error: errMsg
+    });
+  }
+}
+
 async function pollOnce() {
   if (isBusy || isPolling) return;
   isPolling = true;
@@ -1284,6 +1330,7 @@ async function pollOnce() {
     const meta = await readMeta();
     const hasPendingAction =
       (meta.reviewQueue || []).some(r => r.status === 'approved' || r.status === 'rebuilding_shorts') ||
+      (meta.sourcingJobs || []).some(j => j.status === 'queued') ||
       (meta.autoJobs || []).some(j => j.status === 'queued');
     if (!hasPendingAction) {
       await sendHeartbeat(false);
@@ -1413,6 +1460,20 @@ async function pollOnce() {
     try {
       await sendHeartbeat(true);
       await processApprovedPublish(approvedItem);
+    } finally {
+      isBusy = false;
+      await sendHeartbeat(true);
+    }
+    return;
+  }
+
+  // Priority 1.5: Live sourcing research jobs from sourcing.html (NAVER API HUB + YouTube)
+  const sourcingJob = (meta.sourcingJobs || []).find(j => j.status === 'queued');
+  if (sourcingJob) {
+    isBusy = true;
+    try {
+      await sendHeartbeat(true);
+      await processSourcingJob(sourcingJob);
     } finally {
       isBusy = false;
       await sendHeartbeat(true);
@@ -1572,6 +1633,8 @@ async function boot() {
   console.log(' • Facebook Reels:', ch.facebook ? '✅ 연결됨' : '⚪ 키 미등록');
   console.log(' • Naver Blog    :', ch.naver_blog ? `✅ 연결됨 (${process.env.NAVER_BLOG_ID})` : '⚪ 최초 로그인 필요 (네이버_최초로그인.bat)');
   console.log(' • 바비(뮤즈)자동:', isBabiAutoFixEnabled() ? `✅ 무인 안티 자동수정 활성 (60초 감시 → ${process.env.OPENROUTER_AUTOFIX_MODEL || 'anthropic/claude-sonnet-4.6'} 패치·검증·배포·muse-done)` : (process.env.GITHUB_TOKEN ? '🟡 알림 전용 (BABI_AUTO_FIX=false)' : '⚪ GITHUB_TOKEN 미설정'));
+  const srcDirectBoot = getSourcingDirectStatus();
+  console.log(' • 소싱 직접연동 :', srcDirectBoot.connected ? `✅ 활성 (${srcDirectBoot.label})` : '⚪ 미설정 (NAVER_HUB_CLIENT_ID/SECRET 입력 시 활성)');
   console.log(' • AI 교차 검수  :', isOpenRouterQaConfigured() ? `✅ OpenRouter(${process.env.OPENROUTER_QA_MODEL || 'openai/gpt-4o'}) 우선 활성화` : (isOpenAiQaConfigured() ? `✅ ChatGPT(${process.env.OPENAI_QA_MODEL || 'gpt-4o'}) + Gemini 무료 자동전환` : (isQaReviewerConfigured() ? '✅ Gemini 무료 교차검수 활성화' : '⚪ 키 미등록')));
   console.log(' • 대기 중… (5초마다 Firebase 작업 큐 확인 · 종료하려면 Ctrl+C)');
   console.log('==================================================================\n');
