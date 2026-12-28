@@ -121,15 +121,86 @@
   function save() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) { toast('저장 실패: ' + e.message); } }
 
   /* --- 주간 조사 공용 데이터 병합 (assets/sourcing-data.js) ---
-   * version 이 appliedResearchVersion 보다 클 때만 병합하므로 멱등하다.
-   * 운영자 입력 필드(상태/메모/점수/순위/고정/이메일 초안)는 보존하고,
-   * 조사 필드는 비어 있지 않은 값만 덮어쓴다. */
+   * version 이 appliedResearchVersion 보다 크거나 병합 스키마가 올라갔을 때 병합한다(멱등).
+   * - 초기 예시 후보와 주간 조사 상품·업체의 중복을 제거해 조사 기준 ID로 통합한다.
+   * - 주간 조사 순위(rank/prevRank/note/metrics/evidence/sources)는 최신 조사 데이터로 갱신한다.
+   * - 운영자 입력 필드(상태/메모/점수/고정/이메일 초안/발송 이력/직접 확인 공급조건)는 보존한다. */
+  var MERGE_SCHEMA_VERSION = 2;
   var OPERATOR_VENDOR_FIELDS = ['stage', 'proposalStatus', 'memo', 'scores', 'rankOrder', 'emailDraft', 'emailSentAt', 'lastEmailError'];
   function isFilled(v) {
     if (v == null || v === '') return false;
     if (Array.isArray(v)) return v.length > 0;
     if (typeof v === 'object') return Object.keys(v).some(function (k) { return isFilled(v[k]); });
     return true;
+  }
+  function normalizeProductKey(name) {
+    return String(name || '')
+      .replace(/\([^)]*\)/g, '')
+      .replace(/\[[^\]]*\]/g, '')
+      .replace(/(국내산|국산|제주|포항|구룡포|통영|해남|상주|영덕|여주|꿀|생|햇|친환경|유기농|무농약|조생|타이벡|반건시|건시|선물세트)/g, '')
+      .replace(/[\s·•\-_/,.]+/g, '')
+      .toLowerCase()
+      .trim();
+  }
+  function normalizeCompanyKey(name) {
+    var primary = String(name || '').split(/[·/|]/)[0];
+    return primary
+      .replace(/\(주\)|㈜|주식회사|농업회사법인|영농조합법인|어업회사법인|유한회사|조합공동사업법인/g, '')
+      .replace(/[\s·•\-_/,.()]+/g, '')
+      .toLowerCase()
+      .trim();
+  }
+  function normalizeEmailKey(email) {
+    return String(email || '').trim().toLowerCase();
+  }
+  function isSameVendorEntity(a, b) {
+    if (!a || !b) return false;
+    if (a.id && b.id && a.id === b.id) return true;
+    var ka = normalizeCompanyKey(a.company);
+    var kb = normalizeCompanyKey(b.company);
+    if (ka && kb && ka === kb) return true;
+    var ea = normalizeEmailKey(a.contact && a.contact.email);
+    var eb = normalizeEmailKey(b.contact && b.contact.email);
+    if (ea && eb && ea === eb) return true;
+    return false;
+  }
+  function preserveOperatorVendorData(target, dup) {
+    if (!target || !dup || target === dup) return;
+    if ((!target.stage || target.stage === '추가 조사 필요') && dup.stage && dup.stage !== '추가 조사 필요') target.stage = dup.stage;
+    if ((!target.proposalStatus || target.proposalStatus === '조사 중') && dup.proposalStatus && dup.proposalStatus !== '조사 중') target.proposalStatus = dup.proposalStatus;
+    if (!target.memo && dup.memo) target.memo = dup.memo;
+    if (!target.emailSentAt && dup.emailSentAt) target.emailSentAt = dup.emailSentAt;
+    if (!target.lastEmailError && dup.lastEmailError) target.lastEmailError = dup.lastEmailError;
+    if (dup.emailDraft && (dup.emailDraft.subject || dup.emailDraft.body) && !(target.emailDraft && (target.emailDraft.subject || target.emailDraft.body))) {
+      target.emailDraft = dup.emailDraft;
+    }
+    if (dup.scores && typeof dup.scores === 'object') {
+      target.scores = target.scores || emptyScores();
+      Object.keys(dup.scores).forEach(function (k) {
+        var cur = target.scores[k];
+        var d = dup.scores[k];
+        if (d && (d.score != null && d.score !== '' || d.basis) && (!cur || (cur.score == null || cur.score === '') && !cur.basis)) {
+          target.scores[k] = d;
+        }
+      });
+    }
+    if (dup.supply && typeof dup.supply === 'object') {
+      target.supply = target.supply || emptySupply();
+      Object.keys(dup.supply).forEach(function (k) {
+        var cur = target.supply[k];
+        var d = dup.supply[k];
+        var curFilled = cur && (cur.value || (cur.status && cur.status !== '문의 필요'));
+        var dupFilled = d && (d.value || (d.status && d.status !== '문의 필요'));
+        if (!curFilled && dupFilled) target.supply[k] = d;
+      });
+    }
+    if (dup.rankOrder && (!target.rankOrder || dup.rankOrder < target.rankOrder)) {
+      target.rankOrder = dup.rankOrder;
+    }
+    if (dup.producerConfirmed) target.producerConfirmed = true;
+    if (target.verifyStatus === '재검증 필요' && dup.verifyStatus && dup.verifyStatus !== '재검증 필요') {
+      target.verifyStatus = dup.verifyStatus;
+    }
   }
   function mergeResearchFields(target, incoming, preserve) {
     Object.keys(incoming || {}).forEach(function (k) {
@@ -156,25 +227,72 @@
   }
   function mergeResearch(st, research) {
     if (!research || typeof research.version !== 'number') return false;
-    if (research.version <= (st.appliedResearchVersion || 0)) return false;
+    var needVersionMerge = research.version > (st.appliedResearchVersion || 0);
+    var needSchemaCleanup = (st.appliedMergeSchemaVersion || 0) < MERGE_SCHEMA_VERSION;
+    if (!needVersionMerge && !needSchemaCleanup) return false;
     st.products = Array.isArray(st.products) ? st.products : [];
     st.vendors = Array.isArray(st.vendors) ? st.vendors : [];
     st.runs = Array.isArray(st.runs) ? st.runs : [];
+    st.selectedVendorIds = Array.isArray(st.selectedVendorIds) ? st.selectedVendorIds : [];
 
-    (research.products || []).forEach(function (p) {
+    var researchProdIds = {};
+    (research.products || []).forEach(function (p, pIdx) {
       if (!p || !p.id) return;
-      var cur = st.products.find(function (x) { return x.id === p.id; });
-      if (!cur) {
-        st.products.push(Object.assign({ pinned: false, provisional: true, prevRank: null, note: '' }, p));
+      researchProdIds[p.id] = true;
+      var pKey = normalizeProductKey(p.name);
+      var matches = st.products.filter(function (x) {
+        if (!x) return false;
+        if (x.id === p.id) return true;
+        var xKey = normalizeProductKey(x.name);
+        return Boolean(pKey && xKey && xKey === pKey);
+      });
+      var pinned = matches.some(function (m) { return Boolean(m.pinned); });
+      var exact = matches.find(function (m) { return m.id === p.id; });
+      var legacy = matches.find(function (m) { return m.id !== p.id; });
+      var prevRankFromCur = (exact && exact.rank != null && exact.rank !== p.rank && exact.rank >= 1)
+        ? exact.rank
+        : (legacy && legacy.rank != null && legacy.rank >= 1 ? legacy.rank : null);
+      var target = exact || legacy;
+
+      if (!target) {
+        target = Object.assign({ pinned: false, provisional: true, prevRank: null, note: '' }, p);
+        target.rank = p.rank != null ? p.rank : (pIdx + 1);
+        st.products.push(target);
       } else {
-        if (p.rank != null && cur.rank != null && p.rank !== cur.rank) cur.prevRank = cur.rank;
-        mergeResearchFields(cur, p, ['pinned', 'rank', 'note']);
+        target.id = p.id;
+        target.pinned = pinned;
+        // 순위(rank)와 주간 조사 근거(note/metrics/evidence/sources)는 최신 조사 데이터로 갱신
+        mergeResearchFields(target, p, ['pinned', 'prevRank']);
+        if (p.rank != null) target.rank = p.rank;
+        if (p.prevRank !== undefined) target.prevRank = p.prevRank;
+        else if (prevRankFromCur != null && prevRankFromCur !== target.rank) target.prevRank = prevRankFromCur;
+        if (p.provisional !== undefined) target.provisional = p.provisional;
+        // 같은 품목의 초기 예시/중복 항목 제거
+        st.products = st.products.filter(function (x) {
+          return x === target || matches.indexOf(x) < 0;
+        });
       }
     });
+
+    // 이번 주간 조사 순위에 포함되지 않은 초기 예시·이전 후보는 상위 5 아래로 정렬되도록 순위 보정
+    if (Object.keys(researchProdIds).length > 0) {
+      var offRank = 101;
+      st.products.forEach(function (x) {
+        if (!x || researchProdIds[x.id]) return;
+        if (x.rank == null || x.rank < 100) {
+          x.rank = offRank++;
+        }
+      });
+    }
+
     (research.suppliers || []).forEach(function (s) {
       if (!s || !s.id) return;
-      var cur = st.vendors.find(function (x) { return x.id === s.id; });
-      if (!cur) {
+      var matches = st.vendors.filter(function (x) { return isSameVendorEntity(x, s); });
+      var exact = matches.find(function (m) { return m.id === s.id; });
+      var legacy = matches.find(function (m) { return m.id !== s.id; });
+      var target = exact || legacy;
+
+      if (!target) {
         var fresh = seedVendor(s.productName || '', s.company || '', s.region || '', '', '', [], []);
         fresh.id = s.id;
         fresh.rankOrder = st.vendors.length + 1;
@@ -182,13 +300,41 @@
         mergeSupply(fresh, s.supply);
         st.vendors.push(fresh);
       } else {
-        mergeResearchFields(cur, s, OPERATOR_VENDOR_FIELDS.concat(['supply']));
-        mergeSupply(cur, s.supply);
+        matches.forEach(function (dup) {
+          if (dup !== target) {
+            preserveOperatorVendorData(target, dup);
+            // 체크박스 선택 상태도 통합된 ID로 유지
+            st.selectedVendorIds = st.selectedVendorIds.map(function (sid) {
+              return sid === dup.id ? s.id : sid;
+            });
+          }
+        });
+        if (target.id !== s.id) {
+          st.selectedVendorIds = st.selectedVendorIds.map(function (sid) {
+            return sid === target.id ? s.id : sid;
+          });
+          target.id = s.id;
+        }
+        mergeResearchFields(target, s, OPERATOR_VENDOR_FIELDS.concat(['supply']));
+        mergeSupply(target, s.supply);
+        st.vendors = st.vendors.filter(function (x) {
+          return x === target || matches.indexOf(x) < 0;
+        });
       }
     });
+
+    // 업체 순번 정리 (1..N 연속 유지, 운영자 rankOrder 순서 보존)
+    st.vendors.slice().sort(function (a, b) {
+      return (a.rankOrder || 999) - (b.rankOrder || 999);
+    }).forEach(function (v, idx) {
+      v.rankOrder = idx + 1;
+    });
+
     (research.runs || []).forEach(function (r) {
       if (!r || !r.id) return;
-      if (!st.runs.some(function (x) { return x.id === r.id; })) st.runs.push(r);
+      var existingRun = st.runs.find(function (x) { return x.id === r.id; });
+      if (!existingRun) st.runs.push(r);
+      else Object.assign(existingRun, r);
     });
     if (research.researchedAt) {
       st.lastWeeklyResearchAt = research.researchedAt;
@@ -197,6 +343,7 @@
     if (research.periodDays) st.researchPeriodDays = research.periodDays;
     st.researchNotes = research.notes || '';
     st.appliedResearchVersion = research.version;
+    st.appliedMergeSchemaVersion = MERGE_SCHEMA_VERSION;
     return true;
   }
   try { mergeResearch(state, window.RUAH_SOURCING_RESEARCH); } catch (e) { /* 병합 실패 시 기존 데이터 유지 */ }
