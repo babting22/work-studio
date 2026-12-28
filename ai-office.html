@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI 에이전트 사무실 — 밥상충전소 우주 관제실</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script src="./assets/tailwind-config.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&family=Red+Hat+Display:wght@600;700&family=Source+Code+Pro:wght@500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <link rel="stylesheet" href="./assets/styles.css">
+  <style>
+    html, body { height: 100%; overflow: hidden; background: #050914; color: #e6f0ff; }
+    .neon-glass {
+      background: rgba(10, 18, 36, 0.76);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(94, 234, 212, 0.22);
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
+    }
+    .neon-border-emerald { border-color: rgba(52, 211, 153, 0.35); }
+    .neon-border-violet { border-color: rgba(167, 139, 250, 0.4); }
+    .office-scroll::-webkit-scrollbar { width: 5px; }
+    .office-scroll::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.3); }
+    .office-scroll::-webkit-scrollbar-thumb { background: rgba(94, 234, 212, 0.35); border-radius: 9999px; }
+    @keyframes pulseRing {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.55); }
+      50% { box-shadow: 0 0 0 6px rgba(52, 211, 153, 0); }
+    }
+    .live-dot { animation: pulseRing 2s infinite; }
+  </style>
+</head>
+<body class="font-body antialiased select-none">
+  <div class="h-screen w-screen flex overflow-hidden relative bg-[#050914]">
+
+    <!-- Compact Collapsible Left Navigation Rail -->
+    <aside id="office-sidebar" class="hidden lg:flex w-56 shrink-0 z-30 flex-col justify-between p-4 bg-[#070d1c]/95 border-r border-cyan-400/15 backdrop-blur-md">
+      <div class="flex flex-col gap-5">
+        <div class="flex items-center gap-3 px-1">
+          <div class="w-9 h-9 rounded-lg bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">rocket_launch</span>
+          </div>
+          <div class="flex flex-col min-w-0">
+            <span class="font-title text-sm font-bold text-slate-100 truncate">밥상충전소</span>
+            <span class="font-label text-[11px] text-cyan-300/80 truncate">AI 우주 관제 사무실</span>
+          </div>
+        </div>
+
+        <nav aria-label="업무 자동화 메뉴" class="flex flex-col gap-1">
+          <span class="px-2 py-1 font-label text-[11px] text-slate-400">업무 자동화 모듈</span>
+          <a href="./ai-office.html" aria-current="page" class="flex items-center gap-2.5 px-3 py-2 rounded-lg bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 font-label text-xs font-semibold">
+            <span class="material-symbols-outlined text-[18px]" style="font-variation-settings:'FILL' 1;" aria-hidden="true">hub</span>
+            <span class="truncate">AI 에이전트 사무실</span>
+          </a>
+          <a href="./index.html" class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-slate-300 hover:bg-white/5 hover:text-white font-label text-xs transition-colors">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">account_balance_wallet</span>
+            <span class="truncate">정산 예정 대시보드</span>
+          </a>
+          <a href="./detail-builder.html" class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-slate-300 hover:bg-white/5 hover:text-white font-label text-xs transition-colors">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">auto_awesome_mosaic</span>
+            <span class="truncate">상세페이지 자동 구성</span>
+          </a>
+          <a href="./blog-generator.html" class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-slate-300 hover:bg-white/5 hover:text-white font-label text-xs transition-colors">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">article</span>
+            <span class="truncate">네이버 블로그 생성</span>
+          </a>
+          <a href="./shorts-generator.html" class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-slate-300 hover:bg-white/5 hover:text-white font-label text-xs transition-colors">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">movie</span>
+            <span class="truncate">영상 자동 제작</span>
+          </a>
+          <a href="./sourcing.html" class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-slate-300 hover:bg-white/5 hover:text-white font-label text-xs transition-colors">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">travel_explore</span>
+            <span class="truncate">입점 후보 소싱</span>
+          </a>
+          <a href="./review.html" class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-slate-300 hover:bg-white/5 hover:text-white font-label text-xs transition-colors">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">verified</span>
+            <span class="truncate">최종 검수 · 5채널 발행</span>
+          </a>
+        </nav>
+      </div>
+
+      <!-- Architecture Role Legend -->
+      <div class="flex flex-col gap-2 pt-3 border-t border-cyan-400/15 text-[11px]">
+        <div class="px-2.5 py-2 rounded-lg bg-white/5 border border-white/10 flex flex-col gap-1">
+          <div class="flex items-center justify-between">
+            <span class="text-cyan-300 font-semibold">총괄 · 바비</span>
+            <span class="text-slate-400">지시·보고</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <span class="text-emerald-300 font-semibold">자동화 · Gemini</span>
+            <span class="text-slate-400">실행 순서</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <span class="text-violet-300 font-semibold">개발 · 안티</span>
+            <span id="anti-worker-mini" class="text-slate-400">확인 중</span>
+          </div>
+        </div>
+        <a href="https://ruahfnb848.flexg.shop/" target="_blank" rel="noopener" class="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-400/20 text-emerald-200 hover:bg-emerald-500/20 transition-colors">
+          <span class="truncate">밥상충전소 자사몰 ↗</span>
+        </a>
+      </div>
+    </aside>
+
+    <!-- Main Full-Viewport Cosmic Office Stage -->
+    <div class="flex-1 relative h-full min-w-0 overflow-hidden">
+      <!-- Interactive Canvas: Space Parallax + Starship Circular Isometric Office + 8 Animated Staff + Central Babi -->
+      <canvas id="office-canvas" class="absolute inset-0 w-full h-full block cursor-pointer" aria-label="AI 에이전트 우주선 사무실 인터랙티브 장면"></canvas>
+
+      <!-- Top Floating HUD Bar -->
+      <header class="absolute top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+        <div class="flex items-center gap-2 pointer-events-auto">
+          <button id="mobile-nav-btn" type="button" aria-label="메뉴 열기" class="lg:hidden w-9 h-9 rounded-lg neon-glass flex items-center justify-center text-cyan-200 hover:text-white">
+            <span class="material-symbols-outlined text-[20px]">menu</span>
+          </button>
+          <div class="neon-glass rounded-xl px-3.5 py-2 flex items-center gap-3">
+            <div class="flex items-center gap-2">
+              <span id="worker-live-dot" class="w-2.5 h-2.5 rounded-full bg-emerald-400 live-dot"></span>
+              <span class="font-title text-sm font-bold text-white tracking-tight">루아 AI 에이전트 사무실</span>
+            </div>
+            <span class="hidden sm:inline text-cyan-300/40">|</span>
+            <span id="office-status-summary" class="hidden sm:inline font-label text-xs text-cyan-200/90">총괄 바비 대기 중 · 직원 8인 배치</span>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-1.5 pointer-events-auto">
+          <button id="demo-workflow-btn" type="button" title="직원들이 접수→작업→협업→검수→바비 보고까지 움직이는 흐름을 바로 체험합니다" class="neon-glass rounded-lg px-2.5 py-1.5 text-xs font-label text-emerald-200 hover:bg-emerald-500/20 transition-colors flex items-center gap-1">
+            <span class="material-symbols-outlined text-[15px]">play_circle</span>
+            <span>협업 시연</span>
+          </button>
+          <button id="toggle-parallax-btn" type="button" aria-pressed="true" class="neon-glass rounded-lg px-2.5 py-1.5 text-xs font-label text-cyan-200 hover:bg-cyan-500/20 transition-colors flex items-center gap-1">
+            <span class="material-symbols-outlined text-[15px]">auto_awesome</span>
+            <span id="parallax-btn-label">우주 시차 ON</span>
+          </button>
+          <button id="toggle-sidepanel-btn" type="button" class="neon-glass rounded-lg px-2.5 py-1.5 text-xs font-label text-slate-200 hover:bg-white/10 transition-colors flex items-center gap-1">
+            <span class="material-symbols-outlined text-[15px]">dock_to_left</span>
+            <span id="sidepanel-btn-label">보조 패널</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Slim Auxiliary Right Panel (Collapsible — Scene is the Star!) -->
+      <aside id="office-sidepanel" class="absolute top-16 right-3 bottom-24 w-72 z-20 neon-glass rounded-xl p-3 flex flex-col gap-3 overflow-hidden transition-transform duration-200">
+        <!-- Quick Counters -->
+        <div class="grid grid-cols-3 gap-1.5 text-center">
+          <div class="rounded-lg bg-white/5 border border-white/10 p-1.5">
+            <div class="text-[10px] text-slate-400">진행 업무</div>
+            <div id="cnt-active" class="font-mono text-sm font-bold text-cyan-300 tabular-nums">0</div>
+          </div>
+          <div class="rounded-lg bg-white/5 border border-white/10 p-1.5">
+            <div class="text-[10px] text-slate-400">승인 대기</div>
+            <div id="cnt-review" class="font-mono text-sm font-bold text-amber-300 tabular-nums">0</div>
+          </div>
+          <div class="rounded-lg bg-white/5 border border-white/10 p-1.5">
+            <div class="text-[10px] text-slate-400">근무 직원</div>
+            <div id="cnt-working" class="font-mono text-sm font-bold text-emerald-300 tabular-nums">0/8</div>
+          </div>
+        </div>
+
+        <!-- Tabs inside slim panel -->
+        <div class="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-slate-900/70 border border-white/10 text-[11px]">
+          <button type="button" data-panel-tab="active" class="panel-tab-btn py-1 rounded-md bg-cyan-500/25 text-cyan-200 font-semibold">진행 업무</button>
+          <button type="button" data-panel-tab="approvals" class="panel-tab-btn py-1 rounded-md text-slate-400 hover:text-slate-200">승인 대기</button>
+          <button type="button" data-panel-tab="reports" class="panel-tab-btn py-1 rounded-md text-slate-400 hover:text-slate-200">최근 보고</button>
+        </div>
+
+        <div id="panel-active" class="panel-tab-body flex-1 overflow-y-auto office-scroll flex flex-col gap-2 text-xs"></div>
+        <div id="panel-approvals" class="panel-tab-body hidden flex-1 overflow-y-auto office-scroll flex flex-col gap-2 text-xs"></div>
+        <div id="panel-reports" class="panel-tab-body hidden flex-1 overflow-y-auto office-scroll flex flex-col gap-2 text-xs"></div>
+
+        <!-- Quick Routing Legend -->
+        <div class="pt-2 border-t border-white/10 text-[10px] text-slate-400 flex items-center justify-between">
+          <span>대리=경량 · 과장=중간 · 부장=상위</span>
+          <a href="./review.html" class="text-emerald-300 hover:underline">검수실 ↗</a>
+        </div>
+      </aside>
+
+      <!-- Floating Character Direct-Instruction Card (Appears when clicking any staff or Babi) -->
+      <div id="agent-popover" class="hidden absolute z-30 w-80 max-w-[calc(100vw-24px)] neon-glass neon-border-emerald rounded-xl p-4 flex flex-col gap-2.5" style="left:24px;top:76px;">
+        <div class="flex items-start justify-between gap-2">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span id="pop-avatar" class="w-9 h-9 rounded-full flex items-center justify-center text-base font-bold shrink-0 bg-emerald-500/25 border border-emerald-400/50 text-emerald-200">바</span>
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <h3 id="pop-name" class="font-title text-sm font-bold text-white truncate">총괄 바비</h3>
+                <span id="pop-tier" class="px-1.5 py-0.5 rounded text-[10px] font-label bg-cyan-500/20 text-cyan-200 border border-cyan-400/30">총괄</span>
+              </div>
+              <p id="pop-engine" class="text-[11px] text-slate-400 truncate">오케스트레이터 · 지시·배정·보고</p>
+            </div>
+          </div>
+          <button id="pop-close-btn" type="button" aria-label="닫기" class="text-slate-400 hover:text-white p-0.5">
+            <span class="material-symbols-outlined text-[18px]">close</span>
+          </button>
+        </div>
+
+        <div class="rounded-lg bg-slate-900/75 border border-white/10 px-2.5 py-2 text-xs">
+          <div class="flex items-center justify-between gap-2 mb-1">
+            <span id="pop-state-badge" class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/20 text-emerald-300">대기 / 휴식</span>
+            <a id="pop-module-link" href="./review.html" class="text-[11px] text-cyan-300 hover:underline">담당 스튜디오 ↗</a>
+          </div>
+          <p id="pop-task" class="text-slate-200 leading-snug">라운지에서 다음 업무를 기다리고 있습니다.</p>
+        </div>
+
+        <form id="pop-direct-form" class="flex flex-col gap-1.5">
+          <label for="pop-direct-input" class="text-[11px] text-cyan-200 font-semibold">이 직원에게 바로 지시하기</label>
+          <div class="flex gap-1.5">
+            <input id="pop-direct-input" type="text" placeholder="예: 제주 감귤 키워드·후기 조사해 줘" class="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-slate-900/90 border border-cyan-400/30 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400">
+            <button type="submit" class="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-label text-xs font-bold shrink-0">지시</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Pre-Approval Safety Modal (For Deploy / External Send / Cost / Delete) -->
+      <div id="approval-modal" class="hidden absolute inset-0 z-40 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="w-full max-w-md neon-glass border-amber-400/50 rounded-xl p-5 flex flex-col gap-3">
+          <div class="flex items-center gap-2 text-amber-300">
+            <span class="material-symbols-outlined text-[22px]">gpp_maybe</span>
+            <h3 class="font-title text-base font-bold">대표님 사전 승인 확인</h3>
+          </div>
+          <p id="approval-reason" class="text-xs text-slate-200 leading-relaxed"></p>
+          <div id="approval-cmd-preview" class="rounded-lg bg-slate-900/90 border border-white/10 px-3 py-2 text-xs text-cyan-200"></div>
+          <div class="flex justify-end gap-2 pt-1">
+            <button id="approval-cancel-btn" type="button" class="px-3.5 py-1.5 rounded-lg border border-white/20 text-xs text-slate-300 hover:bg-white/10">취소</button>
+            <button id="approval-confirm-btn" type="button" class="px-4 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs">승인 후 실행</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Natural-Language + Voice Command Bar -->
+      <div class="absolute bottom-3 left-3 right-3 z-20 flex justify-center pointer-events-none">
+        <form id="office-cmd-form" class="w-full max-w-3xl neon-glass rounded-2xl px-3 py-2 flex flex-wrap sm:flex-nowrap items-center gap-2 pointer-events-auto">
+          <!-- Business / Commission Scope Toggle (밥상충전소 vs 외부 제휴 De Phos) -->
+          <div class="flex items-center rounded-xl bg-slate-900/80 border border-white/10 p-0.5 shrink-0" role="group" aria-label="사업 구분">
+            <button type="button" data-biz-scope="babsang" class="biz-scope-btn px-2.5 py-1 rounded-lg bg-emerald-500/30 text-emerald-200 text-[11px] font-semibold transition-colors">밥상충전소</button>
+            <button type="button" data-biz-scope="dephos" class="biz-scope-btn px-2.5 py-1 rounded-lg text-slate-400 hover:text-violet-200 text-[11px] font-semibold transition-colors" title="외부 채널 제휴·수수료 홍보 영상/프로젝트 (De Phos)">De Phos 제휴</button>
+          </div>
+
+          <!-- Natural Language Input -->
+          <input id="office-cmd-input" type="text" autocomplete="off" placeholder="바비에게 자연어로 지시하세요 (예: '유정란 완전자동 제작해 줘', '딸기 소싱 조사해 줘', '블로그 과장 불러줘')" class="flex-1 min-w-[180px] bg-transparent border-0 text-sm text-white placeholder-slate-400 focus:outline-none focus:ring-0 px-2 py-1">
+
+          <!-- Voice Mic Button -->
+          <button id="office-voice-btn" type="button" title="음성으로 자연어 지시 (한국어)" class="w-9 h-9 rounded-xl bg-white/5 border border-white/15 text-cyan-200 hover:bg-cyan-500/20 flex items-center justify-center shrink-0 transition-colors">
+            <span id="office-voice-icon" class="material-symbols-outlined text-[19px]">mic</span>
+          </button>
+
+          <!-- Submit Button -->
+          <button type="submit" class="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-400 to-cyan-400 hover:opacity-90 text-slate-950 font-label text-xs font-bold flex items-center gap-1 shrink-0 transition-opacity">
+            <span class="material-symbols-outlined text-[16px]">send</span>
+            <span>지시 전달</span>
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notice -->
+  <div id="toast" role="status" aria-live="polite" class="toast-banner hidden-toast fixed top-16 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900/95 border border-emerald-400/40 text-emerald-100 shadow-2xl max-w-md text-xs font-label">
+    <span class="material-symbols-outlined text-emerald-300 text-[18px]" aria-hidden="true">check_circle</span>
+    <span id="toastText"></span>
+  </div>
+
+  <script src="./assets/firebase-config.js"></script>
+  <script src="./assets/work-cache.js"></script>
+  <script src="./assets/workspace-sync.js?v=20261224a"></script>
+  <script src="./assets/ai-router.js?v=20261221l"></script>
+  <script src="./assets/ai-office.js?v=20261228a"></script>
+</body>
+</html>
