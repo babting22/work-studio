@@ -212,24 +212,31 @@
   let isDraggingSpace = false;
   let dragLastX = 0, dragLastY = 0;
 
-  // Starfield + nebulae + planets for cosmic travel
-  const stars = Array.from({ length: 210 }, (_, i) => {
-    const layer = i < 100 ? 0 : i < 170 ? 1 : 2;
+  // Starfield + volumetric nebula panorama for cosmic voyage
+  const spaceNebulaImg = new Image();
+  let spaceNebulaReady = false;
+  spaceNebulaImg.onload = () => { spaceNebulaReady = true; };
+  spaceNebulaImg.src = './assets/images/office/space-nebula.jpg';
+
+  const stars = Array.from({ length: 320 }, (_, i) => {
+    const layer = i < 165 ? 0 : i < 275 ? 1 : 2;
+    const palette = ['#ffffff', '#f8fafc', '#e0f2fe', '#ede9fe', '#ffedd5'];
     return {
       x: Math.random(),
       y: Math.random(),
-      r: layer === 0 ? 0.8 + Math.random() * 0.7 : layer === 1 ? 1.3 + Math.random() * 0.8 : 2.0 + Math.random() * 1.1,
-      depth: layer === 0 ? 18 : layer === 1 ? 44 : 86,
+      r: layer === 0 ? 0.65 + Math.random() * 0.55 : layer === 1 ? 1.1 + Math.random() * 0.7 : 1.7 + Math.random() * 1.0,
+      depth: layer === 0 ? 16 : layer === 1 ? 42 : 84,
       phase: Math.random() * Math.PI * 2,
-      speed: 1.1 + Math.random() * 2.2,
-      color: layer === 2 ? (Math.random() < 0.5 ? '#bae6fd' : '#e9d5ff') : '#f1f5f9'
+      speed: 1.0 + Math.random() * 2.4,
+      glow: layer === 2 && Math.random() < 0.45,
+      color: palette[i % palette.length]
     };
   });
   const nebulae = [
-    { x: 0.16, y: 0.24, r: 0.36, c1: 'rgba(14, 165, 233, 0.20)', depth: 0.42 },
-    { x: 0.84, y: 0.26, r: 0.38, c1: 'rgba(139, 92, 246, 0.20)', depth: 0.55 },
-    { x: 0.50, y: 0.82, r: 0.34, c1: 'rgba(16, 185, 129, 0.15)', depth: 0.32 },
-    { x: 0.32, y: 0.62, r: 0.28, c1: 'rgba(245, 158, 11, 0.11)', depth: 0.48 }
+    { x: 0.40, y: 0.66, r: 0.30, c1: 'rgba(251, 134, 72, 0.24)', depth: 0.55 },
+    { x: 0.78, y: 0.52, r: 0.34, c1: 'rgba(59, 102, 246, 0.25)', depth: 0.62 },
+    { x: 0.50, y: 0.46, r: 0.30, c1: 'rgba(139, 92, 246, 0.18)', depth: 0.35 },
+    { x: 0.90, y: 0.14, r: 0.22, c1: 'rgba(245, 130, 66, 0.17)', depth: 0.48 }
   ];
   let shootingStar = null;
 
@@ -354,7 +361,6 @@
     viewMode = mode === 'space' ? 'space' : 'office';
     const isSpace = viewMode === 'space';
     $('#office-stage')?.classList.toggle('space-only', isSpace);
-    $('#space-mode-overlay')?.classList.toggle('hidden', !isSpace);
 
     const offBtn = $('#view-office-btn');
     const spBtn = $('#view-space-btn');
@@ -365,6 +371,18 @@
       spBtn.className = isSpace
         ? 'px-3.5 py-1 rounded-full bg-sky-500 text-white text-xs font-bold transition-colors'
         : 'px-3.5 py-1 rounded-full text-slate-300 hover:text-white text-xs font-semibold transition-colors';
+    }
+
+    const spaceChip = document.querySelector('.quick-chip[data-quick-cmd="space"]');
+    if (spaceChip) {
+      spaceChip.textContent = isSpace ? '사무실로 돌아가기' : '창밖 보기';
+      document.querySelectorAll('.quick-chip').forEach(btn => {
+        if (isSpace) {
+          btn.classList.toggle('active', btn === spaceChip);
+        } else {
+          btn.classList.toggle('active', btn.dataset.quickCmd === (activeQuickCmd === 'space' ? 'all_work' : activeQuickCmd));
+        }
+      });
     }
   }
 
@@ -383,8 +401,16 @@
 
     const babi = getActor('babi');
     if (cmd === 'space') {
-      setViewMode('space');
-      showToast('🌌 창밖 성운 유영 모드입니다. 화면을 좌우로 드래그해 보세요!');
+      if (viewMode === 'space') {
+        setViewMode('office');
+        document.querySelectorAll('.quick-chip').forEach(btn => {
+          btn.classList.toggle('active', btn.dataset.quickCmd === 'all_work');
+        });
+        showToast('🏢 AI 에이전트 사무실로 돌아왔습니다.');
+      } else {
+        setViewMode('space');
+        showToast('🌌 창밖 성운 유영 모드입니다. 좌우로 드래그해 보세요!');
+      }
       return;
     }
 
@@ -850,69 +876,122 @@
   function drawSpaceCanvas(dt) {
     const sw = window.innerWidth;
     const sh = window.innerHeight;
-    smoothMouseX += (mouseNormX - smoothMouseX) * Math.min(1, dt * 4.5);
-    smoothMouseY += (mouseNormY - smoothMouseY) * Math.min(1, dt * 4.5);
+    smoothMouseX += (mouseNormX - smoothMouseX) * Math.min(1, dt * 4.2);
+    smoothMouseY += (mouseNormY - smoothMouseY) * Math.min(1, dt * 4.2);
 
     if (!isDraggingSpace) {
       dragOffsetX += dragVelX * dt;
       dragVelX *= Math.pow(0.08, dt);
-      // Gentle constant cosmic swim drift
-      dragOffsetX += (viewMode === 'space' ? 18 : 6) * dt;
+      // Gentle cosmic drift when exploring deep space
+      dragOffsetX += (viewMode === 'space' ? 11 : 4) * dt;
     }
 
-    const bg = sctx.createRadialGradient(sw * 0.5, sh * 0.45, 30, sw * 0.5, sh * 0.5, Math.max(sw, sh) * 0.9);
-    bg.addColorStop(0, '#0c1836');
-    bg.addColorStop(0.55, '#060c1f');
-    bg.addColorStop(1, '#02050d');
+    // Deep cosmic indigo-violet base void
+    const bg = sctx.createRadialGradient(sw * 0.5, sh * 0.46, 20, sw * 0.5, sh * 0.5, Math.max(sw, sh) * 0.85);
+    bg.addColorStop(0, '#191130');
+    bg.addColorStop(0.45, '#0b0a1f');
+    bg.addColorStop(1, '#04050e');
     sctx.fillStyle = bg;
     sctx.fillRect(0, 0, sw, sh);
 
-    const panX = dragOffsetX + smoothMouseX * 90;
-    const panY = dragOffsetY + smoothMouseY * 55;
+    const panX = dragOffsetX + smoothMouseX * 85;
+    const panY = dragOffsetY + smoothMouseY * 42;
 
-    // Swirling nebulae
+    // 1) Seamless mirrored panoramic deep-space nebula backdrop (warm orange-amber + cobalt-blue + violet clouds)
+    if (spaceNebulaReady && spaceNebulaImg.naturalWidth > 0) {
+      const breathe = 1.08 + Math.sin(animTime * 0.18) * 0.025;
+      const imgAspect = spaceNebulaImg.naturalWidth / spaceNebulaImg.naturalHeight;
+      const drawH = Math.max(sh * breathe, (sw * breathe) / imgAspect);
+      const drawW = drawH * imgAspect;
+      const cycleW = drawW * 2;
+      const shiftX = (((panX * 0.36) % cycleW) + cycleW) % cycleW;
+      const baseY = (sh - drawH) * 0.5 - Math.max(-45, Math.min(45, panY * 0.25));
+
+      sctx.save();
+      sctx.globalAlpha = viewMode === 'space' ? 0.96 : 0.48;
+      // Draw seamless mirrored tiles: [normal][flipped][normal] covering full viewport
+      const startX = -shiftX;
+      for (let tile = -1; tile <= 2; tile++) {
+        const tx = startX + tile * drawW;
+        if (tx + drawW < -10 || tx > sw + 10) continue;
+        const mirrored = ((tile % 2) + 2) % 2 === 1;
+        if (mirrored) {
+          sctx.save();
+          sctx.translate(tx + drawW, baseY);
+          sctx.scale(-1, 1);
+          sctx.drawImage(spaceNebulaImg, 0, 0, drawW, drawH);
+          sctx.restore();
+        } else {
+          sctx.drawImage(spaceNebulaImg, tx, baseY, drawW, drawH);
+        }
+      }
+      sctx.restore();
+    }
+
+    // 2) Secondary parallax drifting volumetric nebula glow layer (creates rich 3D depth on drag!)
+    sctx.save();
+    sctx.globalCompositeOperation = 'screen';
     nebulae.forEach((n, i) => {
-      const nx = (((n.x * sw - panX * n.depth) % (sw * 1.4)) + sw * 1.4) % (sw * 1.4) - sw * 0.2;
-      const ny = n.y * sh - panY * n.depth * 0.55 + Math.sin(animTime * 0.25 + i) * 14;
+      const span = sw * 1.45;
+      const nx = (((n.x * sw - panX * n.depth) % span) + span) % span - sw * 0.22;
+      const ny = n.y * sh - panY * n.depth * 0.42 + Math.sin(animTime * 0.3 + i * 1.7) * 16;
       const r = Math.max(sw, sh) * n.r;
-      const g = sctx.createRadialGradient(nx, ny, 8, nx, ny, r);
+      const g = sctx.createRadialGradient(nx, ny, 4, nx, ny, r);
       g.addColorStop(0, n.c1);
       g.addColorStop(1, 'rgba(0,0,0,0)');
       sctx.fillStyle = g;
       sctx.fillRect(0, 0, sw, sh);
     });
-
-    // Ringed planet visible in deep space (especially prominent in [창밖] view!)
-    const planetX = (((sw * 0.78 - panX * 0.48) % (sw * 1.5)) + sw * 1.5) % (sw * 1.5) - sw * 0.25;
-    const planetY = sh * 0.26 - panY * 0.24;
-    const pr = viewMode === 'space' ? Math.min(sw, sh) * 0.11 : Math.min(sw, sh) * 0.065;
-    sctx.save();
-    sctx.globalAlpha = viewMode === 'space' ? 0.92 : 0.45;
-    const pg = sctx.createRadialGradient(planetX - pr * 0.35, planetY - pr * 0.3, pr * 0.1, planetX, planetY, pr);
-    pg.addColorStop(0, '#93c5fd');
-    pg.addColorStop(0.55, '#3b82f6');
-    pg.addColorStop(1, '#1e1b4b');
-    sctx.fillStyle = pg;
-    sctx.beginPath();
-    sctx.arc(planetX, planetY, pr, 0, Math.PI * 2);
-    sctx.fill();
-    sctx.strokeStyle = 'rgba(186, 230, 253, 0.55)';
-    sctx.lineWidth = viewMode === 'space' ? 5 : 3;
-    sctx.beginPath();
-    sctx.ellipse(planetX, planetY, pr * 1.9, pr * 0.42, -0.32, 0, Math.PI * 2);
-    sctx.stroke();
     sctx.restore();
 
-    // 3-layer twinkling stars
+    // 3) Radiant pulsing white-violet central star / core (dead-center inside violet nebula glow!)
+    const starSpan = sw * 1.8;
+    const coreX = ((((sw * 0.50 + sw * 0.4) - panX * 0.26) % starSpan) + starSpan) % starSpan - sw * 0.4;
+    const coreY = sh * 0.46 - Math.max(-35, Math.min(35, panY * 0.18));
+    const pulse = 1 + Math.sin(animTime * 2.1) * 0.08;
+    const coreScale = viewMode === 'space' ? 1.0 : 0.45;
+    sctx.save();
+    sctx.globalCompositeOperation = 'screen';
+    sctx.globalAlpha = viewMode === 'space' ? 1 : 0.35;
+    // Outer lavender-violet aura
+    const haloR = Math.min(sw, sh) * 0.24 * coreScale * pulse;
+    const halo = sctx.createRadialGradient(coreX, coreY, 2, coreX, coreY, haloR);
+    halo.addColorStop(0, 'rgba(255, 255, 255, 0.96)');
+    halo.addColorStop(0.08, 'rgba(245, 232, 255, 0.82)');
+    halo.addColorStop(0.24, 'rgba(186, 148, 255, 0.34)');
+    halo.addColorStop(0.55, 'rgba(116, 78, 198, 0.11)');
+    halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    sctx.fillStyle = halo;
+    sctx.beginPath();
+    sctx.arc(coreX, coreY, haloR, 0, Math.PI * 2);
+    sctx.fill();
+    // Bright crisp stellar core
+    const coreR = 13 * coreScale * pulse;
+    const core = sctx.createRadialGradient(coreX, coreY, 0, coreX, coreY, coreR);
+    core.addColorStop(0, 'rgba(255, 255, 255, 1)');
+    core.addColorStop(0.55, 'rgba(255, 248, 255, 0.92)');
+    core.addColorStop(1, 'rgba(232, 210, 255, 0)');
+    sctx.fillStyle = core;
+    sctx.beginPath();
+    sctx.arc(coreX, coreY, coreR, 0, Math.PI * 2);
+    sctx.fill();
+    sctx.restore();
+
+    // 4) 3-layer twinkling 3D parallax starfield
     stars.forEach(s => {
-      const sx = (((s.x * sw - panX * (s.depth / 65)) % sw) + sw) % sw;
-      const sy = (((s.y * sh - panY * (s.depth / 95)) % sh) + sh) % sh;
-      const alpha = 0.4 + 0.6 * (0.5 + 0.5 * Math.sin(animTime * s.speed + s.phase));
+      const sx = (((s.x * sw - panX * (s.depth / 60)) % sw) + sw) % sw;
+      const sy = (((s.y * sh - panY * (s.depth / 90)) % sh) + sh) % sh;
+      const alpha = 0.32 + 0.68 * (0.5 + 0.5 * Math.sin(animTime * s.speed + s.phase));
       sctx.globalAlpha = alpha;
       sctx.fillStyle = s.color;
+      if (s.glow) {
+        sctx.shadowColor = s.color;
+        sctx.shadowBlur = 8;
+      }
       sctx.beginPath();
       sctx.arc(sx, sy, s.r, 0, Math.PI * 2);
       sctx.fill();
+      if (s.glow) sctx.shadowBlur = 0;
     });
     sctx.globalAlpha = 1;
 
