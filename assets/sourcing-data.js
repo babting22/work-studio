@@ -18,7 +18,7 @@
  *   이 파일에 적어도 덮어쓰지 않는다.
  * ========================================================================== */
 window.RUAH_SOURCING_RESEARCH = {
-  "version": 2,
+  "version": 3,
   "researchedAt": "2026-12-28",
   "periodDays": 15,
   "period": "2026-12-14 ~ 2026-12-28",
@@ -26,7 +26,7 @@ window.RUAH_SOURCING_RESEARCH = {
     {
       "id": "prod-jeju-gamgyul",
       "name": "제주 감귤 (조생·타이벡)",
-      "rank": 1,
+      "rank": 0.1,
       "prevRank": 3,
       "provisional": true,
       "note": "잠정 1위 · 지마켓 베스트 12/14 감귤 상품 3건(TOP17·18·29), 12/27 2건(TOP14·28) 반복 진입. 우체국쇼핑 12월 인기 상품에도 감귤 다수. 구매 건수·SNS 좋아요·검색 관심도는 확인 불가.",
@@ -61,7 +61,7 @@ window.RUAH_SOURCING_RESEARCH = {
     {
       "id": "prod-pohang-gwamegi",
       "name": "포항 구룡포 과메기",
-      "rank": 2,
+      "rank": 0.2,
       "prevRank": 2,
       "provisional": true,
       "note": "잠정 2위 · 12/25 기준 대표 상품(야채세트 10미) 평점 4.5·상품평 3,628건(누적, 최근 15일 실적 아님). 겨울 제철·연말 안주 수요. 구매 건수·SNS 좋아요 확인 불가.",
@@ -91,7 +91,7 @@ window.RUAH_SOURCING_RESEARCH = {
     {
       "id": "prod-tongyeong-gul",
       "name": "통영 생굴",
-      "rank": 3,
+      "rank": 0.3,
       "prevRank": null,
       "provisional": true,
       "note": "잠정 3위 · 신규 진입. 해양수산부 2026년 12월 이달의 수산물, 12/22 수협 온라인 통영산 생굴 20% 할인 보도, 우체국쇼핑 대표 상품 평점 10점·2,000건(누적 표기). 냉장 단기 유통·생식 안전 확인 필요.",
@@ -126,7 +126,7 @@ window.RUAH_SOURCING_RESEARCH = {
     {
       "id": "prod-honey-goguma",
       "name": "국내산 꿀고구마",
-      "rank": 4,
+      "rank": 0.4,
       "prevRank": 1,
       "provisional": true,
       "note": "잠정 4위 · 지마켓 베스트 12/14 꿀고구마 2건(TOP28·33), 12/27 1건(TOP30). 초기 후보 1위에서 하락(감귤·과메기·굴 근거가 더 강함). 구매 건수·SNS 좋아요 확인 불가.",
@@ -161,7 +161,7 @@ window.RUAH_SOURCING_RESEARCH = {
     {
       "id": "prod-sangju-gotgam",
       "name": "상주곶감 (반건시·건시 선물세트)",
-      "rank": 5,
+      "rank": 0.5,
       "prevRank": null,
       "provisional": true,
       "note": "잠정 5위 · 신규 진입. 12/25 기준 대표 선물세트 평점 4.0·상품평 3,216건(누적), 우체국쇼핑 반건시 선물세트 다수 판매 중. 설 선물 수요 구간. 구매 건수·SNS 좋아요 확인 불가.",
