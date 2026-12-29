@@ -988,6 +988,14 @@
 
   /* ── Top Live AI Office Cockpit Board ────────────────────── */
   function renderOrchestrationBoard() {
+    // 에이전트 업무 진행사항은 전용 [AI 에이전트 사무실(ai-office.html)]에서 통합 표시하므로
+    // 각 개별 모듈 페이지 상단의 중복 보드(#ruah-ai-orch-board)는 노출하지 않습니다.
+    const existing = document.getElementById('ruah-ai-orch-board');
+    if (existing) existing.remove();
+    return;
+  }
+
+  function _legacyRenderOrchestrationBoardDisabled() {
     const main = document.querySelector('main > div') || document.querySelector('main');
     if (!main) return;
     ensureOrchStyles();
