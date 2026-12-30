@@ -15,29 +15,31 @@ loadEnvFile();
 const [, , cmd, ...args] = process.argv;
 
 if (cmd === 'start') {
-  const [agentId, title, detail = '', stage = 'working'] = args;
+  const [agentId, title, detail = '', stage = 'working', sourceArg = ''] = args;
   if (!agentId || !title) {
-    console.error('Usage: node scripts/office-status.mjs start <agentId> "<title>" ["<detail>"] [stage]');
+    console.error('Usage: node scripts/office-status.mjs start <agentId> "<title>" ["<detail>"] [stage] [source]');
     process.exit(1);
   }
-  const id = await upsertOfficeLiveTask({ agentId, stage, title, detail: detail || title, source: 'babi_muse' });
-  console.log(JSON.stringify({ ok: true, id, agentId, stage, title }));
+  const source = sourceArg || (agentId === 'anti' ? 'anti_chat' : 'babi_muse');
+  const id = await upsertOfficeLiveTask({ agentId, stage, title, detail: detail || title, source });
+  console.log(JSON.stringify({ ok: true, id, agentId, stage, title, source }));
 } else if (cmd === 'stage') {
   const [id, stage, detail = ''] = args;
   if (!id || !stage) {
     console.error('Usage: node scripts/office-status.mjs stage <taskId> <stage> ["<detail>"]');
     process.exit(1);
   }
-  await upsertOfficeLiveTask({ id, stage, detail, source: 'babi_muse' });
+  await upsertOfficeLiveTask({ id, stage, detail, source: 'anti_chat' });
   console.log(JSON.stringify({ ok: true, id, stage, detail }));
 } else if (cmd === 'done') {
-  const [id, reportSummary = ''] = args;
+  const [id, reportSummary = '', whoArg = ''] = args;
   if (!id) {
-    console.error('Usage: node scripts/office-status.mjs done <taskId> ["<reportSummary>"]');
+    console.error('Usage: node scripts/office-status.mjs done <taskId> ["<reportSummary>"] ["<who>"]');
     process.exit(1);
   }
-  await completeOfficeLiveTask(id, { reportSummary, source: 'babi_muse' });
-  console.log(JSON.stringify({ ok: true, done: id }));
+  const who = whoArg || '개발 안티 → 대표님';
+  await completeOfficeLiveTask(id, { reportSummary, who, source: 'anti_chat' });
+  console.log(JSON.stringify({ ok: true, done: id, who }));
 } else if (cmd === 'list') {
   const meta = await readMeta();
   console.log(JSON.stringify({ count: (meta.officeLiveTasks || []).length, tasks: meta.officeLiveTasks || [] }, null, 2));
