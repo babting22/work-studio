@@ -8,7 +8,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { loadEnvFile, loadStudioCloudConfig, WORKER_DIR } from './lib/env.mjs';
-import { readMeta, updateMeta, readStateDoc, uploadFileToDrive, notifyTelegram, kstLabel, kstDateStr, saveArchiveRecord, saveDailyHistoryArchive } from './lib/firebase-client.mjs';
+import {
+  readMeta, updateMeta, readStateDoc, uploadFileToDrive, notifyTelegram, kstLabel, kstDateStr,
+  saveArchiveRecord, saveDailyHistoryArchive, upsertOfficeLiveTask, completeOfficeLiveTask
+} from './lib/firebase-client.mjs';
 import { runFullAutoProduction, rebuildEditedShortsVideo } from './lib/studio-runner.mjs';
 import { isGeminiOmniDramaConfigured } from './lib/drama-shorts-engine.mjs';
 import { isYouTubeConfigured, publishToYouTube } from './publishers/youtube.mjs';
@@ -1008,7 +1011,23 @@ async function resolveOrDownloadLocalVideoPath(item) {
 async function processApprovedPublish(item) {
   const channels = Array.isArray(item.selectedChannels) ? item.selectedChannels : [];
   const itemNoTag = item.taskNo ? `#${item.taskNo} ` : '';
+  const isNaverBlogOnly = channels.length === 1 && channels[0] === 'naver_blog';
+  const pubTaskId = `pub_${item.id || Date.now().toString(36)}`;
+  const pubAgentId = isNaverBlogOnly ? 'blog' : 'anti';
+  const pubLabel = isNaverBlogOnly ? '네이버 블로그 자동 발행' : `${channels.join('·')} 자동 발행`;
   console.log(`\n📤 [${itemNoTag}5채널 자동 발행 시작] ${item.productName} → [${channels.join(', ')}]`);
+
+  await upsertOfficeLiveTask({
+    id: pubTaskId,
+    agentId: pubAgentId,
+    stage: 'working',
+    title: `${item.productName || item.blogTitle || '콘텐츠'} — ${pubLabel}`,
+    detail: `${pubLabel} 진행 중 (${channels.join(', ')})`,
+    source: 'pc_worker',
+    moduleUrl: './review.html',
+    ttlMinutes: 20
+  });
+  try {
 
   const setChannelState = async (ch, payload) => {
     await updateMeta(meta => {
@@ -1237,6 +1256,9 @@ async function processApprovedPublish(item) {
     detail: summaryLines.join('\n'),
     pageUrl: getPublicReviewUrl()
   });
+  } finally {
+    await completeOfficeLiveTask(pubTaskId);
+  }
 }
 
 function normalizeNameKey(str) {
@@ -1283,11 +1305,24 @@ async function processCleanupQueue(meta) {
 
 async function processSourcingJob(job) {
   const isVerifyOnly = job.kind === 'verify_vendors';
+  const srcLiveId = `src_${job.id || Date.now().toString(36)}`;
   console.log(
     isVerifyOnly
       ? `\n🔍 [안티 자동 재검증·추가확인 시작] 대상 업체 ${(job.vendors || []).length}곳`
       : `\n🔎 [소싱 실시간 API 수집 시작] 키워드="${job.keyword || '제철 상위 5개'}" (최근 ${job.periodDays || 15}일)`
   );
+  await upsertOfficeLiveTask({
+    id: srcLiveId,
+    agentId: 'sourcing',
+    stage: 'working',
+    title: isVerifyOnly
+      ? `입점 후보 ${(job.vendors || []).length}곳 공식 API 자동 검증`
+      : `${job.keyword || '제철 인기 상품'} 실시간 소싱 API 수집`,
+    detail: isVerifyOnly ? '식품안전나라·공공데이터·네이버 교차 검증 진행 중' : 'NAVER API HUB·YouTube 실시간 데이터 수집 중',
+    source: 'pc_worker',
+    moduleUrl: './sourcing.html',
+    ttlMinutes: 20
+  });
   const updateJob = async (patch) => {
     await updateMeta(m => {
       if (!Array.isArray(m.sourcingJobs)) m.sourcingJobs = [];
@@ -1343,6 +1378,8 @@ async function processSourcingJob(job) {
       progressText: `작업 오류: ${errMsg}`,
       error: errMsg
     });
+  } finally {
+    await completeOfficeLiveTask(srcLiveId);
   }
 }
 
