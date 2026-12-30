@@ -367,6 +367,42 @@
     return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
   }
 
+  function kstMMDDHHMM(ms = Date.now()) {
+    const d = new Date(ms + 9 * 3600 * 1000);
+    const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
+    const dd = String(d.getUTCDate()).padStart(2, '0');
+    const hh = String(d.getUTCHours()).padStart(2, '0');
+    const mi = String(d.getUTCMinutes()).padStart(2, '0');
+    return `${mm}/${dd} ${hh}:${mi}`;
+  }
+
+  function parseSortTs(item) {
+    if (!item) return 0;
+    if (Number.isFinite(Number(item.ts)) && Number(item.ts) > 1e12) return Number(item.ts);
+    for (const key of ['updatedAt', 'reportedAt', 'iso', 'createdAt', 'startedAt']) {
+      const v = item[key];
+      if (v) {
+        const p = Date.parse(v);
+        if (Number.isFinite(p)) return p;
+      }
+    }
+    const label = String(item.at || item.updatedLabel || item.createdLabel || '').trim();
+    const md = label.match(/^(\d{1,2})\/(\d{1,2})\s+(\d{1,2}):(\d{2})$/);
+    if (md) {
+      const nowKst = new Date(Date.now() + 9 * 3600 * 1000);
+      let year = nowKst.getUTCFullYear();
+      const mon = Number(md[1]);
+      if (mon > nowKst.getUTCMonth() + 2) year -= 1;
+      return Date.UTC(year, mon - 1, Number(md[2]), Number(md[3]) - 9, Number(md[4]));
+    }
+    // Legacy undated HH:MM items from older localStorage -> place below dated real-time records
+    const hm = label.match(/^(\d{1,2}):(\d{2})$/);
+    if (hm) {
+      return Number(hm[1]) * 60 + Number(hm[2]);
+    }
+    return 0;
+  }
+
   function setTicker(msg) {
     const el = $('#live-ticker-pill');
     if (el && msg) el.textContent = msg;
@@ -456,8 +492,9 @@
   }
 
   function pushReport(who, text, tone = 'info', extra = {}) {
+    const nowMs = Date.now();
     const rec = {
-      id: `rep_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+      id: `rep_${nowMs.toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
       who,
       text,
       detail: extra.detail || text,
@@ -466,7 +503,9 @@
       moduleLabel: extra.moduleLabel || '',
       tgSent: false,
       tone,
-      at: kstHHMM()
+      ts: nowMs,
+      iso: new Date(nowMs).toISOString(),
+      at: kstMMDDHHMM(nowMs)
     };
     officeReports.unshift(rec);
     officeReports = officeReports.slice(0, 24);
@@ -770,7 +809,8 @@
         id: t.id,
         cmd: t.title || concreteText,
         scopeTag: t.source === 'anti_chat' ? '안티 실시간' : (t.source === 'babi_muse' ? '바비 실시간' : (t.source === 'pc_worker' ? 'PC 워커' : '실시간 업무')),
-        at: t.updatedLabel || kstHHMM(),
+        at: t.updatedLabel || kstMMDDHHMM(),
+        ts: parseSortTs(t) || nowMs,
         stage: ['received', 'assigned', 'working', 'reported_to_babi', 'reported_to_ceo'].includes(stage) ? stage : 'working',
         assigneeLabel: assigneeName,
         statusNote: concreteText
@@ -803,7 +843,8 @@
         id: `m_${t.id || txt.slice(0, 10)}`,
         cmd: txt,
         scopeTag: '바비·텔레그램',
-        at: t.at || t.createdLabel || kstHHMM(),
+        at: t.at || t.createdLabel || kstMMDDHHMM(),
+        ts: parseSortTs(t) || nowMs,
         stage: 'working',
         assigneeLabel: getActor(aid)?.name || '총괄 바비',
         statusNote: `배정된 실제 작업: ${txt}`
@@ -944,11 +985,13 @@
     if (activeEl) {
       const blocks = [];
 
-      // 1) Babi-first workflow tracker cards (local commands + live Firebase tasks from Babi(Muse)/Worker!)
+      // 1) Babi-first workflow tracker cards sorted strictly newest-first!
       const mergedLiveCards = [
         ...cloudLiveTaskCards,
         ...officeTasks.filter(t => t.stage !== 'reported_to_ceo')
-      ].slice(0, 8);
+      ]
+        .sort((a, b) => parseSortTs(b) - parseSortTs(a))
+        .slice(0, 8);
       mergedLiveCards.forEach(t => {
         const sm = stageMeta[t.stage] || stageMeta.received;
         const stepPills = stepNames.map((label, idx) => {
@@ -974,13 +1017,19 @@
           </div>`);
       });
 
-      // 2) Live PC worker queues
-      autoJobs.filter(j => j.status === 'running' || j.status === 'queued').forEach(j => {
-        blocks.push(`<div class="rounded-xl bg-emerald-500/15 border border-emerald-400/35 p-2.5"><div class="font-bold text-emerald-200">🚀 완전자동 · ${esc(j.productName)}</div><div class="text-[11px] text-slate-200 mt-0.5">${esc(j.progressText || '대기 중')}</div></div>`);
-      });
-      sourcingJobs.filter(j => j.status === 'running' || j.status === 'queued').forEach(j => {
-        blocks.push(`<div class="rounded-xl bg-sky-500/15 border border-sky-400/35 p-2.5"><div class="font-bold text-sky-200">🔎 소싱 수집 · ${esc(j.keyword || '제철 상위 5개')}</div><div class="text-[11px] text-slate-200 mt-0.5">${esc(j.progressText || '수집 중')}</div></div>`);
-      });
+      // 2) Live PC worker queues sorted strictly newest-first
+      autoJobs
+        .filter(j => j.status === 'running' || j.status === 'queued')
+        .sort((a, b) => parseSortTs(b) - parseSortTs(a))
+        .forEach(j => {
+          blocks.push(`<div class="rounded-xl bg-emerald-500/15 border border-emerald-400/35 p-2.5"><div class="flex justify-between gap-1"><span class="font-bold text-emerald-200 truncate">🚀 완전자동 · ${esc(j.productName)}</span><span class="text-[10px] text-slate-400 shrink-0">${esc(j.createdLabel || '')}</span></div><div class="text-[11px] text-slate-200 mt-0.5">${esc(j.progressText || '대기 중')}</div></div>`);
+        });
+      sourcingJobs
+        .filter(j => j.status === 'running' || j.status === 'queued')
+        .sort((a, b) => parseSortTs(b) - parseSortTs(a))
+        .forEach(j => {
+          blocks.push(`<div class="rounded-xl bg-sky-500/15 border border-sky-400/35 p-2.5"><div class="flex justify-between gap-1"><span class="font-bold text-sky-200 truncate">🔎 소싱 수집 · ${esc(j.keyword || '제철 상위 5개')}</span><span class="text-[10px] text-slate-400 shrink-0">${esc(j.updatedLabel || '')}</span></div><div class="text-[11px] text-slate-200 mt-0.5">${esc(j.progressText || '수집 중')}</div></div>`);
+        });
 
       // 3) Active staff cards — INCLUDES 총괄 바비 at top whenever active!
       const stateLabels = {
@@ -1013,43 +1062,67 @@
 
     const appEl = $('#panel-approvals');
     if (appEl) {
-      const pending = reviewQueue.filter(r => r.status === 'pending_review');
+      const pending = reviewQueue
+        .filter(r => r.status === 'pending_review')
+        .sort((a, b) => parseSortTs(b) - parseSortTs(a));
       appEl.innerHTML = pending.length
-        ? pending.slice(0, 8).map(r => `
+        ? pending.slice(0, 10).map(r => {
+            const pTs = parseSortTs(r);
+            const atStr = pTs > 1e12 ? kstMMDDHHMM(pTs) : (r.updatedLabel || r.createdLabel || '');
+            return `
           <a href="./review.html" class="block rounded-xl bg-amber-500/15 border border-amber-400/35 p-2.5 hover:bg-amber-500/25">
-            <div class="flex justify-between"><strong class="text-amber-200 truncate">${esc(r.productName || '검수 대기')}</strong><span class="text-[10px] text-amber-300 shrink-0">열기 ↗</span></div>
+            <div class="flex justify-between gap-1"><strong class="text-amber-200 truncate">${esc(r.productName || '검수 대기')}</strong><span class="text-[10px] text-amber-300 shrink-0">${esc(atStr ? `${atStr} · ` : '')}열기 ↗</span></div>
             <p class="text-[11px] text-slate-300 truncate mt-0.5">${esc(r.summary || '대표님 최종 승인 대기')}</p>
-          </a>`).join('')
+          </a>`;
+          }).join('')
         : '<p class="text-center text-slate-400 py-6">승인 대기 중인 항목이 없습니다.</p>';
     }
 
     const repEl = $('#panel-reports');
     if (repEl) {
-      const logRows = agentLogs.slice(0, 10).map((l, i) => ({
-        id: `log_${l.id || i}`,
-        who: l.who || (l.kind === 'full_auto' ? '자동화 Gemini' : (l.kind === 'external_upload' ? '총괄 바비 · 검수실' : '스튜디오 기록')),
-        text: l.summary || '',
-        detail: `${l.summary || ''}\n\n• 기록 시각: ${l.at || '-'}\n• 구분: ${l.kind || '실제 업무 기록'}`,
-        cmd: '',
-        moduleUrl: l.kind === 'external_upload' ? './review.html' : '',
-        moduleLabel: l.kind === 'external_upload' ? '검수실 열기' : '',
-        at: l.at || '',
-        tone: l.status === 'done' ? 'ok' : 'info',
-        tgSent: false
-      }));
-      const orchHistRows = (Array.isArray(liveMeta.orchestration?.history) ? liveMeta.orchestration.history : []).slice(0, 6).map((h, i) => ({
-        id: `hist_${i}_${h.at || ''}`,
-        who: 'PC 워커 발행 보고',
-        text: h.summary || h.targetName || '',
-        detail: `${h.summary || ''}\n\n• 대상: ${h.targetName || '-'}\n• 완료 시각: ${h.at || '-'}`,
-        cmd: '',
-        moduleUrl: './review.html',
-        moduleLabel: '검수실 · 발행 이력',
-        at: h.at || '',
-        tone: h.status === 'done' ? 'ok' : 'info',
-        tgSent: false
-      }));
-      const rows = [...officeReports, ...logRows, ...orchHistRows].slice(0, 20);
+      const localRows = officeReports.map(r => ({ ...r, sortTs: parseSortTs(r) }));
+      const logRows = agentLogs.slice(0, 14).map((l, i) => {
+        const sTs = parseSortTs(l);
+        return {
+          id: `log_${l.id || i}`,
+          who: l.who || (l.kind === 'full_auto' ? '자동화 Gemini' : (l.kind === 'external_upload' ? '총괄 바비 · 검수실' : (l.kind === 'anti_chat' ? '개발 안티 → 대표님' : '스튜디오 기록'))),
+          text: l.summary || '',
+          detail: `${l.summary || ''}\n\n• 기록 시각: ${l.at || (sTs > 1e12 ? kstMMDDHHMM(sTs) : '-')}\n• 구분: ${l.kind || '실제 업무 기록'}`,
+          cmd: '',
+          moduleUrl: l.kind === 'external_upload' ? './review.html' : '',
+          moduleLabel: l.kind === 'external_upload' ? '검수실 열기' : '',
+          at: l.at || (sTs > 1e12 ? kstMMDDHHMM(sTs) : ''),
+          sortTs: sTs,
+          tone: l.status === 'done' ? 'ok' : 'info',
+          tgSent: false
+        };
+      });
+      const orchHistRows = (Array.isArray(liveMeta.orchestration?.history) ? liveMeta.orchestration.history : []).slice(0, 10).map((h, i) => {
+        const sTs = parseSortTs(h);
+        return {
+          id: `hist_${i}_${h.at || ''}`,
+          who: 'PC 워커 발행 보고',
+          text: h.summary || h.targetName || '',
+          detail: `${h.summary || ''}\n\n• 대상: ${h.targetName || '-'}\n• 완료 시각: ${h.at || '-'}`,
+          cmd: '',
+          moduleUrl: './review.html',
+          moduleLabel: '검수실 · 발행 이력',
+          at: h.at || '',
+          sortTs: sTs,
+          tone: h.status === 'done' ? 'ok' : 'info',
+          tgSent: false
+        };
+      });
+      const seen = new Set();
+      const rows = [...localRows, ...logRows, ...orchHistRows]
+        .filter(r => {
+          const sig = `${(r.text || '').trim().slice(0, 48)}|${r.at || ''}`;
+          if (!r.text || seen.has(sig)) return false;
+          seen.add(sig);
+          return true;
+        })
+        .sort((a, b) => (b.sortTs || 0) - (a.sortTs || 0))
+        .slice(0, 24);
       repEl._renderedRows = rows;
       repEl.innerHTML = rows.length
         ? rows.map((r, idx) => `
@@ -1263,7 +1336,8 @@
       id: `task_${Date.now().toString(36)}`,
       cmd,
       scopeTag,
-      at: kstHHMM(),
+      ts: Date.now(),
+      at: kstMMDDHHMM(),
       stage: 'received',
       assigneeLabel: '담당 배정 검토 중',
       statusNote: '총괄 바비가 대표님 지시를 접수하고 업무 성격을 확인 중입니다.'
