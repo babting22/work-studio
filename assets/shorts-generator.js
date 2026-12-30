@@ -4290,22 +4290,37 @@
             const dh = img.height * ratio;
             ctx.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh);
           } else {
+            const fallbackBrand = String(state.product?.brand || '밥상충전소').trim();
+            const isRuahPick = /루아픽|ruah\s*pick/i.test(fallbackBrand);
             const bgGrad = ctx.createLinearGradient(0, 0, W, H);
-            bgGrad.addColorStop(0, '#1E3521');
-            bgGrad.addColorStop(0.55, '#335337');
-            bgGrad.addColorStop(1, '#0F1A11');
+            if (isRuahPick) {
+              bgGrad.addColorStop(0, '#0F172A');
+              bgGrad.addColorStop(0.55, '#1E293B');
+              bgGrad.addColorStop(1, '#090D16');
+            } else {
+              bgGrad.addColorStop(0, '#1E3521');
+              bgGrad.addColorStop(0.55, '#335337');
+              bgGrad.addColorStop(1, '#0F1A11');
+            }
             ctx.fillStyle = bgGrad;
             ctx.fillRect(0, 0, W, H);
 
-            ctx.fillStyle = 'rgba(196, 234, 196, 0.14)';
+            ctx.fillStyle = isRuahPick ? 'rgba(56, 189, 248, 0.16)' : 'rgba(196, 234, 196, 0.14)';
             ctx.beginPath();
-            ctx.arc(W * 0.5, H * 0.42, 180 + localP * 30, 0, Math.PI * 2);
+            ctx.arc(W * 0.5, H * 0.48, 180 + localP * 30, 0, Math.PI * 2);
             ctx.fill();
 
-            ctx.fillStyle = '#ECF3EA';
+            ctx.fillStyle = isRuahPick ? '#E0F2FE' : '#ECF3EA';
             ctx.font = '700 34px "Noto Sans KR", sans-serif';
             ctx.textAlign = 'center';
-            ctx.fillText('밥상충전소', W / 2, H * 0.42);
+            ctx.fillText(fallbackBrand, W / 2, H * 0.47);
+
+            const prodTitle = String(state.product?.productName || '').trim().slice(0, 26);
+            if (prodTitle) {
+              ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+              ctx.font = '600 24px "Noto Sans KR", sans-serif';
+              ctx.fillText(prodTitle, W / 2, H * 0.53);
+            }
           }
 
           // 2. Gradient scrim (stronger top for upper-safe captions, clean middle for product, soft bottom for platform UI)
