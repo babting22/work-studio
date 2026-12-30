@@ -662,15 +662,38 @@
     }
   }
 
-  /* ── Real Firebase / PC Worker Queue Sync ───────────────── */
+  /* ── Real Firebase / PC Worker / Babi(Muse) Live Sync ───── */
+  const LIVE_AGENT_ALIAS = {
+    babi: 'babi', orchestrator: 'babi',
+    anti: 'anti', dev: 'anti', developer: 'anti',
+    research: 'research', researcher: 'research',
+    sourcing: 'sourcing', sourcing_manager: 'sourcing',
+    detail: 'detail', detail_writer: 'detail',
+    design: 'design', detail_designer: 'design',
+    blog: 'blog', blog_writer: 'blog',
+    video_script: 'video_script', shorts: 'video_script', shorts_creator: 'video_script',
+    video_dir: 'video_dir', video_director: 'video_dir',
+    qa: 'qa', review: 'qa', settlement: 'babi'
+  };
+
+  function resolveLiveAgentId(rawId, fallbackText = '') {
+    const key = String(rawId || '').trim().toLowerCase();
+    if (LIVE_AGENT_ALIAS[key]) return LIVE_AGENT_ALIAS[key];
+    const guessed = detectTargets(String(fallbackText || ''));
+    return guessed[0] || 'babi';
+  }
+
   function readMeta() {
     try { return JSON.parse(localStorage.getItem(META_KEY) || '{}') || {}; } catch { return {}; }
   }
 
+  let cloudLiveTaskCards = []; // Live tasks synced from Firebase (officeLiveTasks / orchestration / tasks / jobs)
+
   function syncLiveWorkspace() {
     liveMeta = readMeta();
+    const nowMs = Date.now();
     const ws = liveMeta.workerStatus || {};
-    const hbAge = ws.heartbeatAt ? Date.now() - Date.parse(ws.heartbeatAt) : Infinity;
+    const hbAge = ws.heartbeatAt ? nowMs - Date.parse(ws.heartbeatAt) : Infinity;
     workerOnline = Number.isFinite(hbAge) && hbAge < 5 * 60 * 1000;
 
     const liveDot = $('#worker-live-dot');
@@ -684,6 +707,9 @@
     const autoJobs = Array.isArray(liveMeta.autoJobs) ? liveMeta.autoJobs : [];
     const sourcingJobs = Array.isArray(liveMeta.sourcingJobs) ? liveMeta.sourcingJobs : [];
     const reviewQueue = Array.isArray(liveMeta.reviewQueue) ? liveMeta.reviewQueue : [];
+    const openMetaTasks = (Array.isArray(liveMeta.tasks) ? liveMeta.tasks : []).filter(t => t && !t.done && t.status !== 'done' && t.status !== 'completed');
+    const rawLiveTasks = Array.isArray(liveMeta.officeLiveTasks) ? liveMeta.officeLiveTasks : [];
+    const orch = liveMeta.orchestration || null;
 
     const runningAuto = autoJobs.find(j => j.status === 'running' || j.status === 'queued');
     const erroredAuto = autoJobs.find(j => j.status === 'error');
@@ -699,63 +725,200 @@
     }
 
     const activeOverrides = new Map();
-    if (runningSrc) {
-      activeOverrides.set('sourcing', {
-        state: 'working',
-        taskText: runningSrc.progressText || '실시간 소싱 API 수집 중…',
-        bubble: (runningSrc.progressText || '소싱 실시간 수집 중 🔎').slice(0, 26),
-        tone: 'work'
+    const syncedCards = [];
+    const assignOverride = (agentId, data) => {
+      if (!agentId) return;
+      activeOverrides.set(agentId, data);
+    };
+
+    // 1) Official Babi(Muse) + PC Worker real-time officeLiveTasks (highest priority!)
+    const activeLiveTasks = rawLiveTasks.filter(t => {
+      if (!t || t.stage === 'done') return false;
+      const ttlMs = Math.max(2, Number(t.ttlMinutes) || 25) * 60 * 1000;
+      const ts = Date.parse(t.updatedAt || t.startedAt || '');
+      return Number.isFinite(ts) ? (nowMs - ts < ttlMs) : true;
+    });
+
+    activeLiveTasks.forEach(t => {
+      const aid = resolveLiveAgentId(t.agentId, `${t.title || ''} ${t.detail || ''}`);
+      const stage = String(t.stage || 'working');
+      const concreteText = String(t.detail || t.title || '').trim();
+      if (!concreteText) return;
+      const actorMeta = getActor(aid);
+      const assigneeName = actorMeta ? actorMeta.name : '총괄 바비';
+      const mappedState = stage === 'received' ? 'working'
+        : stage === 'assigned' ? 'receiving'
+        : stage === 'reported_to_babi' ? 'completed'
+        : stage === 'reported_to_ceo' ? 'reporting'
+        : 'working';
+      const targetPos = stage === 'reported_to_babi'
+        ? { x: 54.5, y: 45.0 }
+        : stage === 'reported_to_ceo'
+          ? { x: 52.5, y: 29.0 }
+          : (actorMeta ? { x: actorMeta.homeX, y: actorMeta.homeY } : undefined);
+
+      assignOverride(aid, {
+        state: mappedState,
+        x: targetPos?.x,
+        y: targetPos?.y,
+        taskText: concreteText,
+        bubble: concreteText.slice(0, 26),
+        tone: stage === 'reported_to_ceo' || stage === 'reported_to_babi' ? 'ok' : 'work'
       });
+
+      syncedCards.push({
+        id: t.id,
+        cmd: t.title || concreteText,
+        scopeTag: t.source === 'babi_muse' ? '바비 실시간' : (t.source === 'pc_worker' ? 'PC 워커' : '실시간 업무'),
+        at: t.updatedLabel || kstHHMM(),
+        stage: ['received', 'assigned', 'working', 'reported_to_babi', 'reported_to_ceo'].includes(stage) ? stage : 'working',
+        assigneeLabel: assigneeName,
+        statusNote: concreteText
+      });
+    });
+
+    // 2) Live orchestration state (when actively running within 25 minutes)
+    if (orch && orch.status === 'running' && orch.agents) {
+      const orchTs = Date.parse(orch.updatedAtIso || orch.updatedIso || '');
+      if (!Number.isFinite(orchTs) || (nowMs - orchTs < 25 * 60 * 1000)) {
+        Object.entries(orch.agents).forEach(([k, info]) => {
+          if (!info || info.status !== 'running') return;
+          const aid = resolveLiveAgentId(k, info.detail || orch.targetName || '');
+          const txt = String(info.detail || orch.targetName || '').trim();
+          if (!txt || activeOverrides.has(aid)) return;
+          assignOverride(aid, { state: 'working', taskText: txt, bubble: txt.slice(0, 26), tone: 'work' });
+        });
+      }
+    }
+
+    // 3) Open Telegram / Babi tasks in meta.tasks (e.g. 주문·발주 확인, 검수실 등록, 블로그 발행 등)
+    openMetaTasks.slice(0, 6).forEach(t => {
+      const txt = String(t.text || t.title || t.command || '').trim();
+      if (!txt) return;
+      const aid = resolveLiveAgentId(t.agentId || t.assignee, txt);
+      if (!activeOverrides.has(aid)) {
+        assignOverride(aid, { state: 'working', taskText: txt, bubble: txt.slice(0, 26), tone: 'work' });
+      }
+      syncedCards.push({
+        id: `m_${t.id || txt.slice(0, 10)}`,
+        cmd: txt,
+        scopeTag: '바비·텔레그램',
+        at: t.at || t.createdLabel || kstHHMM(),
+        stage: 'working',
+        assigneeLabel: getActor(aid)?.name || '총괄 바비',
+        statusNote: `배정된 실제 작업: ${txt}`
+      });
+    });
+
+    // 4) Active PC Worker queues (sourcingJobs / autoJobs / reviewQueue publishing & rebuilding)
+    if (runningSrc && !activeOverrides.has('sourcing')) {
+      const srcTxt = runningSrc.progressText || `${runningSrc.keyword || '제철 상품'} 실시간 소싱 API 수집 중`;
+      assignOverride('sourcing', { state: 'working', taskText: srcTxt, bubble: srcTxt.slice(0, 26), tone: 'work' });
     }
     if (runningAuto) {
       const p = String(runningAuto.progressText || '');
-      const prod = String(runningAuto.productName || '상품').slice(0, 14);
+      const prod = String(runningAuto.productName || '상품').slice(0, 16);
       if (/1\/3|상세|이미지|분석/.test(p)) {
-        activeOverrides.set('research', { state: 'working', taskText: `${prod} 원물·키워드 분석`, bubble: `${prod} 분석 중 📊`, tone: 'work' });
-        activeOverrides.set('detail', { state: 'working', taskText: `${prod} 상세페이지 작성`, bubble: '상세 8섹션 작성 중', tone: 'work' });
-        if (/실사|화보|디자인|PNG/.test(p)) {
-          activeOverrides.set('design', { state: 'working', taskText: `${prod} 실사 화보 합성`, bubble: '화보 디자인 중 🎨', tone: 'work' });
+        if (!activeOverrides.has('research')) assignOverride('research', { state: 'working', taskText: `${prod} 원물·키워드 분석 중`, bubble: `${prod} 분석 중 📊`, tone: 'work' });
+        if (!activeOverrides.has('detail')) assignOverride('detail', { state: 'working', taskText: `${prod} 상세페이지 8섹션 작성 중`, bubble: '상세 8섹션 작성 중', tone: 'work' });
+        if (/실사|화보|디자인|PNG/.test(p) && !activeOverrides.has('design')) {
+          assignOverride('design', { state: 'working', taskText: `${prod} 실사 화보 합성 중`, bubble: '화보 디자인 중 🎨', tone: 'work' });
         }
       } else if (/2\/3|블로그/.test(p)) {
-        activeOverrides.set('blog', { state: 'working', taskText: `${prod} 네이버 SEO 원고 생성`, bubble: '블로그 원고 작성 중', tone: 'work' });
+        if (!activeOverrides.has('blog')) assignOverride('blog', { state: 'working', taskText: `${prod} 네이버 SEO 원고 작성 중`, bubble: '블로그 원고 작성 중', tone: 'work' });
       } else if (/3\/3|숏츠|영상|성우|드라마/.test(p)) {
-        activeOverrides.set('video_script', { state: 'working', taskText: `${prod} 영상 대본 구성`, bubble: '4컷 대본 작성 중 🎬', tone: 'work' });
-        activeOverrides.set('video_dir', { state: 'working', taskText: `${prod} 영상 최종 렌더링`, bubble: '영상 렌더링 중 🎥', tone: 'work' });
-      } else {
-        activeOverrides.set('qa', { state: 'working', taskText: `${prod} 교차 검수 진행 중`, bubble: '교차 검수 중 🔍', tone: 'work' });
+        if (!activeOverrides.has('video_script')) assignOverride('video_script', { state: 'working', taskText: `${prod} 영상 대본 구성 중`, bubble: '영상 대본 구성 중 🎬', tone: 'work' });
+        if (!activeOverrides.has('video_dir')) assignOverride('video_dir', { state: 'working', taskText: `${prod} 최종 영상 렌더링 중`, bubble: '영상 렌더링 중 🎥', tone: 'work' });
+      } else if (!activeOverrides.has('qa')) {
+        assignOverride('qa', { state: 'working', taskText: `${prod} 교차 검수 진행 중`, bubble: '교차 검수 중 🔍', tone: 'work' });
       }
-      setTicker(`자동화 진행 중 · ${prod} (${p.slice(0, 34)})`);
     }
-    if (rebuilding) {
-      activeOverrides.set('video_dir', { state: 'working', taskText: `${rebuilding.productName} 수정본 MP4 재렌더링`, bubble: '수정본 MP4 제작 🎬', tone: 'work' });
+    if (rebuilding && !activeOverrides.has('video_dir')) {
+      assignOverride('video_dir', { state: 'working', taskText: `${rebuilding.productName} 수정본 MP4 재렌더링 중`, bubble: '수정본 MP4 제작 🎬', tone: 'work' });
     }
     if (publishing) {
-      activeOverrides.set('anti', { state: 'working', taskText: `${publishing.productName} 5채널 자동 발행 중`, bubble: '5채널 자동 발행 중 🚀', tone: 'ok' });
+      const chs = Array.isArray(publishing.selectedChannels) ? publishing.selectedChannels : [];
+      const isBlog = chs.includes('naver_blog');
+      if (isBlog && !activeOverrides.has('blog')) {
+        assignOverride('blog', { state: 'working', taskText: `${publishing.productName} 네이버 블로그 자동 발행 중`, bubble: '네이버 블로그 발행 중 📝', tone: 'ok' });
+      }
+      if ((!isBlog || chs.length > 1) && !activeOverrides.has('anti')) {
+        assignOverride('anti', { state: 'working', taskText: `${publishing.productName} 멀티채널 자동 발행 중`, bubble: '채널 자동 발행 중 🚀', tone: 'ok' });
+      }
     }
-    if (erroredAuto && !runningAuto) {
-      activeOverrides.set('qa', { state: 'blocked', taskText: `막힘: ${erroredAuto.productName} (${erroredAuto.progressText || '확인 필요'})`, bubble: '막힘! 확인 필요 🚨', tone: 'err' });
+    if (erroredAuto && !runningAuto && !activeOverrides.has('qa')) {
+      assignOverride('qa', { state: 'blocked', taskText: `막힘: ${erroredAuto.productName} (${erroredAuto.progressText || '확인 필요'})`, bubble: '막힘! 확인 필요 🚨', tone: 'err' });
     }
 
+    // 5) Freshly registered reviewQueue item (< 3 minutes old) -> briefly show QA & Babi reporting to CEO
+    const freshReview = pendingReviews.find(r => {
+      const ts = Date.parse(r.createdAt || '');
+      return Number.isFinite(ts) && (nowMs - ts) >= 0 && (nowMs - ts) < 3 * 60 * 1000;
+    });
+    if (freshReview && !activeOverrides.has('qa')) {
+      const prod = String(freshReview.productName || '신규 콘텐츠').slice(0, 24);
+      assignOverride('qa', {
+        state: 'reporting',
+        x: 54.5, y: 45.0,
+        taskText: `"${prod}" 검수실 등록 완료 · 대표님 승인 대기`,
+        bubble: '검수실 등록 완료! 승인 대기 📋',
+        tone: 'ok'
+      });
+    }
+
+    // 6) 총괄 바비 coordinator reflection: active ONLY when at least 1 real task is active!
+    const nonBabiLive = Array.from(activeOverrides.entries()).filter(([id]) => id !== 'babi');
+    if (nonBabiLive.length > 0 && !activeOverrides.has('babi')) {
+      const summary = nonBabiLive.map(([id, v]) => `${getActor(id)?.name || id}: ${v.taskText}`).slice(0, 2).join(' · ');
+      assignOverride('babi', {
+        state: 'working',
+        taskText: `[총괄 모니터링] ${summary}`,
+        bubble: `${getActor(nonBabiLive[0][0])?.name || '팀원'} 진행 모니터링 중 ✨`,
+        tone: 'ok'
+      });
+    }
+
+    cloudLiveTaskCards = syncedCards;
+
+    // Apply live overrides or return cleanly to honest idle/resting state when nothing is running!
+    const anyLiveWork = activeOverrides.size > 0;
     actors.forEach(a => {
-      if (a.isHub || animTime < a.manualUntil) return;
+      if (animTime < a.manualUntil) return;
       const live = activeOverrides.get(a.id);
       if (live) {
         const wasIdle = a.state === 'idle';
-        setActorState(a, live.state, { x: a.homeX, y: a.homeY, taskText: live.taskText, bubble: live.bubble, tone: live.tone });
-        if (wasIdle) emitPulse(getActor('babi'), a, a.dotColor);
+        setActorState(a, live.state, {
+          x: live.x != null ? live.x : a.homeX,
+          y: live.y != null ? live.y : a.homeY,
+          taskText: live.taskText,
+          bubble: live.bubble,
+          tone: live.tone
+        });
+        if (wasIdle && !a.isHub) emitPulse(getActor('babi'), a, a.dotColor);
       } else {
-        // No real active job for this staff member -> honestly show idle/resting state!
         const idleText = a.isDev && workerOnline
           ? '대기 중 · PC 워커 온라인 (10초 주기 바비 요청 감시 중)'
           : a.defaultIdleTask;
         if (a.state !== 'idle' || a.taskText !== idleText) {
           a.state = 'idle';
           a.taskText = idleText;
-          a.targetX = a.isDev ? a.homeX : a.loungeX;
-          a.targetY = a.isDev ? a.homeY : a.loungeY;
+          a.targetX = (a.isHub || a.isDev) ? a.homeX : a.loungeX;
+          a.targetY = (a.isHub || a.isDev) ? a.homeY : a.loungeY;
         }
       }
     });
+
+    if (anyLiveWork) {
+      const firstEntry = nonBabiLive[0] || Array.from(activeOverrides.entries())[0];
+      if (firstEntry) {
+        const who = getActor(firstEntry[0])?.name || '총괄 바비';
+        setTicker(`실시간 가동 중 · ${who}: ${firstEntry[1].taskText}`);
+      }
+    } else if (!officeTasks.some(t => t.stage !== 'reported_to_ceo')) {
+      setTicker(pendingReviews.length
+        ? `현재 진행 중인 업무 없음 · 검수실 승인 대기 ${pendingReviews.length}건`
+        : '현재 진행 중인 업무 없음 · 총괄 바비가 대표님 지시를 대기 중입니다');
+    }
 
     updateTopCounts();
     renderAuxDrawer();
@@ -781,8 +944,12 @@
     if (activeEl) {
       const blocks = [];
 
-      // 1) Babi-first workflow tracker cards (only currently active tasks; completed tasks move to 최근 보고)
-      officeTasks.filter(t => t.stage !== 'reported_to_ceo').slice(0, 6).forEach(t => {
+      // 1) Babi-first workflow tracker cards (local commands + live Firebase tasks from Babi(Muse)/Worker!)
+      const mergedLiveCards = [
+        ...cloudLiveTaskCards,
+        ...officeTasks.filter(t => t.stage !== 'reported_to_ceo')
+      ].slice(0, 8);
+      mergedLiveCards.forEach(t => {
         const sm = stageMeta[t.stage] || stageMeta.received;
         const stepPills = stepNames.map((label, idx) => {
           const done = idx + 1 < sm.step;
@@ -858,17 +1025,31 @@
 
     const repEl = $('#panel-reports');
     if (repEl) {
-      const logRows = agentLogs.slice(0, 8).map((l, i) => ({
+      const logRows = agentLogs.slice(0, 10).map((l, i) => ({
         id: `log_${l.id || i}`,
-        who: l.kind === 'full_auto' ? '자동화 Gemini' : '스튜디오 기록',
+        who: l.who || (l.kind === 'full_auto' ? '자동화 Gemini' : (l.kind === 'external_upload' ? '총괄 바비 · 검수실' : '스튜디오 기록')),
         text: l.summary || '',
-        detail: `${l.summary || ''}\n\n• 기록 시각: ${l.at || '-'}\n• 유형: ${l.kind === 'full_auto' ? 'PC 워커 완전자동' : '스튜디오 활동 로그'}`,
+        detail: `${l.summary || ''}\n\n• 기록 시각: ${l.at || '-'}\n• 구분: ${l.kind || '실제 업무 기록'}`,
         cmd: '',
+        moduleUrl: l.kind === 'external_upload' ? './review.html' : '',
+        moduleLabel: l.kind === 'external_upload' ? '검수실 열기' : '',
         at: l.at || '',
         tone: l.status === 'done' ? 'ok' : 'info',
         tgSent: false
       }));
-      const rows = [...officeReports, ...logRows].slice(0, 20);
+      const orchHistRows = (Array.isArray(liveMeta.orchestration?.history) ? liveMeta.orchestration.history : []).slice(0, 6).map((h, i) => ({
+        id: `hist_${i}_${h.at || ''}`,
+        who: 'PC 워커 발행 보고',
+        text: h.summary || h.targetName || '',
+        detail: `${h.summary || ''}\n\n• 대상: ${h.targetName || '-'}\n• 완료 시각: ${h.at || '-'}`,
+        cmd: '',
+        moduleUrl: './review.html',
+        moduleLabel: '검수실 · 발행 이력',
+        at: h.at || '',
+        tone: h.status === 'done' ? 'ok' : 'info',
+        tgSent: false
+      }));
+      const rows = [...officeReports, ...logRows, ...orchHistRows].slice(0, 20);
       repEl._renderedRows = rows;
       repEl.innerHTML = rows.length
         ? rows.map((r, idx) => `
@@ -1873,7 +2054,7 @@
     } else {
       syncLiveWorkspace();
     }
-  }, 6000);
+  }, 3500);
 
   requestAnimationFrame(frame);
 })();
