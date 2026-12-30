@@ -1851,9 +1851,9 @@
       }
     });
 
-    // Horizontal drag anywhere on space background swims smoothly through nebulae!
+    // Prevent space-canvas drag when scrolling inside reply card / modals / side drawers!
     const startDrag = (clientX, clientY, target) => {
-      if (target.closest('button, input, form, a, aside, #agent-popover')) return;
+      if (target.closest('button, input, form, a, aside, #agent-popover, #babi-reply-card, #report-detail-modal, #approval-modal')) return;
       isDraggingSpace = true;
       dragLastX = clientX;
       dragLastY = clientY;
@@ -1940,16 +1940,32 @@
     $('#babi-reply-open-detail')?.addEventListener('click', () => {
       if (currentReplyReport) openReportDetailModal(currentReplyReport);
     });
+    $('#babi-reply-copy')?.addEventListener('click', async () => {
+      const txt = currentReplyReport?.detail || currentReplyReport?.text || '';
+      if (!txt) return;
+      try {
+        await navigator.clipboard.writeText(txt);
+        showToast('📋 보고서 전문을 클립보드에 복사했습니다!');
+      } catch {
+        showToast('복사 권한이 필요합니다.');
+      }
+    });
     $('#babi-reply-send-tg')?.addEventListener('click', async () => {
       if (!currentReplyReport) return;
       const res = await sendReportToTelegram(currentReplyReport);
       showToast(res.ok ? '✈️ 대표님 텔레그램으로 보고서를 전송했습니다!' : `텔레그램 전송 실패: ${res.reason}`);
     });
 
-    // Report detail modal actions
+    // Report detail modal actions (backdrop click & ESC close cleanly!)
     const closeRepModal = () => { modalReport = null; $('#report-detail-modal')?.classList.add('hidden'); };
     $('#rep-modal-close')?.addEventListener('click', closeRepModal);
     $('#rep-modal-ok')?.addEventListener('click', closeRepModal);
+    $('#report-detail-modal')?.addEventListener('click', e => {
+      if (e.target === $('#report-detail-modal')) closeRepModal();
+    });
+    window.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && !$('#report-detail-modal')?.classList.contains('hidden')) closeRepModal();
+    });
     $('#rep-modal-copy')?.addEventListener('click', async () => {
       const txt = modalReport?.detail || modalReport?.text || '';
       if (!txt) return;
