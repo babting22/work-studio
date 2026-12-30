@@ -13,14 +13,15 @@
     * { box-sizing: border-box; }
     html, body { height: 100%; width: 100%; margin: 0; padding: 0; overflow: hidden; background: #040814; color: #eef4ff; font-family: 'Noto Sans KR', -apple-system, BlinkMacSystemFont, sans-serif; }
     #office-shell { position: relative; width: 100vw; height: 100vh; overflow: hidden; display: flex; flex-direction: row; align-items: stretch; }
-    #office-center { position: relative; z-index: 10; flex: 1 1 auto; min-width: 0; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 12px 14px 10px; overflow: hidden; }
+    #office-center { position: relative; z-index: 10; flex: 1 1 auto; min-width: 0; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0; overflow: hidden; }
     #space-canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; z-index: 0; cursor: grab; }
     #space-canvas:active { cursor: grabbing; }
-    #office-hud-top { position: relative; z-index: 20; width: 100%; display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; pointer-events: none; }
-    #office-hud-left { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; pointer-events: auto; min-width: 0; }
-    #office-hud-right { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; pointer-events: auto; shrink: 0; }
-    #office-main { position: relative; z-index: 10; flex: 1 1 auto; width: 100%; min-height: 0; display: flex; align-items: center; justify-content: center; margin: 6px 0; overflow: hidden; }
-    #office-footer { position: relative; z-index: 20; width: 100%; max-width: 780px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+    #office-hud-top { position: absolute; top: 10px; left: 12px; right: 12px; z-index: 35; display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; pointer-events: none; }
+    #office-hud-left { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; pointer-events: auto; min-width: 0; }
+    #office-hud-right { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; pointer-events: auto; flex-shrink: 0; }
+    #office-main { position: relative; z-index: 10; width: 100%; height: 100%; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 46px 14px 104px; overflow: hidden; }
+    #office-footer { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); z-index: 35; width: calc(100% - 24px); max-width: 780px; display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
+    #office-footer > * { pointer-events: auto; }
     .office-side {
       position: relative;
       z-index: 30;
@@ -35,14 +36,14 @@
       transition: width 0.24s ease, padding 0.24s ease, opacity 0.2s ease, border-color 0.2s ease, transform 0.24s ease;
     }
     #nav-drawer {
-      width: 224px;
-      padding: 16px 14px;
+      width: 212px;
+      padding: 14px 12px;
       border-right: 1px solid rgba(56, 189, 248, 0.22);
       justify-content: space-between;
     }
     #aux-drawer {
-      width: 288px;
-      padding: 14px;
+      width: 276px;
+      padding: 12px;
       border-left: 1px solid rgba(56, 189, 248, 0.22);
       gap: 10px;
     }
@@ -195,7 +196,7 @@
       transition: transform 0.28s ease, margin 0.28s ease;
     }
     .char-img {
-      height: clamp(58px, 8.2vh, 90px);
+      height: clamp(54px, calc(var(--stage-h, 700px) * 0.112), 102px);
       width: auto;
       object-fit: contain;
       filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.65));
@@ -203,7 +204,7 @@
       pointer-events: none;
     }
     .char-node[data-id="babi"] .char-img {
-      height: clamp(62px, 8.8vh, 96px);
+      height: clamp(60px, calc(var(--stage-h, 700px) * 0.122), 110px);
     }
     /* Seated in office chair at desk: lower legs tucked behind chair/desk edge, leaning toward monitor */
     .char-node.is-seated-working .char-seat-box {
@@ -435,8 +436,8 @@
 
     <!-- CENTER WORKSPACE COLUMN (HUD + Starship Office + Command Bar) -->
     <div id="office-center">
-    <!-- TOP HUD ROW (Matching Concept Image Layout) -->
-    <header id="office-hud-top" class="relative z-20 w-full flex items-start justify-between gap-2 pointer-events-none">
+    <!-- TOP HUD ROW (Floating Cleanly Over Top Corners So Office Stage Fills Full Viewport) -->
+    <header id="office-hud-top">
       <!-- Top-Left Status Pills -->
       <div id="office-hud-left" class="flex flex-col items-start gap-1.5 pointer-events-auto">
         <div class="hud-row flex flex-wrap items-center gap-1.5">
@@ -477,7 +478,7 @@
     </header>
 
     <!-- CENTER HERO: 2.5D ILLUSTRATED CIRCULAR STARSHIP OFFICE STAGE -->
-    <main id="office-main" class="relative z-10 flex-1 w-full flex items-center justify-center min-h-0 my-1">
+    <main id="office-main">
       <div id="office-stage" class="stage-frame">
         <!-- High-craft 2.5D Starship Office Illustration (8 Dedicated Staff Desks + CEO + Babi + Dev + Lounge) -->
         <img id="office-bg-img" src="./assets/images/office/office-bg.jpg?v=20261228h" alt="밥상충전소 AI 에이전트 우주선 사무실" class="w-full h-full object-cover block pointer-events-none select-none">
@@ -501,8 +502,8 @@
       <div id="space-mode-overlay" class="hidden"></div>
     </main>
 
-    <!-- BOTTOM COMMAND DECK (Live Babi Reply/Report Card + Quick Action Chips + Babi Command Bar) -->
-    <footer id="office-footer" class="relative z-20 w-full max-w-3xl flex flex-col items-center gap-2">
+    <!-- BOTTOM COMMAND DECK (Floating Cleanly At Bottom So Office Stage Stays Large & Spacious) -->
+    <footer id="office-footer">
       <!-- Live Babi Reply & Report Card (Compact scrollable card; full-view modal always 1 click away!) -->
       <div id="babi-reply-card" class="hidden">
         <div class="flex items-start gap-2.5 min-h-0">
@@ -670,6 +671,6 @@
   <script src="./assets/work-cache.js"></script>
   <script src="./assets/workspace-sync.js?v=20261224a"></script>
   <script src="./assets/ai-router.js?v=20261221l"></script>
-  <script src="./assets/ai-office.js?v=20261230v2"></script>
+  <script src="./assets/ai-office.js?v=20261230big1"></script>
 </body>
 </html>
