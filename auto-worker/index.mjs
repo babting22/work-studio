@@ -1018,16 +1018,19 @@ async function processApprovedPublish(item) {
   const pubLabel = isNaverBlogOnly ? '네이버 블로그 자동 발행' : `${channels.join('·')} 자동 발행`;
   console.log(`\n📤 [${itemNoTag}5채널 자동 발행 시작] ${item.productName} → [${channels.join(', ')}]`);
 
+  const pubTaskTitle = `${item.productName || item.blogTitle || '콘텐츠'} — ${pubLabel}`;
   await upsertOfficeLiveTask({
     id: pubTaskId,
     agentId: pubAgentId,
     stage: 'working',
-    title: `${item.productName || item.blogTitle || '콘텐츠'} — ${pubLabel}`,
+    title: pubTaskTitle,
     detail: `${pubLabel} 진행 중 (${channels.join(', ')})`,
     source: 'pc_worker',
     moduleUrl: './review.html',
     ttlMinutes: 20
   });
+  let pubOutcome = 'blocked';
+  let pubDetail = '';
   try {
 
   const setChannelState = async (ch, payload) => {
@@ -1251,6 +1254,8 @@ async function processApprovedPublish(item) {
     ? `네이버 블로그 발행 보고${item.naverCategory ? ` · ${item.naverCategory}` : ''}`
     : '5채널 자동 발행 보고';
 
+  pubOutcome = (channels.length > 0 && successCount === channels.length) ? 'done' : 'blocked';
+  pubDetail = `${notifySubject} (${successCount}/${channels.length} 성공)${summaryLines.length ? ' · ' + summaryLines.slice(0, 2).join(' / ') : ''}`;
   await notifyTelegram({
     type: 'task_done',
     title: `🚀 [${itemNoTag}${notifyPrefix}] ${notifySubject} (${successCount}/${channels.length} 성공)`,
@@ -1258,7 +1263,13 @@ async function processApprovedPublish(item) {
     pageUrl: getPublicReviewUrl()
   });
   } finally {
-    await completeOfficeLiveTask(pubTaskId);
+    await completeOfficeLiveTask(pubTaskId, {
+      outcome: pubOutcome,
+      agentId: pubAgentId,
+      title: pubTaskTitle,
+      detail: pubDetail || `${pubLabel} 종료`,
+      source: 'pc_worker'
+    });
   }
 }
 
@@ -1312,18 +1323,21 @@ async function processSourcingJob(job) {
       ? `\n🔍 [안티 자동 재검증·추가확인 시작] 대상 업체 ${(job.vendors || []).length}곳`
       : `\n🔎 [소싱 실시간 API 수집 시작] 키워드="${job.keyword || '제철 상위 5개'}" (최근 ${job.periodDays || 15}일)`
   );
+  const srcTaskTitle = isVerifyOnly
+    ? `입점 후보 ${(job.vendors || []).length}곳 공식 API 자동 검증`
+    : `${job.keyword || '제철 인기 상품'} 실시간 소싱 API 수집`;
   await upsertOfficeLiveTask({
     id: srcLiveId,
     agentId: 'sourcing',
     stage: 'working',
-    title: isVerifyOnly
-      ? `입점 후보 ${(job.vendors || []).length}곳 공식 API 자동 검증`
-      : `${job.keyword || '제철 인기 상품'} 실시간 소싱 API 수집`,
+    title: srcTaskTitle,
     detail: isVerifyOnly ? '식품안전나라·공공데이터·네이버 교차 검증 진행 중' : 'NAVER API HUB·YouTube 실시간 데이터 수집 중',
     source: 'pc_worker',
     moduleUrl: './sourcing.html',
     ttlMinutes: 20
   });
+  let srcOutcome = 'done';
+  let srcDetail = '';
   const updateJob = async (patch) => {
     await updateMeta(m => {
       if (!Array.isArray(m.sourcingJobs)) m.sourcingJobs = [];
@@ -1350,6 +1364,8 @@ async function processSourcingJob(job) {
         progressText: `자동 검증 완료 — 확인 완료 ${vRes.confirmedCount}곳 · 미달/보류 ${vRes.remainingCount}곳`,
         result: vRes
       });
+      srcOutcome = 'done';
+      srcDetail = `자동 검증 완료 — 확인 완료 ${vRes.confirmedCount}곳 · 미달/보류 ${vRes.remainingCount}곳`;
       console.log(`✅ [안티 자동 검증 완료] 총 ${vRes.totalChecked}곳 중 확인 완료 ${vRes.confirmedCount}곳`);
       return;
     }
@@ -1365,14 +1381,18 @@ async function processSourcingJob(job) {
       }
     });
 
+    srcOutcome = 'done';
+    srcDetail = `수집·검증 완료 (${res.usedChannels.join(', ')}) — 상품 ${res.products.length}건 · 업체 ${res.suppliers.length}곳 · SNS ${res.snsRecords.length}건`;
     await updateJob({
       status: 'done',
-      progressText: `수집·검증 완료 (${res.usedChannels.join(', ')}) — 상품 ${res.products.length}건 · 업체 ${res.suppliers.length}곳 · SNS ${res.snsRecords.length}건`,
+      progressText: srcDetail,
       result: res
     });
     console.log(`✅ [소싱 실시간 수집 완료] 상품 ${res.products.length}건, 업체 ${res.suppliers.length}곳, SNS ${res.snsRecords.length}건`);
   } catch (err) {
     const errMsg = String(err?.message || err).slice(0, 240);
+    srcOutcome = 'blocked';
+    srcDetail = `소싱 작업 막힘: ${errMsg}`;
     console.error(`❌ [소싱 작업 실패]: ${errMsg}`);
     await updateJob({
       status: 'error',
@@ -1380,7 +1400,13 @@ async function processSourcingJob(job) {
       error: errMsg
     });
   } finally {
-    await completeOfficeLiveTask(srcLiveId);
+    await completeOfficeLiveTask(srcLiveId, {
+      outcome: srcOutcome,
+      agentId: 'sourcing',
+      title: srcTaskTitle,
+      detail: srcDetail || srcTaskTitle,
+      source: 'pc_worker'
+    });
   }
 }
 
