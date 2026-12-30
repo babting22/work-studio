@@ -1495,14 +1495,19 @@
       return { type: 'full_auto', msg: `PC 워커 완전자동 3종 큐 등록 (${subject})` };
     }
 
-    // Real AI Office Command Queue -> PC Worker picks up within 5s, executes real AI work & delivers full report!
+    // Real AI Office Command Queue -> PC Worker picks up within 5s, executes real AI work or actual MP4 video render!
+    const isVideoRender = !/[?？]$|어디서|어떻게|방법|알려/.test(cmd) && (
+      /(?:영상|숏폼|숏츠|릴스|틱톡)\s*(?:을|를|도)?\s*(?:생성|제작|렌더|렌더링|만들|뽑아|진행)(?:어줘|어\s*줘|어봐|어\s*봐|어|해|해줘|해\s*줘|진행|진행해|시작|시작해|부탁|줘|해봐|해\s*봐|하자|고|고고|해라|시켜)/i.test(cmd) ||
+      /(?:영상|숏폼|숏츠|릴스|틱톡)\s*(?:생성|제작)\s*(?:진행|시작|실행)/i.test(cmd)
+    ) && !/(?:시나리오|대본|스크립트|스토리보드)\s*(?:만|을|를)?\s*(?:구성|작성|써|짜|만들|기획)(?:해|해줘|해봐|줘)?[.!]*$/.test(cmd);
+
     const cmdId = `ocmd_${Date.now().toString(36)}`;
     if (!Array.isArray(meta.officeCommands)) meta.officeCommands = [];
     meta.officeCommands.unshift({
       id: cmdId,
       cmd,
       bizScope,
-      targetIds: targetIds.length ? targetIds : ['babi'],
+      targetIds: isVideoRender ? ['video_script', 'video_dir'] : (targetIds.length ? targetIds : ['babi']),
       status: 'queued',
       stage: 'received',
       createdAt: nowIso,
@@ -1512,7 +1517,14 @@
     meta.officeCommands = meta.officeCommands.slice(0, 20);
     localStorage.setItem(META_KEY, JSON.stringify(meta));
     if (window.RuahWorkspaceSync?.pushAllLocalToCloud) await window.RuahWorkspaceSync.pushAllLocalToCloud().catch(() => {});
-    return { type: 'office_ai', cmdId, msg: 'PC 워커 AI 실실행 큐 등록 완료 (5~20초 내 실제 결과 보고)' };
+    return {
+      type: 'office_ai',
+      cmdId,
+      isVideoRender,
+      msg: isVideoRender
+        ? 'PC 워커 실제 9:16 MP4 영상 생성 큐 등록 완료 (AI 성우 + 상단 자막 + 드라이브 백업 + 검수실 자동 등록, 약 1~2분 소요)'
+        : 'PC 워커 AI 실실행 큐 등록 완료 (5~20초 내 실제 결과 보고)'
+    };
   }
 
   function buildLiveStatusAnswer(cmd) {
