@@ -100,7 +100,107 @@ function readLocalSourcingSummary() {
   }
 }
 
-async function gatherRealWorkspaceContext(meta) {
+const RUAHPICK_WEB_URL = 'https://babting22.github.io/ruahpick-autocommerce/';
+const RUAHPICK_API_BASE = String(process.env.RUAHPICK_API_URL || 'https://ruahpick-autocommerce-api.onrender.com').replace(/\/+$/, '');
+
+// Verified fallback snapshot of Ruah Pick Auto-Commerce active products (used ONLY if Render API temporarily returns 502/timeout)
+const RUAHPICK_FALLBACK_PRODUCTS = [
+  { name: '미니 대용량 3구 가습기 USB 거실 침실 무드등 2L', price: 33100, status: 'SALE', storeNo: '13981344316' },
+  { name: '심플 방한 마스크형 넥워머(남성용)', price: 9500, status: 'SALE', storeNo: '13981343947' },
+  { name: '속옷 양말 집게형 건조대 원형 옷걸이 행거', price: 9100, status: 'SALE', storeNo: '13981343562' },
+  { name: '안전 반사띠 넥워머 바라클라바(카키)', price: 11100, status: 'SALE', storeNo: '13980991717' },
+  { name: 'USB 무드등 가습기 충전식가습기 탁상가습기 데스크가습기 차량용가습기', price: 18800, status: 'SALE', storeNo: '13973359469' },
+  { name: '360도 무드등 주황 옷장센서등 방무드등', price: 20100, status: 'SALE', storeNo: '13960056344' },
+  { name: '인체감응 무드등 주황 센서야간등 충전식센서등 센서무드등', price: 11300, status: 'SALE', storeNo: '13956885758' }
+];
+
+function detectTargetBrand(cmd, bizScope) {
+  const txt = String(cmd || '');
+  if (/루아픽|ruahpick|오토커머스|스마트스토어|가습기|센서등|무드등|넥워머|건조대|바라클라바/i.test(txt)) {
+    return {
+      key: 'ruahpick',
+      label: '루아픽 오토커머스',
+      customerBrand: '루아픽 (Ruah Pick)',
+      siteUrl: RUAHPICK_WEB_URL,
+      isAutoCommerce: true
+    };
+  }
+  if (/de\s*phos|디포스|외부\s*제휴/i.test(txt) || bizScope === 'dephos') {
+    return {
+      key: 'dephos',
+      label: 'De Phos 외부 제휴',
+      customerBrand: 'De Phos',
+      siteUrl: '',
+      isAutoCommerce: false
+    };
+  }
+  return {
+    key: 'babsang',
+    label: '밥상충전소',
+    customerBrand: '밥상충전소',
+    siteUrl: 'https://ruahfnb848.flexg.shop/',
+    isAutoCommerce: false
+  };
+}
+
+async function fetchRuahPickProducts() {
+  const url = `${RUAHPICK_API_BASE}/api/products`;
+  let lastErr = '';
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 9000);
+    try {
+      const res = await fetch(url, {
+        headers: { Accept: 'application/json', 'User-Agent': 'BabsangOfficeWorker/1.0' },
+        signal: ctrl.signal
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const rawList = Array.isArray(data) ? data : (Array.isArray(data?.products) ? data.products : (Array.isArray(data?.items) ? data.items : []));
+        const items = rawList
+          .filter(p => p && (p.name || p.title || p.product_name))
+          .slice(0, 20)
+          .map(p => ({
+            name: String(p.name || p.title || p.product_name || '').trim(),
+            price: Number(p.sale_price || p.price || p.selling_price || 0) || null,
+            status: String(p.status || p.market_status || '').trim(),
+            category: String(p.category || '').trim()
+          }));
+        if (items.length) return { live: true, items, sourceNote: `루아픽 오토커머스 라이브 백엔드(${url}) 실시간 조회` };
+      } else {
+        lastErr = `HTTP ${res.status}`;
+      }
+    } catch (err) {
+      lastErr = err?.message || String(err);
+    } finally {
+      clearTimeout(timer);
+    }
+    if (attempt === 0) await new Promise(r => setTimeout(r, 3500));
+  }
+  return {
+    live: false,
+    items: RUAHPICK_FALLBACK_PRODUCTS,
+    sourceNote: `루아픽 백엔드(${RUAHPICK_API_BASE}) 일시 응답 지연(${lastErr}) → 최근 검증된 루아픽 오토커머스 활성 상품 7건 기준`
+  };
+}
+
+async function gatherRealWorkspaceContext(meta, brandInfo) {
+  // 1) 오토커머스(루아픽) 지시 -> 반드시 루아픽 오토커머스 상품만 조회 (밥상충전소 식품과 절대 혼용 금지!)
+  if (brandInfo.key === 'ruahpick') {
+    const rp = await fetchRuahPickProducts();
+    const lines = [
+      `[${rp.sourceNote}]`,
+      `웹 관리화면: ${RUAHPICK_WEB_URL}`
+    ];
+    rp.items.forEach((p, idx) => {
+      const priceStr = p.price ? ` · ${p.price.toLocaleString('ko-KR')}원` : '';
+      const stStr = p.status ? ` · ${p.status}` : '';
+      lines.push(`${idx + 1}. ${p.name}${priceStr}${stStr}`);
+    });
+    return { text: lines.join('\n'), ruahPickLive: rp.live, sourceNote: rp.sourceNote };
+  }
+
+  // 2) 밥상충전소(농수산물·식품 자사몰) 지시 -> 밥상충전소 자사몰 + 스튜디오 + 검증 소싱 풀 조회
   const storeProducts = await fetchStoreCatalogTitles();
   const sourcingPool = readLocalSourcingSummary();
   const recentProducts = Array.from(new Set(
@@ -115,14 +215,15 @@ async function gatherRealWorkspaceContext(meta) {
     storeProducts.forEach(p => lines.push(`- ${p}`));
   }
   if (recentProducts.length) {
-    lines.push(`[최근 밥상충전소·오토커머스 스튜디오 제작 상품]`);
+    lines.push(`[최근 밥상충전소 스튜디오 제작 상품]`);
     recentProducts.forEach(p => lines.push(`- ${p}`));
   }
   if (sourcingPool.length) {
     lines.push(`[검증 완료 입점 후보 소싱 풀 (공식 검증 업체)]`);
     sourcingPool.forEach(p => lines.push(`- ${p}`));
   }
-  return lines.join('\n') || '현재 등록 상품: 난각번호 1번 자연방사 무항생제 유정란, 우리쌀 오색 복 떡국떡 500g, 유기농 황금매실 식초 380ml, 대성농협 생알땅콩 500g, 포항 구룡포 과메기, 제주 조생 감귤';
+  const joined = lines.join('\n') || '현재 등록 상품: 난각번호 1번 자연방사 무항생제 유정란, 우리쌀 오색 복 떡국떡 500g, 유기농 황금매실 식초 380ml, 대성농협 생알땅콩 500g';
+  return { text: joined, ruahPickLive: null, sourceNote: '밥상충전소 자사몰·스튜디오·소싱 풀 조회' };
 }
 
 async function callOfficeAi({ systemPrompt, userPrompt }) {
@@ -184,13 +285,16 @@ async function callOfficeAi({ systemPrompt, userPrompt }) {
 export async function processOfficeCommand(cmdJob) {
   const cmdId = String(cmdJob.id || `ocmd_${Date.now().toString(36)}`);
   const cmdText = String(cmdJob.cmd || '').trim();
-  const scopeLabel = cmdJob.bizScope === 'dephos' ? 'De Phos 외부 제휴' : '밥상충전소 · 오토커머스';
+  const brandInfo = detectTargetBrand(cmdText, cmdJob.bizScope);
+  const scopeLabel = brandInfo.label;
   const specialists = chooseSpecialists(cmdText, cmdJob.targetIds);
   const primaryId = specialists[0] || 'babi';
   const primaryMeta = AGENT_META[primaryId] || AGENT_META.babi;
   const assigneeNames = specialists.map(id => AGENT_META[id]?.name || id).join(' · ');
+  const outModuleUrl = brandInfo.isAutoCommerce ? RUAHPICK_WEB_URL : primaryMeta.moduleUrl;
+  const outModuleLabel = brandInfo.isAutoCommerce ? '루아픽 오토커머스' : primaryMeta.moduleLabel;
 
-  console.log(`\n🧠 [사무실 지시 실실행 시작] #${cmdId} (${assigneeNames}) — "${cmdText}"`);
+  console.log(`\n🧠 [사무실 지시 실실행 시작] #${cmdId} [${scopeLabel}] (${assigneeNames}) — "${cmdText}"`);
 
   const liveTaskId = `ocmd_${cmdId}`;
   const markCmd = async (patch) => {
@@ -210,39 +314,49 @@ export async function processOfficeCommand(cmdJob) {
       agentId: primaryId,
       stage: 'working',
       title: cmdText,
-      detail: `${assigneeNames}이(가) 실제 상품 데이터 확인 후 결과물 작성 중…`,
+      detail: `[${scopeLabel}] ${assigneeNames}이(가) 실제 상품 데이터 조회 후 결과물 작성 중…`,
       assignedBy: 'babi',
       source: 'pc_worker',
-      moduleUrl: primaryMeta.moduleUrl,
+      moduleUrl: outModuleUrl,
       ttlMinutes: 15
     });
 
-    // STEP 2: 실제 자사몰·스튜디오·소싱풀 데이터 수집
+    // STEP 2: 대상 브랜드(루아픽 오토커머스 vs 밥상충전소)에 맞는 실제 상품 데이터만 정확히 수집
     const meta = await readMeta();
-    const realContext = await gatherRealWorkspaceContext(meta);
+    const ctxRes = await gatherRealWorkspaceContext(meta, brandInfo);
 
     // STEP 3: 담당 에이전트 실제 AI 실행
+    const brandRules = brandInfo.isAutoCommerce
+      ? [
+          `1. 이 업무는 반드시 **루아픽 (Ruah Pick) 오토커머스** 상품 기준입니다. 밥상충전소 식품(계란·떡국떡·과메기 등)을 절대 섞지 마세요.`,
+          `2. 고객 노출 스토어/브랜드명은 '루아픽' 또는 '루아픽 스마트스토어'로 표기하고, 법인명('루아에프앤비')은 노출하지 마세요.`,
+          `3. 상품 선정 시 반드시 아래 [루아픽 오토커머스 실제 상품 목록] 중에서만 고르세요.`
+        ]
+      : [
+          `1. 이 업무는 **밥상충전소** (${brandInfo.siteUrl || 'https://ruahfnb848.flexg.shop/'}) 기준입니다. 법인명('루아에프앤비')은 고객용 문구에 절대 노출하지 마세요.`,
+          `2. 상품 선정 시 반드시 아래 [밥상충전소 실제 보유/검증 상품 목록] 중에서만 고르세요.`
+        ];
+
     const systemPrompt = [
       `당신은 '${scopeLabel}' AI 에이전트 사무실의 총괄 바비 및 담당 팀(${assigneeNames})입니다.`,
-      `대표님이 사무실에서 직접 업무를 지시하셨습니다. 링크만 주거나 빈말로 끝내지 말고, 대표님이 바로 확인하고 실행에 옮길 수 있는 **완성도 높은 실제 결과물**을 작성해 보고하세요.`,
+      `대표님이 사무실에서 직접 업무를 지시하셨습니다. 링크만 주거나 빈말로 끝내지 말고, 대표님이 바로 확인하고 실행에 옮길 수 있는 완성도 높은 실제 결과물을 작성해 보고하세요.`,
       '',
       `[필수 브랜드·운영 원칙]`,
-      `1. 고객 노출 브랜드명은 반드시 '밥상충전소' (https://ruahfnb848.flexg.shop/)만 사용합니다. 법인명('루아에프앤비')은 절대 넣지 마세요.`,
-      `2. 숏폼/영상 시나리오·태그에 '#Shorts', '#쇼츠', '#숏츠'는 절대 넣지 마세요.`,
-      `3. 숏폼 자막은 4채널(유튜브·인스타·틱톡·페이스북) UI 겹침을 피하는 상단 안전영역(짧고 굵은 1~2줄) 규격에 맞춰 작성하세요.`,
-      `4. 상품 선정이 필요한 경우 반드시 아래 [실제 보유/검증 상품 목록] 중에서 1개를 구체적으로 골라 선정 이유와 함께 작성하세요(존재하지 않는 허구 상품 금지).`,
-      `5. 보고서는 보기 쉬운 한국어 구조(■ 선정 상품 및 이유 / ■ 핵심 결과물(예: 4컷 30초 시나리오·대사·상단 자막·화면 연출·BGM·해시태그) / ■ 다음 실행 제안)로 간결하고 실전적으로 작성하세요. 마크다운 코드블록(\`\`\`)은 쓰지 말고 깔끔한 텍스트+불릿으로 쓰세요.`
+      ...brandRules,
+      `4. 숏폼/영상 시나리오·태그에 '#Shorts', '#쇼츠', '#숏츠'는 절대 넣지 마세요.`,
+      `5. 숏폼 자막은 4채널(유튜브·인스타·틱톡·페이스북) UI 겹침을 피하는 상단 안전영역(짧고 굵은 1~2줄) 규격에 맞춰 작성하세요.`,
+      `6. 마크다운 기호(#, **, ---)나 코드블록은 쓰지 말고, 깔끔한 한글 제목(■, ▶)과 줄바꿈·불릿(•)으로 읽기 쉽게 작성하세요.`
     ].join('\n');
 
     const userPrompt = [
       `[대표님 지시 원문]`,
       cmdText,
       '',
-      `[배정 담당자]`,
-      `${assigneeNames} (${primaryMeta.role})`,
+      `[대상 사업부 / 담당자]`,
+      `${scopeLabel} · ${assigneeNames} (${primaryMeta.role})`,
       '',
-      `[실제 보유/검증 상품 목록]`,
-      realContext,
+      `[실제 상품 데이터 (${ctxRes.sourceNote})]`,
+      ctxRes.text,
       '',
       `위 지시를 실제로 수행한 완성 결과물을 대표님께 바로 보고할 형식으로 작성해 주세요.`
     ].join('\n');
@@ -255,21 +369,28 @@ export async function processOfficeCommand(cmdJob) {
       agentId: 'babi',
       stage: 'reported_to_ceo',
       title: cmdText,
-      detail: `${assigneeNames} 결과물 바비 검수 완료 → 대표님께 보고 전달`,
+      detail: `[${scopeLabel}] ${assigneeNames} 결과물 바비 검수 완료 → 대표님께 보고 전달`,
       assignedBy: 'babi',
       source: 'pc_worker',
-      moduleUrl: primaryMeta.moduleUrl,
+      moduleUrl: outModuleUrl,
       ttlMinutes: 5
     });
 
     const nowIso = new Date().toISOString();
     const resultTitle = `[${scopeLabel}] ${assigneeNames} 실행 결과 보고`;
+    const cleanAiText = aiRes.text
+      .replace(/^#{1,4}\s*/gm, '')
+      .replace(/\*\*([^*]+)\*\*/g, '$1')
+      .replace(/^---+$/gm, '────────────────────')
+      .trim();
+
     const fullReport = [
       `📋 ${resultTitle}`,
       `• 지시 내용: ${cmdText}`,
+      `• 조회 경로: ${ctxRes.sourceNote}`,
       `• 담당 수행: ${assigneeNames} (검수·보고: 총괄 바비 · 모델: ${aiRes.model})`,
       `━━━━━━━━━━━━━━━━━━━━`,
-      aiRes.text
+      cleanAiText
     ].join('\n');
 
     await updateMeta(m => {
@@ -281,8 +402,8 @@ export async function processOfficeCommand(cmdJob) {
           stage: 'reported_to_ceo',
           assigneeNames,
           primaryAgentId: primaryId,
-          moduleUrl: primaryMeta.moduleUrl,
-          moduleLabel: primaryMeta.moduleLabel,
+          moduleUrl: outModuleUrl,
+          moduleLabel: outModuleLabel,
           modelUsed: aiRes.model,
           resultTitle,
           resultBody: fullReport,
@@ -298,10 +419,10 @@ export async function processOfficeCommand(cmdJob) {
         status: 'done',
         who: '총괄 바비 → 대표님',
         cmd: cmdText,
-        summary: `[실행 완료 · ${assigneeNames}] ${cmdText}`,
+        summary: `[${scopeLabel} · ${assigneeNames}] ${cmdText}`,
         detail: fullReport,
-        moduleUrl: primaryMeta.moduleUrl,
-        moduleLabel: primaryMeta.moduleLabel,
+        moduleUrl: outModuleUrl,
+        moduleLabel: outModuleLabel,
         at: kstLabel(),
         iso: nowIso,
         reportedAt: nowIso,
@@ -314,13 +435,13 @@ export async function processOfficeCommand(cmdJob) {
     // Send real Telegram report to CEO!
     await notifyTelegram({
       type: 'custom',
-      title: `📋 [바비 실행 보고 · ${assigneeNames}] ${cmdText.slice(0, 34)}`,
-      detail: aiRes.text.slice(0, 1400),
+      title: `📋 [${scopeLabel} · ${assigneeNames}] ${cmdText.slice(0, 32)}`,
+      detail: cleanAiText.slice(0, 1400),
       pageUrl: 'https://babting22.github.io/work-studio/ai-office.html'
     }).catch(() => {});
 
-    console.log(`✅ [사무실 지시 실실행 완료] #${cmdId} (${aiRes.model}, ${aiRes.text.length}자) → 사무실 + 텔레그램 보고 완료`);
-    return { ok: true, id: cmdId, model: aiRes.model, length: aiRes.text.length };
+    console.log(`✅ [사무실 지시 실실행 완료] #${cmdId} [${scopeLabel}] (${aiRes.model}, ${cleanAiText.length}자) → 사무실 + 텔레그램 보고 완료`);
+    return { ok: true, id: cmdId, scopeLabel, model: aiRes.model, length: cleanAiText.length };
   } catch (err) {
     const errMsg = String(err?.message || err).slice(0, 260);
     console.error(`❌ [사무실 지시 실행 오류] #${cmdId}: ${errMsg}`);
