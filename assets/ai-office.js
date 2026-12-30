@@ -1792,9 +1792,11 @@
     const mainEl = $('#office-main');
     const stageEl = $('#office-stage');
     if (!mainEl || !stageEl) return;
-    const mw = mainEl.clientWidth;
-    const mh = mainEl.clientHeight;
-    if (mw < 40 || mh < 40) return;
+    const cs = window.getComputedStyle(mainEl);
+    const padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+    const padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+    const mw = Math.max(240, mainEl.clientWidth - padX);
+    const mh = Math.max(200, mainEl.clientHeight - padY);
     const aspect = 4 / 3;
     let w = mw;
     let h = w / aspect;
@@ -1802,8 +1804,11 @@
       h = mh;
       w = h * aspect;
     }
-    stageEl.style.width = `${Math.floor(w)}px`;
-    stageEl.style.height = `${Math.floor(h)}px`;
+    const fw = Math.floor(w);
+    const fh = Math.floor(h);
+    stageEl.style.width = `${fw}px`;
+    stageEl.style.height = `${fh}px`;
+    stageEl.style.setProperty('--stage-h', `${fh}px`);
   }
 
   function resizeCanvases() {
@@ -2093,6 +2098,16 @@
   /* ── Event Bindings ─────────────────────────────────────── */
   function bindEvents() {
     window.addEventListener('resize', resizeCanvases);
+    if (typeof ResizeObserver !== 'undefined') {
+      const mainEl = $('#office-main');
+      if (mainEl) {
+        const ro = new ResizeObserver(() => resizeCanvases());
+        ro.observe(mainEl);
+      }
+    }
+    ['#nav-drawer', '#aux-drawer'].forEach(sel => {
+      $(sel)?.addEventListener('transitionend', () => resizeCanvases());
+    });
 
     // Mouse parallax across whole window
     window.addEventListener('mousemove', e => {
