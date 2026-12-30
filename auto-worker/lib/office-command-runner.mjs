@@ -46,6 +46,11 @@ function chooseSpecialists(cmd, hintIds = []) {
   if (/리서치|시장\s*조사|키워드\s*분석|경쟁사|트렌드\s*정리/i.test(text)) add('research');
   if (/검수|품질|팩트체크|점검/i.test(text)) add('qa');
   if (/코드|버그|오류|수정해|개발|워커|api\s*연동/i.test(text)) add('anti');
+  // 수정 지시(자막·스크립트 구간 패치 등) 감지
+  if (/수정|패치|고쳐|잘린|구간|잘렸|바꿔|변경|교체/i.test(text)) {
+    if (!matched.includes('video_script') && /자막|스크립트|대본|시나리오|나레이션|내레이션/i.test(text)) add('video_script');
+    if (!matched.includes('anti')) add('anti');
+  }
 
   if (matched.length) return matched.slice(0, 3);
   if (cleanHints.length) return cleanHints.slice(0, 3);
@@ -282,6 +287,80 @@ async function callOfficeAi({ systemPrompt, userPrompt }) {
   throw new Error(`AI 실행 실패 (${errs.join(' / ')})`);
 }
 
+/**
+ * 수정 지시 감지: "14~20초 자막이 '거'로 잘렸다" 같은 패턴을 파싱해
+ * 실제 스튜디오 파일(shorts-generator 등)에서 해당 구간을 검색·치환 패치합니다.
+ * @returns {{ patched: boolean, filePath: string|null, detail: string }}
+ */
+function parseAndApplyEditCommand(cmdText) {
+  const result = { patched: false, filePath: null, detail: '' };
+
+  // 패턴 1: "N~M초 [자막|스크립트|대본] '구 텍스트' → '신 텍스트'" 형태
+  const rangeReplaceRe = /(\d+)\s*[~\-–]\s*(\d+)\s*초[^'"]*['"]([^'"]{1,120})['"]\s*(?:→|->|를?\s*['"]([^'"]{1,120})['"])/;
+  const m1 = rangeReplaceRe.exec(cmdText);
+  if (m1) {
+    const [, startSec, endSec, oldText, newText] = m1;
+    if (oldText && newText) {
+      return _patchSubtitleInFiles(oldText.trim(), newText.trim(), `${startSec}~${endSec}초 구간`);
+    }
+  }
+
+  // 패턴 2: "'구 텍스트'를 '신 텍스트'로 수정" 형태
+  const simpleReplaceRe = /['"]([^'"]{2,120})['"]\s*(?:를?|을?|은?|이?)\s*['"]([^'"]{2,120})['"]\s*(?:로|으로|로\s*수정|으로\s*수정|로\s*바꿔|으로\s*바꿔)/;
+  const m2 = simpleReplaceRe.exec(cmdText);
+  if (m2) {
+    const [, oldText, newText] = m2;
+    return _patchSubtitleInFiles(oldText.trim(), newText.trim(), '지정 텍스트');
+  }
+
+  // 패턴 3: "N~M초 구간이 '거'로 잘렸다" → 잘린 텍스트 감지 (신 텍스트 없으면 AI 보고만)
+  const truncatedRe = /(\d+)\s*[~\-–]\s*(\d+)\s*초[^'"]*['"]([^'"]{1,60})['"]\s*(?:로|으로)?\s*잘/;
+  const m3 = truncatedRe.exec(cmdText);
+  if (m3) {
+    const [, startSec, endSec, truncText] = m3;
+    result.detail = `⚠️ ${startSec}~${endSec}초 구간 자막이 '${truncText}'로 잘린 것이 감지되었습니다. 수정할 전체 텍스트를 함께 지시해 주시면 자동 패치합니다.`;
+    result.patched = false;
+    return result;
+  }
+
+  return result;
+}
+
+function _patchSubtitleInFiles(oldText, newText, rangeLabel) {
+  const result = { patched: false, filePath: null, detail: '' };
+  // 검색 대상 파일 목록 (스튜디오 내 자막·스크립트 관련 파일)
+  const candidatePaths = [
+    path.join(STUDIO_ROOT, 'assets', 'shorts-scripts.js'),
+    path.join(STUDIO_ROOT, 'assets', 'subtitle-data.js'),
+    path.join(STUDIO_ROOT, 'assets', 'video-scripts.js'),
+    path.join(STUDIO_ROOT, 'shorts-generator.html'),
+    path.join(STUDIO_ROOT, 'assets', 'studio-data.js')
+  ];
+
+  for (const filePath of candidatePaths) {
+    if (!fs.existsSync(filePath)) continue;
+    try {
+      const original = fs.readFileSync(filePath, 'utf8');
+      if (!original.includes(oldText)) continue;
+      const patched = original.split(oldText).join(newText);
+      fs.writeFileSync(filePath, patched, 'utf8');
+      const relPath = path.relative(STUDIO_ROOT, filePath);
+      result.patched = true;
+      result.filePath = relPath;
+      result.detail = `✅ [자동 패치 완료] ${rangeLabel} — '${oldText}' → '${newText}' (파일: ${relPath})`;
+      console.log(`🔧 [파일 패치] ${relPath}: '${oldText}' → '${newText}'`);
+      return result;
+    } catch (patchErr) {
+      result.detail = `❌ 파일 패치 오류 (${path.basename(filePath)}): ${String(patchErr?.message || patchErr).slice(0, 120)}`;
+    }
+  }
+
+  if (!result.patched && !result.detail) {
+    result.detail = `⚠️ [패치 대상 없음] ${rangeLabel} — '${oldText}' 텍스트를 스튜디오 파일에서 찾지 못했습니다. AI 결과물로 수동 반영이 필요합니다.`;
+  }
+  return result;
+}
+
 export async function processOfficeCommand(cmdJob) {
   const cmdId = String(cmdJob.id || `ocmd_${Date.now().toString(36)}`);
   const cmdText = String(cmdJob.cmd || '').trim();
@@ -361,6 +440,18 @@ export async function processOfficeCommand(cmdJob) {
       `위 지시를 실제로 수행한 완성 결과물을 대표님께 바로 보고할 형식으로 작성해 주세요.`
     ].join('\n');
 
+    // STEP 3-b: 수정 지시인 경우 실제 파일 패치 먼저 시도
+    let editResult = { patched: false, filePath: null, detail: '' };
+    const isEditCommand = /수정|패치|고쳐|잘린|구간|잘렸|바꿔|변경|교체/i.test(cmdText);
+    if (isEditCommand) {
+      editResult = parseAndApplyEditCommand(cmdText);
+      if (editResult.patched) {
+        console.log(`🔧 [자동 패치 성공] #${cmdId}: ${editResult.detail}`);
+      } else if (editResult.detail) {
+        console.log(`ℹ️ [패치 시도 결과] #${cmdId}: ${editResult.detail}`);
+      }
+    }
+
     const aiRes = await callOfficeAi({ systemPrompt, userPrompt });
 
     // STEP 4: 바비 검수 -> 대표님 보고 완료
@@ -384,11 +475,13 @@ export async function processOfficeCommand(cmdJob) {
       .replace(/^---+$/gm, '────────────────────')
       .trim();
 
+    const patchLine = editResult.detail ? `• 파일 패치: ${editResult.detail}` : null;
     const fullReport = [
       `📋 ${resultTitle}`,
       `• 지시 내용: ${cmdText}`,
       `• 조회 경로: ${ctxRes.sourceNote}`,
       `• 담당 수행: ${assigneeNames} (검수·보고: 총괄 바비 · 모델: ${aiRes.model})`,
+      ...(patchLine ? [patchLine] : []),
       `━━━━━━━━━━━━━━━━━━━━`,
       cleanAiText
     ].join('\n');
