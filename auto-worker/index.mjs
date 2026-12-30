@@ -1516,12 +1516,71 @@ async function pollOnce() {
   }
 
   // Priority 0-D: AI Office natural-language commands (실제 AI 실행 + 결과물 보고서 생성 + 텔레그램 보고)
+  // 수정 지시(자막·스크립트 구간 패치 등)도 이 경로로 라우팅되어 office-command-runner.mjs가 실제 작업 파일을 패치하고
+  // 결과를 officeCommands[].result / officeCommands[].status='done' 으로 기록해 채팅창에 반영됩니다.
   const officeCmd = (meta.officeCommands || []).find(c => c.status === 'queued');
   if (officeCmd) {
     isBusy = true;
     try {
       await sendHeartbeat(true);
-      await processOfficeCommand(officeCmd);
+      console.log(`\n📝 [사무실 채팅 수정 지시 수신] id=${officeCmd.id} | 담당=${officeCmd.assignedTo || '안티'} | 내용=${String(officeCmd.text || officeCmd.command || '').slice(0, 120)}`);
+      // 상태를 즉시 'running'으로 갱신해 채팅창에 처리 중임을 표시
+      await updateMeta(m => {
+        const cmd = (m.officeCommands || []).find(c => c.id === officeCmd.id);
+        if (cmd) {
+          cmd.status = 'running';
+          cmd.startedAt = new Date().toISOString();
+          cmd.startedLabel = kstLabel();
+        }
+        return m;
+      }, 'Ruah PC Worker (사무실 채팅 수정 지시 처리 시작)').catch(() => {});
+      const cmdResult = await processOfficeCommand(officeCmd);
+      // processOfficeCommand가 반환한 결과를 officeCommands 레코드에 기록해 채팅창에 반영
+      await updateMeta(m => {
+        const cmd = (m.officeCommands || []).find(c => c.id === officeCmd.id);
+        if (cmd) {
+          cmd.status = (cmdResult && cmdResult.ok === false) ? 'error' : 'done';
+          cmd.result = cmdResult || null;
+          cmd.completedAt = new Date().toISOString();
+          cmd.completedLabel = kstLabel();
+          if (cmdResult && cmdResult.summary) {
+            cmd.resultSummary = String(cmdResult.summary).slice(0, 300);
+          }
+        }
+        // agentLogs에도 수정 지시 완료 이력 추가
+        const no = allocateSeqNo(m);
+        const nowIso = new Date().toISOString();
+        m.agentLogs = [
+          {
+            id: `office_cmd_${officeCmd.id}_${Date.now().toString(36)}`,
+            no,
+            kind: 'office_command',
+            status: (cmdResult && cmdResult.ok === false) ? 'error' : 'done',
+            summary: `[사무실 채팅 수정 지시 완료] ${String(officeCmd.text || officeCmd.command || '').slice(0, 100)}${cmdResult && cmdResult.summary ? ' → ' + String(cmdResult.summary).slice(0, 100) : ''}`,
+            links: [{ label: '사무실', href: 'ai-office.html' }],
+            at: kstLabel(),
+            iso: nowIso,
+            reportedAt: nowIso,
+            reportedDateKst: kstDateStr()
+          },
+          ...(m.agentLogs || [])
+        ].slice(0, 80);
+        return m;
+      }, 'Ruah PC Worker (사무실 채팅 수정 지시 완료)').catch(() => {});
+      console.log(`✅ [사무실 채팅 수정 지시 완료] id=${officeCmd.id}`);
+    } catch (cmdErr) {
+      const cleanCmdErr = String(cmdErr?.message || cmdErr).replace(/\x1b\[[0-9;]*m/g, '');
+      console.error(`❌ [사무실 채팅 수정 지시 오류] id=${officeCmd.id}:`, cleanCmdErr);
+      await updateMeta(m => {
+        const cmd = (m.officeCommands || []).find(c => c.id === officeCmd.id);
+        if (cmd) {
+          cmd.status = 'error';
+          cmd.error = cleanCmdErr.slice(0, 200);
+          cmd.completedAt = new Date().toISOString();
+          cmd.completedLabel = kstLabel();
+        }
+        return m;
+      }, 'Ruah PC Worker (사무실 채팅 수정 지시 오류)').catch(() => {});
     } finally {
       isBusy = false;
       await sendHeartbeat(true);
