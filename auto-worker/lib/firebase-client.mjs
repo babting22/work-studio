@@ -14,8 +14,10 @@ const DRIVE_BRIDGE_URL = (process.env.DRIVE_BRIDGE_URL || studioCfg.DRIVE_BRIDGE
 let cachedToken = null;
 let cachedTokenExp = 0;
 
-export function kstLabel() {
-  const now = new Date(Date.now() + 9 * 3600 * 1000);
+export function kstLabel(dateInput = null) {
+  const baseMs = dateInput ? new Date(dateInput).getTime() : Date.now();
+  const safeMs = Number.isFinite(baseMs) ? baseMs : Date.now();
+  const now = new Date(safeMs + 9 * 3600 * 1000);
   const mm = String(now.getUTCMonth() + 1).padStart(2, '0');
   const dd = String(now.getUTCDate()).padStart(2, '0');
   const hh = String(now.getUTCHours()).padStart(2, '0');
@@ -166,21 +168,124 @@ export async function upsertOfficeLiveTask({
   return taskId;
 }
 
-export async function completeOfficeLiveTask(id, { reportSummary = '', who = '총괄 바비 → 대표님', source = 'pc_worker' } = {}) {
+const OFFICE_AGENT_NAMES = {
+  babi: '총괄 바비',
+  anti: '개발 안티',
+  research: '리서치 대리',
+  sourcing: '소싱 과장',
+  detail: '상세 과장',
+  design: '디자인 과장',
+  blog: '블로그 과장',
+  video_script: '영상 과장',
+  video_dir: '영상 부장',
+  qa: '검수 부장'
+};
+
+function formatDurationKorean(startIso, endIso) {
+  const s = Date.parse(startIso || '');
+  const e = Date.parse(endIso || '');
+  if (!Number.isFinite(s) || !Number.isFinite(e) || e < s) return '';
+  const sec = Math.max(1, Math.round((e - s) / 1000));
+  if (sec < 60) return `${sec}초`;
+  const min = Math.floor(sec / 60);
+  const rem = sec % 60;
+  return rem ? `${min}분 ${rem}초` : `${min}분`;
+}
+
+export async function recordOfficeWorkHistory({
+  id = '',
+  agentId = 'babi',
+  title = '',
+  detail = '',
+  startedAt = '',
+  endedAt = '',
+  outcome = 'done',
+  source = 'pc_worker',
+  moduleUrl = '',
+  moduleLabel = ''
+} = {}) {
+  const endIso = endedAt || new Date().toISOString();
+  const startIso = startedAt || endIso;
+  const aid = String(agentId || 'babi').trim();
+  const isBlocked = outcome === 'blocked' || outcome === 'error';
+  const entry = {
+    id: String(id || `wh_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`),
+    agentId: aid,
+    agentName: OFFICE_AGENT_NAMES[aid] || aid,
+    title: String(title || detail || '업무 처리').trim(),
+    detail: String(detail || title || '').trim(),
+    startedAt: startIso,
+    startedLabel: kstLabel(new Date(startIso)),
+    endedAt: endIso,
+    endedLabel: kstLabel(new Date(endIso)),
+    durationText: formatDurationKorean(startIso, endIso),
+    outcome: isBlocked ? 'blocked' : 'done',
+    outcomeLabel: isBlocked ? '막힘' : '완료',
+    source: String(source || 'pc_worker'),
+    moduleUrl: String(moduleUrl || ''),
+    moduleLabel: String(moduleLabel || '')
+  };
+  await updateMeta(meta => {
+    if (!Array.isArray(meta.officeWorkHistory)) meta.officeWorkHistory = [];
+    meta.officeWorkHistory = [entry, ...meta.officeWorkHistory.filter(x => x && x.id !== entry.id)].slice(0, 150);
+    return meta;
+  }, `Work History (${aid})`).catch(() => {});
+  return entry;
+}
+
+export async function completeOfficeLiveTask(id, {
+  reportSummary = '',
+  who = '총괄 바비 → 대표님',
+  source = 'pc_worker',
+  outcome = 'done',
+  agentId = '',
+  title = '',
+  detail = ''
+} = {}) {
   if (!id) return;
   const nowIso = new Date().toISOString();
+  const isBlocked = outcome === 'blocked' || outcome === 'error';
   await updateMeta(meta => {
-    const clean = pruneExpiredOfficeTasks(meta.officeLiveTasks).filter(t => t.id !== id);
+    const prevList = pruneExpiredOfficeTasks(meta.officeLiveTasks);
+    const finished = prevList.find(t => t.id === id) || null;
+    const clean = prevList.filter(t => t.id !== id);
     meta.officeLiveTasks = clean;
     if (!clean.length) {
       meta.babiLiveState = { stage: 'idle', task: '', assignee: '', detail: '', updatedAt: nowIso };
     }
+
+    // Automatically log per-staff work history with exact start/end timestamps & outcome (완료/막힘)!
+    const histAgentId = String(agentId || finished?.agentId || 'babi').trim();
+    const histTitle = String(title || finished?.title || reportSummary || '').trim();
+    const histDetail = String(detail || reportSummary || finished?.detail || histTitle).trim();
+    if (histTitle) {
+      const startIso = finished?.startedAt || nowIso;
+      if (!Array.isArray(meta.officeWorkHistory)) meta.officeWorkHistory = [];
+      const histItem = {
+        id: `wh_${id}`,
+        agentId: histAgentId,
+        agentName: OFFICE_AGENT_NAMES[histAgentId] || histAgentId,
+        title: histTitle,
+        detail: histDetail,
+        startedAt: startIso,
+        startedLabel: kstLabel(new Date(startIso)),
+        endedAt: nowIso,
+        endedLabel: kstLabel(new Date(nowIso)),
+        durationText: formatDurationKorean(startIso, nowIso),
+        outcome: isBlocked ? 'blocked' : 'done',
+        outcomeLabel: isBlocked ? '막힘' : '완료',
+        source: String(finished?.source || source || 'pc_worker'),
+        moduleUrl: String(finished?.moduleUrl || '')
+      };
+      meta.officeWorkHistory = [histItem, ...meta.officeWorkHistory.filter(x => x && x.id !== histItem.id)].slice(0, 150);
+    }
+
     if (reportSummary) {
       if (!Array.isArray(meta.agentLogs)) meta.agentLogs = [];
       meta.agentLogs.unshift({
         id: `live_done_${Date.now().toString(36)}`,
         kind: source,
-        status: 'done',
+        status: isBlocked ? 'error' : 'done',
         who,
         summary: reportSummary,
         at: kstLabel(),
@@ -191,7 +296,7 @@ export async function completeOfficeLiveTask(id, { reportSummary = '', who = '�
       meta.agentLogs = meta.agentLogs.slice(0, 120);
     }
     return meta;
-  }, 'Office Live (완료)').catch(() => {});
+  }, isBlocked ? 'Office Live (막힘)' : 'Office Live (완료)').catch(() => {});
 }
 
 export async function uploadFileToDrive({ filePath, fileName, mimeType, folderName, kind, kindLabel, title, brand = '', summary = '' }) {
