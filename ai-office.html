@@ -122,12 +122,36 @@
     #report-detail-modal { position: fixed; inset: 0; z-index: 55; }
     #babi-reply-card {
       width: 100%;
+      max-height: min(44vh, 340px);
+      display: flex;
+      flex-direction: column;
       border-radius: 16px;
-      background: rgba(10, 20, 42, 0.94);
-      border: 1px solid rgba(251, 191, 36, 0.50);
-      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.65), 0 0 24px rgba(251, 191, 36, 0.14);
+      background: rgba(10, 20, 42, 0.96);
+      border: 1px solid rgba(251, 191, 36, 0.55);
+      box-shadow: 0 14px 40px rgba(0, 0, 0, 0.72), 0 0 24px rgba(251, 191, 36, 0.16);
       padding: 10px 14px;
       backdrop-filter: blur(14px);
+      overflow: hidden;
+    }
+    #babi-reply-body {
+      max-height: min(25vh, 210px);
+      overflow-y: auto;
+      padding-right: 6px;
+      overscroll-behavior: contain;
+    }
+    #rep-modal-card {
+      max-height: 86vh;
+      display: flex;
+      flex-direction: column;
+      border-radius: 18px;
+      overflow: hidden;
+    }
+    #rep-modal-detail {
+      flex: 1 1 auto;
+      min-height: 120px;
+      max-height: 58vh;
+      overflow-y: auto;
+      overscroll-behavior: contain;
     }
     #toast { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); z-index: 55; }
     #space-mode-overlay { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 15; pointer-events: none; text-align: center; }
@@ -479,12 +503,12 @@
 
     <!-- BOTTOM COMMAND DECK (Live Babi Reply/Report Card + Quick Action Chips + Babi Command Bar) -->
     <footer id="office-footer" class="relative z-20 w-full max-w-3xl flex flex-col items-center gap-2">
-      <!-- Live Babi Reply & Report Card (Shows actual answer / report text immediately!) -->
+      <!-- Live Babi Reply & Report Card (Compact scrollable card; full-view modal always 1 click away!) -->
       <div id="babi-reply-card" class="hidden">
-        <div class="flex items-start gap-2.5">
-          <img src="./assets/images/office/babi.png?v=20261228f" alt="총괄 바비" class="w-10 h-10 object-contain shrink-0 mt-0.5">
-          <div class="flex-1 min-w-0">
-            <div class="flex items-center justify-between gap-2">
+        <div class="flex items-start gap-2.5 min-h-0">
+          <img src="./assets/images/office/babi.png?v=20261228f" alt="총괄 바비" class="w-9 h-9 object-contain shrink-0 mt-0.5">
+          <div class="flex-1 min-w-0 flex flex-col min-h-0">
+            <div class="flex items-center justify-between gap-2 shrink-0 pb-1 border-b border-white/10">
               <div class="flex items-center gap-2 min-w-0">
                 <strong id="babi-reply-title" class="text-xs font-bold text-amber-200 truncate">총괄 바비 보고</strong>
                 <span id="babi-reply-tg-badge" class="hidden px-1.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 text-[10px] font-semibold shrink-0">✈️ 텔레그램 발송됨</span>
@@ -493,11 +517,12 @@
                 <span class="material-symbols-outlined text-[16px]">close</span>
               </button>
             </div>
-            <p id="babi-reply-body" class="text-xs text-slate-100 mt-1 leading-relaxed whitespace-pre-line"></p>
-            <div class="flex flex-wrap items-center gap-1.5 mt-2">
-              <button id="babi-reply-open-detail" type="button" class="px-2.5 py-1 rounded-full bg-sky-500/25 border border-sky-400/45 text-sky-200 hover:bg-sky-500/35 text-[11px] font-semibold">보고서 전문 보기</button>
-              <button id="babi-reply-send-tg" type="button" class="px-2.5 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 hover:bg-emerald-500/30 text-[11px] font-semibold">✈️ 텔레그램으로 받기</button>
-              <a id="babi-reply-module-link" href="./review.html" class="hidden px-2.5 py-1 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-200 hover:bg-amber-500/30 text-[11px] font-semibold">담당 스튜디오 열기 ↗</a>
+            <div id="babi-reply-body" class="office-scroll text-xs text-slate-100 mt-1.5 leading-relaxed whitespace-pre-line"></div>
+            <div class="flex flex-wrap items-center gap-1.5 mt-2 pt-1.5 border-t border-white/10 shrink-0">
+              <button id="babi-reply-open-detail" type="button" class="px-2.5 py-1 rounded-full bg-sky-500/30 border border-sky-400/55 text-sky-100 hover:bg-sky-500/45 text-[11px] font-bold">🔍 전체 창으로 크게 보기</button>
+              <button id="babi-reply-copy" type="button" class="px-2.5 py-1 rounded-full bg-white/10 border border-white/20 text-slate-100 hover:bg-white/20 text-[11px] font-semibold">📋 복사</button>
+              <button id="babi-reply-send-tg" type="button" class="px-2.5 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 hover:bg-emerald-500/30 text-[11px] font-semibold">✈️ 텔레그램</button>
+              <a id="babi-reply-module-link" href="./review.html" target="_blank" rel="noopener" class="hidden px-2.5 py-1 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-200 hover:bg-amber-500/30 text-[11px] font-semibold">담당 스튜디오 열기 ↗</a>
             </div>
           </div>
         </div>
@@ -580,8 +605,8 @@
 
     <!-- Report Detail Modal (Click any item in 최근 보고 to read full report & send to Telegram!) -->
     <div id="report-detail-modal" class="hidden fixed inset-0 z-55 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
-      <div class="w-full max-w-lg cosmic-pill border-cyan-400/45 rounded-2xl p-5 flex flex-col gap-3" style="border-radius:18px;">
-        <div class="flex items-start justify-between gap-2">
+      <div id="rep-modal-card" class="w-full max-w-2xl cosmic-pill border-cyan-400/45 rounded-2xl p-5 flex flex-col gap-3">
+        <div class="flex items-start justify-between gap-2 shrink-0">
           <div class="flex items-center gap-2.5 min-w-0">
             <img src="./assets/images/office/babi.png?v=20261228f" alt="총괄 바비" class="w-10 h-10 object-contain shrink-0">
             <div class="min-w-0">
@@ -597,9 +622,9 @@
           <div class="text-[10px] text-slate-400 mb-0.5">대표님 지시 원문</div>
           <div id="rep-modal-cmd" class="text-cyan-200 font-semibold"></div>
         </div>
-        <div class="rounded-xl bg-slate-900/90 border border-white/10 px-3.5 py-3 text-xs text-slate-100 leading-relaxed whitespace-pre-line max-h-[45vh] overflow-y-auto office-scroll" id="rep-modal-detail"></div>
-        <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
-          <a id="rep-modal-module-link" href="./review.html" class="hidden px-3.5 py-1.5 rounded-xl bg-amber-500/20 border border-amber-400/40 text-amber-200 hover:bg-amber-500/30 text-xs font-semibold">담당 스튜디오 열기 ↗</a>
+        <div class="rounded-xl bg-slate-900/90 border border-white/10 px-4 py-3.5 text-xs sm:text-[13px] text-slate-100 leading-relaxed whitespace-pre-line overflow-y-auto office-scroll" id="rep-modal-detail"></div>
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-1 shrink-0">
+          <a id="rep-modal-module-link" href="./review.html" target="_blank" rel="noopener" class="hidden px-3.5 py-1.5 rounded-xl bg-amber-500/20 border border-amber-400/40 text-amber-200 hover:bg-amber-500/30 text-xs font-semibold">담당 스튜디오 열기 ↗</a>
           <div class="flex items-center gap-2 ml-auto">
             <button id="rep-modal-copy" type="button" class="px-3 py-1.5 rounded-xl bg-white/10 border border-white/20 text-slate-100 hover:bg-white/15 text-xs font-semibold">📋 결과 복사</button>
             <button id="rep-modal-send-tg" type="button" class="px-3.5 py-1.5 rounded-xl bg-emerald-500/25 border border-emerald-400/45 text-emerald-100 hover:bg-emerald-500/35 text-xs font-bold">✈️ 텔레그램으로 전송</button>
@@ -636,6 +661,6 @@
   <script src="./assets/work-cache.js"></script>
   <script src="./assets/workspace-sync.js?v=20261224a"></script>
   <script src="./assets/ai-router.js?v=20261221l"></script>
-  <script src="./assets/ai-office.js?v=20261230d"></script>
+  <script src="./assets/ai-office.js?v=20261230e"></script>
 </body>
 </html>
