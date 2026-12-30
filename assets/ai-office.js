@@ -238,6 +238,8 @@
   let selectedId = null;
   let pendingApproval = null;
   let activePanelTab = 'active';
+  let historyAgentFilter = 'all';
+  let historyOutcomeFilter = 'all';
   let liveMeta = {};
   let workerOnline = false;
   let officeReports = (() => {
@@ -1195,6 +1197,205 @@
           </button>`).join('')
         : '<p class="text-center text-slate-400 py-6">최근 보고가 없습니다.</p>';
     }
+
+    renderWorkHistoryPanel();
+  }
+
+  function formatDurationKo(startIso, endIso) {
+    const s = Date.parse(startIso || '');
+    const e = Date.parse(endIso || '');
+    if (!Number.isFinite(s) || !Number.isFinite(e) || e < s) return '';
+    const sec = Math.max(0, Math.round((e - s) / 1000));
+    if (sec < 60) return `${sec}초`;
+    const min = Math.floor(sec / 60);
+    const rem = sec % 60;
+    return rem ? `${min}분 ${rem}초` : `${min}분`;
+  }
+
+  function buildUnifiedWorkHistory() {
+    const items = [];
+    const seen = new Set();
+    const pushItem = (raw) => {
+      if (!raw || !raw.title) return;
+      const aid = resolveLiveAgentId(raw.agentId, raw.title);
+      const actor = getActor(aid);
+      const endMs = Number.isFinite(Date.parse(raw.endedAt || '')) ? Date.parse(raw.endedAt) : parseSortTs(raw);
+      const startMs = Number.isFinite(Date.parse(raw.startedAt || '')) ? Date.parse(raw.startedAt) : endMs;
+      const startedLabel = raw.startedLabel || (startMs > 1e12 ? kstMMDDHHMM(startMs) : '-');
+      const endedLabel = raw.endedLabel || (endMs > 1e12 ? kstMMDDHHMM(endMs) : '-');
+      const outcome = (raw.outcome === 'blocked' || raw.outcome === 'error') ? 'blocked' : 'done';
+      const sig = `${aid}|${String(raw.title).trim().slice(0, 40)}|${endedLabel}|${outcome}`;
+      if (seen.has(sig)) return;
+      seen.add(sig);
+      items.push({
+        id: raw.id || `wh_${items.length}`,
+        agentId: aid,
+        agentName: raw.agentName || actor?.fullName || aid,
+        sprite: actor?.sprite || './assets/images/office/babi.png?v=20261228f',
+        title: String(raw.title).trim(),
+        detail: String(raw.detail || raw.title).trim(),
+        startedAt: raw.startedAt || '',
+        startedLabel,
+        endedAt: raw.endedAt || '',
+        endedLabel,
+        durationText: raw.durationText || formatDurationKo(raw.startedAt, raw.endedAt),
+        outcome,
+        outcomeLabel: outcome === 'blocked' ? '막힘' : '완료',
+        source: raw.source || 'pc_worker',
+        moduleUrl: raw.moduleUrl || actor?.moduleUrl || '',
+        moduleLabel: raw.moduleLabel || actor?.moduleLabel || '',
+        sortTs: endMs || startMs || 0
+      });
+    };
+
+    // 1) Primary Firestore per-staff work history (completed & blocked)
+    (Array.isArray(liveMeta.officeWorkHistory) ? liveMeta.officeWorkHistory : []).forEach(pushItem);
+
+    // 2) Fallback: completed/errored officeCommands (for entries created before officeWorkHistory)
+    (Array.isArray(liveMeta.officeCommands) ? liveMeta.officeCommands : []).forEach(c => {
+      if (!c || (c.status !== 'done' && c.status !== 'error')) return;
+      pushItem({
+        id: `wh_ocmd_${c.id}`,
+        agentId: c.primaryAgentId || (Array.isArray(c.targetIds) && c.targetIds[0]) || 'babi',
+        title: c.cmd || '사무실 지시',
+        detail: c.status === 'error' ? `실행 막힘: ${c.error || '오류 발생'}` : (c.resultBody || c.resultTitle || c.cmd),
+        startedAt: c.createdAt,
+        endedAt: c.completedAt || c.updatedAt || c.createdAt,
+        outcome: c.status === 'error' ? 'blocked' : 'done',
+        source: 'office_command',
+        moduleUrl: c.moduleUrl || '',
+        moduleLabel: c.moduleLabel || ''
+      });
+    });
+
+    // 3) Fallback: completed/errored sourcingJobs
+    (Array.isArray(liveMeta.sourcingJobs) ? liveMeta.sourcingJobs : []).forEach(j => {
+      if (!j || (j.status !== 'done' && j.status !== 'error')) return;
+      pushItem({
+        id: `wh_src_${j.id}`,
+        agentId: 'sourcing',
+        title: j.kind === 'verify_vendors' ? `입점 후보 ${(j.vendors || []).length}곳 공식 API 검증` : `${j.keyword || '제철 상품'} 실시간 소싱 수집`,
+        detail: j.progressText || j.error || '소싱 작업 종료',
+        startedAt: j.createdAt,
+        endedAt: j.updatedAt || j.createdAt,
+        outcome: j.status === 'error' ? 'blocked' : 'done',
+        source: 'sourcing',
+        moduleUrl: './sourcing.html',
+        moduleLabel: '입점 후보 소싱'
+      });
+    });
+
+    // 4) Fallback: completed/errored autoJobs
+    (Array.isArray(liveMeta.autoJobs) ? liveMeta.autoJobs : []).forEach(j => {
+      if (!j || (j.status !== 'done' && j.status !== 'error')) return;
+      pushItem({
+        id: `wh_auto_${j.id}`,
+        agentId: j.status === 'error' ? 'qa' : 'video_dir',
+        title: `완전자동 3종 · ${j.productName || '상품'}`,
+        detail: j.progressText || j.error || '완전자동 제작 종료',
+        startedAt: j.createdAt,
+        endedAt: j.updatedAt || j.createdAt,
+        outcome: j.status === 'error' ? 'blocked' : 'done',
+        source: 'full_auto',
+        moduleUrl: './review.html',
+        moduleLabel: '검수·발행실'
+      });
+    });
+
+    return items.sort((a, b) => (b.sortTs || 0) - (a.sortTs || 0)).slice(0, 150);
+  }
+
+  function openWorkHistoryDetail(item) {
+    if (!item) return;
+    const badgeTxt = item.outcome === 'blocked' ? '⛔ 막힘' : '✅ 완료';
+    const timeLine = `시작 ${item.startedLabel} → 종료 ${item.endedLabel}${item.durationText ? ` (${item.durationText})` : ''}`;
+    openReportDetailModal({
+      who: `${item.agentName} · 업무 이력 (${badgeTxt})`,
+      at: timeLine,
+      cmd: item.title,
+      detail: [
+        `• 담당 직원: ${item.agentName}`,
+        `• 처리 결과: ${badgeTxt}`,
+        `• 시작 시각: ${item.startedLabel}`,
+        `• 종료 시각: ${item.endedLabel}${item.durationText ? ` (소요 ${item.durationText})` : ''}`,
+        `────────────────────`,
+        item.detail || item.title
+      ].join('\n'),
+      moduleUrl: item.moduleUrl || '',
+      moduleLabel: item.moduleLabel || '담당 스튜디오',
+      tgSent: false
+    });
+  }
+
+  function renderWorkHistoryPanel() {
+    const histEl = $('#panel-history');
+    if (!histEl) return;
+    const allItems = buildUnifiedWorkHistory();
+
+    // Per-staff counts for filter chips
+    const countByAgent = {};
+    allItems.forEach(it => { countByAgent[it.agentId] = (countByAgent[it.agentId] || 0) + 1; });
+
+    const filtered = allItems.filter(it => {
+      if (historyAgentFilter !== 'all' && it.agentId !== historyAgentFilter) return false;
+      if (historyOutcomeFilter !== 'all' && it.outcome !== historyOutcomeFilter) return false;
+      return true;
+    });
+    histEl._renderedHistory = filtered;
+
+    const agentPills = [
+      `<button type="button" data-hist-agent="all" class="px-2 py-0.5 rounded-full text-[10px] border transition-colors ${historyAgentFilter === 'all' ? 'bg-sky-500/35 border-sky-400/70 text-sky-100 font-bold' : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'}">전체 (${allItems.length})</button>`,
+      ...CHARACTER_DEFS.map(c => {
+        const cnt = countByAgent[c.id] || 0;
+        const on = historyAgentFilter === c.id;
+        return `<button type="button" data-hist-agent="${c.id}" class="px-2 py-0.5 rounded-full text-[10px] border transition-colors ${on ? 'bg-cyan-500/35 border-cyan-300/75 text-cyan-100 font-bold' : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'}">${esc(c.name)}${cnt ? ` ${cnt}` : ''}</button>`;
+      })
+    ].join('');
+
+    const outcomePills = [
+      { key: 'all', label: '전체 결과' },
+      { key: 'done', label: '✅ 완료' },
+      { key: 'blocked', label: '⛔ 막힘' }
+    ].map(o => {
+      const on = historyOutcomeFilter === o.key;
+      const onCls = o.key === 'blocked'
+        ? 'bg-rose-500/30 border-rose-400/65 text-rose-100 font-bold'
+        : o.key === 'done'
+          ? 'bg-emerald-500/30 border-emerald-400/65 text-emerald-100 font-bold'
+          : 'bg-sky-500/30 border-sky-400/65 text-sky-100 font-bold';
+      return `<button type="button" data-hist-outcome="${o.key}" class="px-2 py-0.5 rounded-full text-[10px] border transition-colors ${on ? onCls : 'bg-white/5 border-white/10 text-slate-400 hover:text-slate-200'}">${o.label}</button>`;
+    }).join('');
+
+    const cardsHtml = filtered.length
+      ? filtered.slice(0, 40).map((it, idx) => {
+          const isBlocked = it.outcome === 'blocked';
+          const badgeCls = isBlocked
+            ? 'bg-rose-500/25 text-rose-200 border-rose-400/50'
+            : 'bg-emerald-500/25 text-emerald-200 border-emerald-400/50';
+          const cardBorder = isBlocked ? 'border-rose-400/30 hover:border-rose-400/60' : 'border-white/10 hover:border-cyan-400/45';
+          return `
+            <button type="button" data-hist-idx="${idx}" class="w-full text-left rounded-xl bg-white/5 hover:bg-white/10 border ${cardBorder} p-2.5 transition-colors cursor-pointer flex flex-col gap-1">
+              <div class="flex items-center justify-between gap-1.5">
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <img src="${it.sprite}" alt="${esc(it.agentName)}" class="w-5 h-5 object-contain shrink-0">
+                  <span class="text-[11px] font-bold text-white truncate">${esc(it.agentName)}</span>
+                </div>
+                <span class="px-1.5 py-0.5 rounded-full text-[9px] font-bold border shrink-0 ${badgeCls}">${isBlocked ? '⛔ 막힘' : '✅ 완료'}</span>
+              </div>
+              <div class="text-[11px] font-semibold text-slate-100 leading-snug line-clamp-2">${esc(it.title)}</div>
+              <div class="text-[10px] text-cyan-200/85">시작 ${esc(it.startedLabel)} → 종료 ${esc(it.endedLabel)}${it.durationText ? ` (${esc(it.durationText)})` : ''}</div>
+              ${it.detail && it.detail !== it.title ? `<p class="text-[10px] text-slate-300 line-clamp-2 leading-snug">${esc(it.detail)}</p>` : ''}
+            </button>`;
+        }).join('')
+      : `<div class="rounded-xl bg-white/5 border border-white/10 p-4 text-center text-[11px] text-slate-400">선택한 조건의 업무 이력이 아직 없습니다.</div>`;
+
+    histEl.innerHTML = `
+      <div class="flex flex-col gap-1.5 pb-1.5 border-b border-white/10">
+        <div class="flex flex-wrap gap-1">${agentPills}</div>
+        <div class="flex items-center gap-1">${outcomePills}</div>
+      </div>
+      <div class="flex flex-col gap-1.5">${cardsHtml}</div>
+    `;
   }
 
   /* ── Natural-Language Command Handling & Safety Gate ────── */
@@ -1513,6 +1714,27 @@
     const stMap = { idle: '라운지 휴식/대기', receiving: '접수 · 이동 중', working: '책상 작업 중', collaborating: '동료 협업 중', reporting: '회의 · 보고 중', completed: '보고 완료', blocked: '막힘 · 확인 필요' };
     $('#pop-state-badge').textContent = stMap[a.state] || '대기 중';
     $('#pop-task').textContent = a.taskText || '대기 중입니다.';
+
+    // Per-staff recent work history inside character card popover
+    const popHistEl = $('#pop-history-list');
+    if (popHistEl) {
+      const staffHist = buildUnifiedWorkHistory().filter(it => it.agentId === a.id).slice(0, 5);
+      popHistEl._items = staffHist;
+      popHistEl.innerHTML = staffHist.length
+        ? staffHist.map((it, idx) => {
+            const isBlocked = it.outcome === 'blocked';
+            const bCls = isBlocked ? 'text-rose-300 bg-rose-500/20 border-rose-400/40' : 'text-emerald-300 bg-emerald-500/20 border-emerald-400/40';
+            return `
+              <button type="button" data-pop-hist-idx="${idx}" class="w-full text-left rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 px-2.5 py-1.5 transition-colors cursor-pointer">
+                <div class="flex items-center justify-between gap-1.5">
+                  <span class="text-[11px] font-semibold text-slate-100 truncate">${esc(it.title)}</span>
+                  <span class="px-1.5 py-0.2 rounded-full text-[9px] font-bold border shrink-0 ${bCls}">${isBlocked ? '막힘' : '완료'}</span>
+                </div>
+                <div class="text-[10px] text-cyan-200/80 mt-0.5">${esc(it.startedLabel)} → ${esc(it.endedLabel)}${it.durationText ? ` (${esc(it.durationText)})` : ''}</div>
+              </button>`;
+          }).join('')
+        : '<div class="text-[11px] text-slate-400 py-1.5 text-center">아직 기록된 업무 이력이 없습니다.</div>';
+    }
   }
 
   function openPopover(id) {
@@ -1931,18 +2153,61 @@
     });
     $('#close-drawer-btn')?.addEventListener('click', () => setSidePanel('#aux-drawer', '#toggle-drawer-btn', false));
 
-    // Aux drawer tabs
-    document.querySelectorAll('.panel-tab-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        activePanelTab = btn.dataset.panelTab;
-        document.querySelectorAll('.panel-tab-btn').forEach(b => {
-          const on = b.dataset.panelTab === activePanelTab;
-          b.className = on ? 'panel-tab-btn py-1 rounded-md bg-sky-500/30 text-sky-200 font-semibold' : 'panel-tab-btn py-1 rounded-md text-slate-400';
-        });
-        $('#panel-active').classList.toggle('hidden', activePanelTab !== 'active');
-        $('#panel-approvals').classList.toggle('hidden', activePanelTab !== 'approvals');
-        $('#panel-reports').classList.toggle('hidden', activePanelTab !== 'reports');
+    // Aux drawer tabs (진행 업무 / 승인 대기 / 최근 보고 / 업무 이력)
+    function switchAuxTab(tabName) {
+      activePanelTab = tabName;
+      document.querySelectorAll('.panel-tab-btn').forEach(b => {
+        const on = b.dataset.panelTab === activePanelTab;
+        b.className = on ? 'panel-tab-btn py-1 rounded-md bg-sky-500/30 text-sky-200 font-semibold' : 'panel-tab-btn py-1 rounded-md text-slate-400';
       });
+      $('#panel-active')?.classList.toggle('hidden', activePanelTab !== 'active');
+      $('#panel-approvals')?.classList.toggle('hidden', activePanelTab !== 'approvals');
+      $('#panel-reports')?.classList.toggle('hidden', activePanelTab !== 'reports');
+      $('#panel-history')?.classList.toggle('hidden', activePanelTab !== 'history');
+      if (activePanelTab === 'history') renderWorkHistoryPanel();
+    }
+
+    document.querySelectorAll('.panel-tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => switchAuxTab(btn.dataset.panelTab));
+    });
+
+    // Work history panel filters & detail modal open
+    $('#panel-history')?.addEventListener('click', e => {
+      const agentBtn = e.target.closest('[data-hist-agent]');
+      if (agentBtn) {
+        historyAgentFilter = agentBtn.dataset.histAgent || 'all';
+        renderWorkHistoryPanel();
+        return;
+      }
+      const outcomeBtn = e.target.closest('[data-hist-outcome]');
+      if (outcomeBtn) {
+        historyOutcomeFilter = outcomeBtn.dataset.histOutcome || 'all';
+        renderWorkHistoryPanel();
+        return;
+      }
+      const cardBtn = e.target.closest('[data-hist-idx]');
+      if (cardBtn) {
+        const rows = $('#panel-history')._renderedHistory || [];
+        const item = rows[Number(cardBtn.dataset.histIdx)];
+        if (item) openWorkHistoryDetail(item);
+      }
+    });
+
+    // Character popover: open per-staff history item or jump to full history tab filtered to this staff!
+    $('#pop-history-list')?.addEventListener('click', e => {
+      const btn = e.target.closest('[data-pop-hist-idx]');
+      if (!btn) return;
+      const items = $('#pop-history-list')._items || [];
+      const item = items[Number(btn.dataset.popHistIdx)];
+      if (item) openWorkHistoryDetail(item);
+    });
+    $('#pop-open-history-btn')?.addEventListener('click', () => {
+      if (!selectedId) return;
+      historyAgentFilter = selectedId;
+      historyOutcomeFilter = 'all';
+      setSidePanel('#aux-drawer', '#toggle-drawer-btn', true);
+      switchAuxTab('history');
+      $('#agent-popover')?.classList.add('hidden');
     });
 
     $('#panel-active')?.addEventListener('click', e => {
