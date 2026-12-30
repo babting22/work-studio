@@ -108,7 +108,27 @@ function readLocalSourcingSummary() {
 }
 
 const RUAHPICK_WEB_URL = 'https://babting22.github.io/ruahpick-autocommerce/';
+const RUAHPICK_STUDIO_URL = 'https://babting22.github.io/ruahpick-autocommerce/content/';
+const RUAHPICK_PRODUCTS_URL = 'https://babting22.github.io/ruahpick-autocommerce/products/';
 const RUAHPICK_API_BASE = String(process.env.RUAHPICK_API_URL || 'https://ruahpick-autocommerce-api.onrender.com').replace(/\/+$/, '');
+
+function resolveStudioTarget(brandInfo, specialists = [], isVideoRender = false) {
+  if (brandInfo?.isAutoCommerce) {
+    const isContentOrVideo = isVideoRender || specialists.some(id => ['video_script', 'video_dir', 'detail', 'design'].includes(id));
+    if (isContentOrVideo) {
+      return { url: RUAHPICK_STUDIO_URL, label: '루아픽 상세·숏폼 스튜디오' };
+    }
+    if (specialists.includes('sourcing')) {
+      return { url: RUAHPICK_PRODUCTS_URL, label: '루아픽 소싱·프라이싱·승인' };
+    }
+    return { url: RUAHPICK_WEB_URL, label: '루아픽 오토커머스' };
+  }
+  if (isVideoRender) {
+    return { url: './review.html', label: '최종 검수 · 5채널 발행' };
+  }
+  const primaryMeta = AGENT_META[specialists[0] || 'babi'] || AGENT_META.babi;
+  return { url: primaryMeta.moduleUrl, label: primaryMeta.moduleLabel };
+}
 
 // Verified fallback snapshot of Ruah Pick Auto-Commerce active products (used ONLY if Render API temporarily returns 502/timeout)
 const RUAHPICK_FALLBACK_PRODUCTS = [
@@ -453,6 +473,10 @@ function extractJsonObject(rawText) {
 async function executeVideoGenerationFromOffice({
   cmdId, cmdText, brandInfo, scopeLabel, ctxRes, recentCtx, liveTaskId, markCmd
 }) {
+  const studioTarget = resolveStudioTarget(brandInfo, ['video_script', 'video_dir'], true);
+  const editStudioUrl = brandInfo.isAutoCommerce ? RUAHPICK_STUDIO_URL : 'https://babting22.github.io/work-studio/shorts-generator.html';
+  const editStudioLabel = brandInfo.isAutoCommerce ? '루아픽 상세·숏폼 스튜디오' : '밥상충전소 영상 자동제작 스튜디오';
+
   await upsertOfficeLiveTask({
     id: liveTaskId,
     agentId: 'video_script',
@@ -461,7 +485,7 @@ async function executeVideoGenerationFromOffice({
     detail: `[${scopeLabel}] 영상 과장이 4컷 대본·상단 안전영역 자막(y=144px) 구조화 중…`,
     assignedBy: 'babi',
     source: 'pc_worker',
-    moduleUrl: './shorts-generator.html',
+    moduleUrl: studioTarget.url,
     ttlMinutes: 20
   });
 
@@ -560,7 +584,7 @@ async function executeVideoGenerationFromOffice({
     detail: `[${scopeLabel}] 영상 부장이 AI 성우 음성 합성 및 9:16 HD MP4 렌더링 진행 중…`,
     assignedBy: 'babi',
     source: 'pc_worker',
-    moduleUrl: './shorts-generator.html',
+    moduleUrl: studioTarget.url,
     ttlMinutes: 20
   });
   await markCmd({
@@ -585,7 +609,7 @@ async function executeVideoGenerationFromOffice({
         detail: `[${scopeLabel}] ${msg}`,
         assignedBy: 'babi',
         source: 'pc_worker',
-        moduleUrl: './shorts-generator.html',
+        moduleUrl: studioTarget.url,
         ttlMinutes: 20
       });
     },
@@ -630,8 +654,8 @@ async function executeVideoGenerationFromOffice({
     `• 생성 파일: ${renderOut.shortsVideoName}`,
     `• PC 저장 경로: ${renderOut.shortsVideoPath}`,
     ...(driveUrl ? [`• 구글 드라이브 영상: ${driveUrl}`] : []),
-    `• 최종 검수·발행실 등록: https://babting22.github.io/work-studio/review.html (승인 대기 등록 완료)`,
-    `• 대본·자막 수정 스튜디오: https://babting22.github.io/work-studio/shorts-generator.html`,
+    `• ${editStudioLabel}: ${editStudioUrl}`,
+    `• 4채널 SNS 발행 검수실: https://babting22.github.io/work-studio/review.html (승인 대기 등록 완료)`,
     `━━━━━━━━━━━━━━━━━━━━`,
     `■ 적용된 4컷 대본 · 상단 안전영역 자막(y=144px) + AI 성우`,
     sceneLines,
@@ -639,13 +663,14 @@ async function executeVideoGenerationFromOffice({
     `■ 업로드 제목 · 태그`,
     `• 제목: ${cleanTitle}`,
     `• 태그: ${cleanTags}`,
-    images.length ? '' : `\n※ 참고: 해당 상품의 실제 사진 파일이 아직 연결되지 않아 ${brandInfo.customerBrand} 브랜드 배경으로 렌더링했습니다. [영상 자동제작]에서 실제 상품 사진 1장 이상 첨부 후 재렌더링하실 수 있습니다.`
+    images.length ? '' : `\n※ 참고: 해당 상품의 실제 사진 파일이 아직 연결되지 않아 ${brandInfo.customerBrand} 브랜드 배경으로 렌더링했습니다. [${editStudioLabel}]에서 실제 상품 실사 숏폼을 직접 제작·SNS 업로드하실 수 있습니다.`
   ].filter(Boolean).join('\n');
 
   await updateMeta(m => {
     if (!Array.isArray(m.reviewQueue)) m.reviewQueue = [];
     m.reviewQueue.unshift({
       id: reviewId,
+      source: brandInfo.isAutoCommerce ? 'ruahpick_autocommerce' : 'work_studio',
       productName,
       productBrand: brandInfo.customerBrand,
       status: 'pending_review',
@@ -653,7 +678,7 @@ async function executeVideoGenerationFromOffice({
       createdLabel: kstLabel(),
       updatedAt: nowIso,
       updatedLabel: kstLabel(),
-      summary: `[AI 사무실 영상 생성 완료] ${renderOut.shortsVideoName} · 4채널 발행 준비됨`,
+      summary: `[${scopeLabel} 영상 생성 완료] ${renderOut.shortsVideoName} · 4채널 발행 준비됨`,
       driveFolderUrl: folderUrl,
       publishTitle: cleanTitle,
       publishDesc: cleanDesc,
@@ -676,8 +701,8 @@ async function executeVideoGenerationFromOffice({
         stage: 'reported_to_ceo',
         assigneeNames: '영상 과장 · 영상 부장',
         primaryAgentId: 'video_dir',
-        moduleUrl: './review.html',
-        moduleLabel: '최종 검수 · 5채널 발행',
+        moduleUrl: studioTarget.url,
+        moduleLabel: studioTarget.label,
         modelUsed: `${aiPlan.model} + Playwright/FFmpeg MP4`,
         resultTitle: `[${scopeLabel}] 9:16 MP4 영상 생성 완료`,
         resultBody: fullReport,
@@ -696,8 +721,8 @@ async function executeVideoGenerationFromOffice({
       cmd: cmdText,
       summary: `[${scopeLabel} · 영상 생성 완료] ${productName} (${renderOut.shortsVideoName})`,
       detail: fullReport,
-      moduleUrl: './review.html',
-      moduleLabel: '최종 검수 · 5채널 발행',
+      moduleUrl: studioTarget.url,
+      moduleLabel: studioTarget.label,
       at: kstLabel(),
       iso: nowIso,
       reportedAt: nowIso,
@@ -727,11 +752,12 @@ async function executeVideoGenerationFromOffice({
     detail: [
       `• 파일: ${renderOut.shortsVideoName}`,
       ...(driveUrl ? [`• 드라이브: ${driveUrl}`] : []),
-      `• 최종 검수·발행실에 등록 완료 (미리보기 후 4채널 원클릭 발행 가능)`,
+      `• ${editStudioLabel}: ${editStudioUrl}`,
+      `• 4채널 SNS 발행 검수실 등록 완료`,
       '',
       sceneLines
     ].join('\n'),
-    pageUrl: 'https://babting22.github.io/work-studio/review.html'
+    pageUrl: brandInfo.isAutoCommerce ? RUAHPICK_STUDIO_URL : 'https://babting22.github.io/work-studio/review.html'
   }).catch(() => {});
 
   console.log(`🎬 [사무실 실제 영상 생성 완료] #${cmdId} → ${renderOut.shortsVideoName} (검수실 등록 + 드라이브 + 텔레그램 완료)`);
@@ -759,8 +785,9 @@ export async function processOfficeCommand(cmdJob) {
   const primaryId = isVideoRender ? 'video_dir' : (specialists[0] || 'babi');
   const primaryMeta = AGENT_META[primaryId] || AGENT_META.babi;
   const assigneeNames = specialists.map(id => AGENT_META[id]?.name || id).join(' · ');
-  const outModuleUrl = isVideoRender ? './review.html' : (brandInfo.isAutoCommerce ? RUAHPICK_WEB_URL : primaryMeta.moduleUrl);
-  const outModuleLabel = isVideoRender ? '최종 검수 · 5채널 발행' : (brandInfo.isAutoCommerce ? '루아픽 오토커머스' : primaryMeta.moduleLabel);
+  const resolvedTarget = resolveStudioTarget(brandInfo, specialists, isVideoRender);
+  const outModuleUrl = resolvedTarget.url;
+  const outModuleLabel = resolvedTarget.label;
 
   console.log(`\n🧠 [사무실 지시 실실행 시작] #${cmdId} [${scopeLabel}${isVideoRender ? ' · 실제 MP4 생성' : ''}] (${assigneeNames}) — "${cmdText}"`);
 
@@ -943,7 +970,7 @@ export async function processOfficeCommand(cmdJob) {
       type: 'custom',
       title: `📋 [${scopeLabel} · ${assigneeNames}] ${cmdText.slice(0, 32)}`,
       detail: cleanAiText.slice(0, 1400),
-      pageUrl: 'https://babting22.github.io/work-studio/ai-office.html'
+      pageUrl: /^https?:\/\//i.test(outModuleUrl) ? outModuleUrl : 'https://babting22.github.io/work-studio/ai-office.html'
     }).catch(() => {});
 
     finalOutcome = 'done';
