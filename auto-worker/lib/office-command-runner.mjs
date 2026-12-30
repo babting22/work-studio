@@ -171,11 +171,15 @@ function detectTargetBrand(cmd, bizScope) {
 }
 
 async function fetchRuahPickProducts() {
-  const url = `${RUAHPICK_API_BASE}/api/products`;
+  const candidates = [
+    'http://127.0.0.1:8000',
+    RUAHPICK_API_BASE
+  ].filter(Boolean);
   let lastErr = '';
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (const base of candidates) {
+    const url = `${base}/api/products`;
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 9000);
+    const timer = setTimeout(() => ctrl.abort(), base.includes('127.0.0.1') ? 3500 : 10000);
     try {
       const res = await fetch(url, {
         headers: { Accept: 'application/json', 'User-Agent': 'BabsangOfficeWorker/1.0' },
@@ -187,28 +191,43 @@ async function fetchRuahPickProducts() {
         const items = rawList
           .filter(p => p && (p.name || p.title || p.product_name))
           .slice(0, 20)
-          .map(p => ({
-            name: String(p.name || p.title || p.product_name || '').trim(),
-            price: Number(p.sale_price || p.price || p.selling_price || 0) || null,
-            status: String(p.status || p.market_status || '').trim(),
-            category: String(p.category || '').trim(),
-            imageUrl: String(p.image_url || p.thumbnail || p.main_image || p.img_url || (Array.isArray(p.images) ? p.images[0] : '') || '').trim()
-          }));
-        if (items.length) return { live: true, items, sourceNote: `루아픽 오토커머스 라이브 백엔드(${url}) 실시간 조회` };
+          .map(p => {
+            const imgArr = Array.isArray(p.image_urls) ? p.image_urls.filter(Boolean)
+              : (Array.isArray(p.images) ? p.images.filter(Boolean) : []);
+            const firstImg = String(imgArr[0] || p.image_url || p.thumbnail || p.main_image || p.img_url || '').trim();
+            return {
+              id: String(p.id || '').trim(),
+              name: String(p.name || p.title || p.product_name || '').trim(),
+              price: Number(p.main_option_price || p.hook_option_price || p.sale_price || p.price || p.selling_price || 0) || null,
+              status: String(p.status || p.market_status || '').trim(),
+              category: String(p.category || '').trim(),
+              hasContent: Boolean(p.has_content),
+              imageUrls: imgArr,
+              imageUrl: firstImg
+            };
+          });
+        if (items.length) {
+          return {
+            live: true,
+            apiBase: base,
+            items,
+            sourceNote: `루아픽 오토커머스 라이브 백엔드(${base}) 실시간 조회 (${items.length}건)`
+          };
+        }
       } else {
-        lastErr = `HTTP ${res.status}`;
+        lastErr = `${base} HTTP ${res.status}`;
       }
     } catch (err) {
-      lastErr = err?.message || String(err);
+      lastErr = `${base} ${err?.message || String(err)}`;
     } finally {
       clearTimeout(timer);
     }
-    if (attempt === 0) await new Promise(r => setTimeout(r, 3500));
   }
   return {
     live: false,
+    apiBase: '',
     items: RUAHPICK_FALLBACK_PRODUCTS,
-    sourceNote: `루아픽 백엔드(${RUAHPICK_API_BASE}) 일시 응답 지연(${lastErr}) → 최근 검증된 루아픽 오토커머스 활성 상품 7건 기준`
+    sourceNote: `루아픽 백엔드 일시 응답 지연(${lastErr}) → 최근 검증된 루아픽 오토커머스 활성 상품 7건 기준`
   };
 }
 
@@ -218,14 +237,14 @@ async function gatherRealWorkspaceContext(meta, brandInfo) {
     const rp = await fetchRuahPickProducts();
     const lines = [
       `[${rp.sourceNote}]`,
-      `웹 관리화면: ${RUAHPICK_WEB_URL}`
+      `웹 관리화면: ${RUAHPICK_STUDIO_URL}`
     ];
     rp.items.forEach((p, idx) => {
       const priceStr = p.price ? ` · ${p.price.toLocaleString('ko-KR')}원` : '';
       const stStr = p.status ? ` · ${p.status}` : '';
       lines.push(`${idx + 1}. ${p.name}${priceStr}${stStr}`);
     });
-    return { text: lines.join('\n'), ruahPickLive: rp.live, items: rp.items, sourceNote: rp.sourceNote };
+    return { text: lines.join('\n'), ruahPickLive: rp.live, apiBase: rp.apiBase, items: rp.items, sourceNote: rp.sourceNote };
   }
 
   // 2) 밥상충전소(농수산물·식품 자사몰) 지시 -> 밥상충전소 자사몰 + 스튜디오 + 검증 소싱 풀 조회
@@ -470,9 +489,282 @@ function extractJsonObject(rawText) {
   try { return JSON.parse(candidate.slice(start, end + 1)); } catch { return null; }
 }
 
+async function executeRuahPickDramaVideo({
+  cmdId, cmdText, brandInfo, scopeLabel, ctxRes, recentCtx, liveTaskId, markCmd
+}) {
+  const apiBase = ctxRes.apiBase;
+  const rpItems = (Array.isArray(ctxRes.items) ? ctxRes.items : []).filter(p => p && p.id);
+  if (!apiBase || !rpItems.length) {
+    throw new Error('루아픽 오토커머스 백엔드에 연결되지 않아 실사 숏폼을 생성할 수 없습니다. 빈 화면 영상 생성을 차단했으니 루아픽 서버 실행 후 다시 지시해 주세요.');
+  }
+
+  // Pick matching RuahPick product (by keyword in command/recent scenario, or prefer hasContent=true with real image)
+  const searchTokens = `${cmdText} ${recentCtx?.latestScenario?.cmd || ''}`
+    .toLowerCase()
+    .replace(/(루아픽|오토커머스|숏폼|영상|생성|제작|진행|시나리오|구성|하나|찾아서|골라서|만들어|해줘|해)/g, ' ')
+    .split(/\s+/)
+    .filter(w => w.length >= 2);
+  let target = rpItems.find(p => searchTokens.some(tok => p.name.toLowerCase().includes(tok)))
+    || rpItems.find(p => p.hasContent && p.imageUrl)
+    || rpItems.find(p => p.imageUrl)
+    || rpItems[0];
+
+  const productName = target.name;
+  console.log(`🎬 [루아픽 4인 에이전트 실사 엔진 직접 호출] ${productName} (id=${target.id}, backend=${apiBase})`);
+
+  await upsertOfficeLiveTask({
+    id: liveTaskId,
+    agentId: 'video_script',
+    stage: 'working',
+    title: `${productName} — 루아픽 실사 드라마 숏폼 기획`,
+    detail: `[${scopeLabel}] 루아픽 4인 에이전트 시나리오·실사 연출 기획 중…`,
+    assignedBy: 'babi',
+    source: 'pc_worker',
+    moduleUrl: RUAHPICK_STUDIO_URL,
+    ttlMinutes: 20
+  });
+  await markCmd({
+    status: 'running',
+    stage: 'working',
+    assigneeNames: '영상 과장 · 영상 부장',
+    primaryAgentId: 'video_dir'
+  });
+
+  // Ensure 8-section content exists for this product
+  if (!target.hasContent) {
+    const genContentRes = await fetch(`${apiBase}/api/contents/${encodeURIComponent(target.id)}/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ dispatch_webhook: false, tone: 'brand' })
+    });
+    if (!genContentRes.ok) {
+      const errTxt = await genContentRes.text().catch(() => '');
+      throw new Error(`루아픽 8섹션 기초 콘텐츠 생성 실패 (HTTP ${genContentRes.status}: ${errTxt.slice(0, 120)})`);
+    }
+  }
+
+  // Step 1: Plan drama scenario via RuahPick's own drama planner
+  let planned = null;
+  try {
+    const planCtrl = new AbortController();
+    const planTimer = setTimeout(() => planCtrl.abort(), 90000);
+    const planRes = await fetch(`${apiBase}/api/contents/${encodeURIComponent(target.id)}/shortform/plan`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        user_concept: cmdText,
+        store_cta_text: '루아픽 스토어에서 지금 확인하기 →',
+        bgm_mood: 'warm_drama'
+      }),
+      signal: planCtrl.signal
+    });
+    clearTimeout(planTimer);
+    if (planRes.ok) {
+      const planData = await planRes.json();
+      planned = planData?.scenario || null;
+    }
+  } catch (e) {
+    console.warn(`⚠️ [루아픽 시나리오 자동 기획 스킵]: ${e?.message || e}`);
+  }
+
+  // Step 2: Generate REAL live-action drama MP4 via RuahPick's 4-agent drama engine!
+  await upsertOfficeLiveTask({
+    id: liveTaskId,
+    agentId: 'video_dir',
+    stage: 'working',
+    title: `${productName} — 루아픽 실사 드라마 MP4 생성`,
+    detail: `[${scopeLabel}] 루아픽 4인 에이전트가 실제 상품 이미지 기반 실사 드라마 MP4 제작 중 (약 1~3분)…`,
+    assignedBy: 'babi',
+    source: 'pc_worker',
+    moduleUrl: RUAHPICK_STUDIO_URL,
+    ttlMinutes: 20
+  });
+
+  const genCtrl = new AbortController();
+  const genTimer = setTimeout(() => genCtrl.abort(), 420000); // up to 7 min for live-action video
+  let genJson = null;
+  try {
+    const genRes = await fetch(`${apiBase}/api/contents/${encodeURIComponent(target.id)}/shortform/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        drama_title: planned?.drama_title || undefined,
+        scenario_text: planned?.scenario_summary || undefined,
+        store_cta_text: planned?.store_cta_text || '루아픽 스토어에서 지금 확인하기 →',
+        bgm_mood: planned?.bgm_mood || 'warm_drama',
+        duration_seconds: 18,
+        aspect_ratio: '9:16',
+        include_dialogue: false,
+        include_subtitles: false
+      }),
+      signal: genCtrl.signal
+    });
+    genJson = await genRes.json().catch(() => ({}));
+    if (!genRes.ok) {
+      throw new Error(genJson?.detail || `루아픽 실사 숏폼 생성 실패 (HTTP ${genRes.status})`);
+    }
+  } finally {
+    clearTimeout(genTimer);
+  }
+
+  const sf = genJson?.shortform || genJson?.builder_state?.top_shortform || {};
+  const rawVideoUrl = String(sf.video_url || '').trim();
+  const localVideoPath = String(sf.video_local_path || '').trim();
+  const fullVideoUrl = rawVideoUrl
+    ? (/^https?:\/\//i.test(rawVideoUrl) ? rawVideoUrl : `${apiBase}${rawVideoUrl.startsWith('/') ? '' : '/'}${rawVideoUrl}`)
+    : '';
+  const videoName = path.basename(localVideoPath || fullVideoUrl.split('?')[0] || `ruahpick_${target.id.slice(0, 8)}.mp4`);
+
+  if (!localVideoPath && !fullVideoUrl) {
+    throw new Error('루아픽 실사 숏폼 엔진이 영상 파일 경로를 반환하지 않았습니다.');
+  }
+
+  // Backup real MP4 to Google Drive when local file is accessible
+  let driveUrl = '';
+  let folderUrl = '';
+  if (localVideoPath && fs.existsSync(localVideoPath)) {
+    try {
+      const up = await uploadFileToDrive({
+        filePath: localVideoPath,
+        fileName: videoName,
+        mimeType: 'video/mp4',
+        folderName: productName,
+        kind: 'shorts',
+        kindLabel: '루아픽 실사 드라마 숏폼',
+        title: sf.drama_title || productName,
+        brand: '루아픽',
+        summary: `[루아픽 오토커머스] 4인 에이전트 실사 드라마 숏폼 (${sf.engine || 'AI 실사'})`
+      });
+      if (up?.ok) {
+        driveUrl = up.fileUrl || '';
+        folderUrl = up.folderUrl || '';
+      }
+    } catch (upErr) {
+      console.warn(`⚠️ [루아픽 영상 드라이브 백업 스킵]: ${upErr?.message || upErr}`);
+    }
+  }
+
+  const nowIso = new Date().toISOString();
+  const cleanTitle = String(sf.drama_title || productName).replace(/\s*#(shorts|쇼츠|숏츠)\b/gi, '').replace(/루아에프앤비/g, '루아픽').trim();
+  const cleanDesc = `${productName}\n${sf.curiosity_line || sf.scenario_summary || ''}\n\n${sf.store_cta_text || '루아픽 스토어에서 지금 확인하기 →'}`.trim();
+  const cleanTags = stripForbiddenHashtags('#루아픽 #생활꿀템 #추천템 #자취필수템');
+  const reviewId = `rev_rp_${Date.now().toString(36)}`;
+
+  const fullReport = [
+    `🎬 [루아픽 오토커머스] 4인 에이전트 실사 드라마 숏폼 생성 완료`,
+    `• 지시 내용: ${cmdText}`,
+    `• 대상 상품: ${productName} (루아픽)`,
+    `• 생성 엔진: ${sf.engine || '루아픽 4인 에이전트 실사 드라마 엔진'} (${sf.duration_seconds || 18}초 · 9:16)`,
+    ...(sf.drama_title ? [`• 드라마 제목: ${sf.drama_title}`] : []),
+    ...(sf.scenario_summary ? [`• 시나리오 요약: ${sf.scenario_summary}`] : []),
+    `• 생성 파일: ${videoName}`,
+    ...(driveUrl ? [`• 구글 드라이브 영상: ${driveUrl}`] : []),
+    `• 루아픽 상세·숏폼 스튜디오 (미리보기 · 4채널 SNS 업로드): ${RUAHPICK_STUDIO_URL}`,
+    `• 4채널 SNS 발행 검수실 등록: https://babting22.github.io/work-studio/review.html`
+  ].join('\n');
+
+  await updateMeta(m => {
+    if (!Array.isArray(m.reviewQueue)) m.reviewQueue = [];
+    m.reviewQueue.unshift({
+      id: reviewId,
+      source: 'ruahpick_autocommerce',
+      productId: target.id,
+      productName,
+      productBrand: '루아픽',
+      status: 'pending_review',
+      createdAt: nowIso,
+      createdLabel: kstLabel(),
+      updatedAt: nowIso,
+      updatedLabel: kstLabel(),
+      summary: `[루아픽 실사 드라마 숏폼] ${sf.drama_title || videoName} · 4채널 SNS 발행 준비됨`,
+      driveFolderUrl: folderUrl,
+      publishTitle: cleanTitle,
+      publishDesc: cleanDesc,
+      publishTags: cleanTags,
+      selectedChannels: ['youtube', 'instagram', 'tiktok', 'facebook'],
+      externalVideoUrl: driveUrl || fullVideoUrl,
+      externalVideoPath: localVideoPath,
+      externalVideoName: videoName,
+      files: {
+        shortsVideoPath: localVideoPath,
+        shortsVideoName: videoName,
+        shortsDriveUrl: driveUrl || fullVideoUrl
+      }
+    });
+    m.reviewQueue = m.reviewQueue.slice(0, 40);
+
+    if (!Array.isArray(m.officeCommands)) m.officeCommands = [];
+    const t = m.officeCommands.find(x => x.id === cmdId);
+    if (t) {
+      Object.assign(t, {
+        status: 'done',
+        stage: 'reported_to_ceo',
+        assigneeNames: '영상 과장 · 영상 부장',
+        primaryAgentId: 'video_dir',
+        moduleUrl: RUAHPICK_STUDIO_URL,
+        moduleLabel: '루아픽 상세·숏폼 스튜디오',
+        modelUsed: sf.engine || 'RuahPick 4-Agent Drama Engine',
+        resultTitle: `[루아픽 오토커머스] 실사 드라마 숏폼 생성 완료`,
+        resultBody: fullReport,
+        completedAt: nowIso,
+        updatedAt: nowIso,
+        updatedLabel: kstLabel()
+      });
+    }
+
+    if (!Array.isArray(m.agentLogs)) m.agentLogs = [];
+    m.agentLogs.unshift({
+      id: `ocmd_rpvid_${cmdId}`,
+      kind: 'office_result',
+      status: 'done',
+      who: '총괄 바비 → 대표님',
+      cmd: cmdText,
+      summary: `[루아픽 실사 숏폼 완료] ${productName} (${videoName})`,
+      detail: fullReport,
+      moduleUrl: RUAHPICK_STUDIO_URL,
+      moduleLabel: '루아픽 상세·숏폼 스튜디오',
+      at: kstLabel(),
+      iso: nowIso,
+      reportedAt: nowIso,
+      reportedDateKst: kstDateStr(nowIso)
+    });
+    m.agentLogs = m.agentLogs.slice(0, 120);
+    return m;
+  }, 'Office Command (루아픽 실사 드라마 숏폼 완료)');
+
+  await notifyTelegram({
+    type: 'task_done',
+    title: `🎬 [루아픽 오토커머스] ${productName} 실사 드라마 숏폼 생성 완료`,
+    detail: [
+      ...(sf.drama_title ? [`• 제목: ${sf.drama_title}`] : []),
+      `• 파일: ${videoName}`,
+      ...(driveUrl ? [`• 드라이브: ${driveUrl}`] : []),
+      `• 루아픽 스튜디오에서 미리보기 및 4채널 SNS 업로드 가능`
+    ].join('\n'),
+    pageUrl: RUAHPICK_STUDIO_URL
+  }).catch(() => {});
+
+  return {
+    ok: true,
+    id: cmdId,
+    scopeLabel,
+    videoPath: localVideoPath,
+    videoName,
+    driveUrl,
+    detail: `[루아픽] ${productName} 4인 에이전트 실사 드라마 MP4 생성 완료 (${videoName})`
+  };
+}
+
 async function executeVideoGenerationFromOffice({
   cmdId, cmdText, brandInfo, scopeLabel, ctxRes, recentCtx, liveTaskId, markCmd
 }) {
+  // RuahPick Auto-Commerce -> ALWAYS route to RuahPick's own 4-agent live-action drama engine (NEVER blank work-studio fallback!)
+  if (brandInfo.isAutoCommerce) {
+    return await executeRuahPickDramaVideo({
+      cmdId, cmdText, brandInfo, scopeLabel, ctxRes, recentCtx, liveTaskId, markCmd
+    });
+  }
+
   const studioTarget = resolveStudioTarget(brandInfo, ['video_script', 'video_dir'], true);
   const editStudioUrl = brandInfo.isAutoCommerce ? RUAHPICK_STUDIO_URL : 'https://babting22.github.io/work-studio/shorts-generator.html';
   const editStudioLabel = brandInfo.isAutoCommerce ? '루아픽 상세·숏폼 스튜디오' : '밥상충전소 영상 자동제작 스튜디오';
@@ -543,6 +835,10 @@ async function executeVideoGenerationFromOffice({
         existingSp.images.slice(0, 4).forEach(im => { if (im?.src) images.push(im); });
       }
     }
+  }
+
+  if (!images.length) {
+    throw new Error(`실제 상품 이미지가 0장이라 빈 배경 영상 생성을 자동 차단했습니다. [${editStudioLabel}]에서 "${productName}"의 실제 상품 사진을 1장 이상 첨부한 뒤 다시 지시해 주세요.`);
   }
 
   const sharedProductDoc = {
