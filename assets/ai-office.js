@@ -1679,13 +1679,14 @@
           `• 현재 PC 워커 상태: ${workerOnline ? '🟢 온라인 (곧 자동 실행 시작)' : '🟡 오프라인 — PC 워커 실행 시 자동 처리'}`,
           `• 결과 확인: 패치 완료 시 대표님 텔레그램과 [영상 대본 스튜디오]에 수정 결과가 자동 보고됩니다.`
         ].join('\n');
+        const isRuahPickCmd = /루아픽|ruahpick|오토커머스|스마트스토어|가습기|무드등|센서등|넥워머|건조대|바라클라바/i.test(cmd);
         pushReport('총괄 바비 → 대표님', `[수정 지시 배정] ${editTargetNames}: ${cmd}`, 'ok', {
           cmd,
           detail: editDetail,
           showCard: true,
           sendTelegram: true,
-          moduleUrl: './shorts-generator.html',
-          moduleLabel: '영상 대본 스튜디오'
+          moduleUrl: isRuahPickCmd ? 'https://babting22.github.io/ruahpick-autocommerce/content/' : './shorts-generator.html',
+          moduleLabel: isRuahPickCmd ? '루아픽 상세·숏폼 스튜디오' : '영상 대본 스튜디오'
         });
       }
 
