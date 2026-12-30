@@ -1,0 +1,430 @@
+/* Firebase Anonymous Auth + Firestore REST + Google Drive Bridge + Telegram Notify */
+import fs from 'node:fs';
+import { loadStudioCloudConfig } from './env.mjs';
+
+const studioCfg = loadStudioCloudConfig();
+const FB_CFG = studioCfg.FIREBASE_CONFIG || {};
+const FB_API_KEY = process.env.FIREBASE_API_KEY || FB_CFG.apiKey || '';
+const FB_PROJECT_ID = process.env.FIREBASE_PROJECT_ID || FB_CFG.projectId || 'ruah-fnb-studio';
+const WORKSPACE_ID = process.env.WORKSPACE_ID || studioCfg.WORKSPACE_ID || 'ruah-main';
+const STUDIO_SECRET = process.env.STUDIO_PIN || studioCfg.ACCESS_PIN || 'ruah2026';
+const TELEGRAM_WORKER_URL = (process.env.TELEGRAM_WORKER_URL || studioCfg.TELEGRAM_WORKER_URL || '').replace(/\/+$/, '');
+const DRIVE_BRIDGE_URL = (process.env.DRIVE_BRIDGE_URL || studioCfg.DRIVE_BRIDGE_URL || '').trim();
+
+let cachedToken = null;
+let cachedTokenExp = 0;
+
+export function kstLabel() {
+  const now = new Date(Date.now() + 9 * 3600 * 1000);
+  const mm = String(now.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(now.getUTCDate()).padStart(2, '0');
+  const hh = String(now.getUTCHours()).padStart(2, '0');
+  const mi = String(now.getUTCMinutes()).padStart(2, '0');
+  return `${mm}/${dd} ${hh}:${mi}`;
+}
+
+export function kstDateStr(dateInput = null) {
+  const baseMs = dateInput ? new Date(dateInput).getTime() : Date.now();
+  if (Number.isNaN(baseMs)) return '';
+  const d = new Date(baseMs + 9 * 3600 * 1000);
+  const yy = d.getUTCFullYear();
+  const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(d.getUTCDate()).padStart(2, '0');
+  return `${yy}-${mm}-${dd}`;
+}
+
+export async function getFirebaseToken() {
+  if (cachedToken && Date.now() < cachedTokenExp - 60000) return cachedToken;
+  if (!FB_API_KEY) throw new Error('Firebase API Key를 찾지 못했습니다.');
+  const res = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${encodeURIComponent(FB_API_KEY)}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ returnSecureToken: true })
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.idToken) {
+    throw new Error(`Firebase 익명 로그인 실패: ${data?.error?.message || res.status}`);
+  }
+  cachedToken = data.idToken;
+  cachedTokenExp = Date.now() + (Number(data.expiresIn) || 3500) * 1000;
+  return cachedToken;
+}
+
+function docUrl(docKey) {
+  return `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(FB_PROJECT_ID)}/databases/(default)/documents/ruah_workspaces/${encodeURIComponent(WORKSPACE_ID)}/state/${encodeURIComponent(docKey)}`;
+}
+
+export async function readStateDoc(docKey) {
+  const token = await getFirebaseToken();
+  const res = await fetch(docUrl(docKey), {
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`Firestore 읽기 실패 (${docKey}: ${res.status})`);
+  const data = await res.json();
+  const raw = data?.fields?.payload?.stringValue;
+  if (!raw) return null;
+  try { return JSON.parse(raw); } catch { return null; }
+}
+
+export async function writeStateDoc(docKey, obj, updatedBy = 'Ruah PC Auto-Worker') {
+  const token = await getFirebaseToken();
+  const payload = JSON.stringify(obj);
+  const res = await fetch(docUrl(docKey), {
+    method: 'PATCH',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      fields: {
+        key: { stringValue: docKey },
+        payload: { stringValue: payload },
+        updatedAt: { stringValue: new Date().toISOString() },
+        updatedBy: { stringValue: String(updatedBy).slice(0, 78) }
+      }
+    })
+  });
+  if (!res.ok) {
+    const body = await res.text().catch(() => '');
+    throw new Error(`Firestore 저장 실패 (${docKey}: ${res.status} ${body.slice(0, 120)})`);
+  }
+}
+
+export async function readMeta() {
+  const m = (await readStateDoc('meta')) || {};
+  return {
+    ...m,
+    tasks: Array.isArray(m.tasks) ? m.tasks : [],
+    autoJobs: Array.isArray(m.autoJobs) ? m.autoJobs : [],
+    reviewQueue: Array.isArray(m.reviewQueue) ? m.reviewQueue : []
+  };
+}
+
+export async function updateMeta(mutator, actor = 'Ruah PC Auto-Worker') {
+  const meta = await readMeta();
+  const next = (await mutator(meta)) || meta;
+  await writeStateDoc('meta', next, actor);
+  return next;
+}
+
+/* ── AI 에이전트 사무실 실시간 업무 상태 연동 (바비 · PC 워커 공용) ── */
+function pruneExpiredOfficeTasks(list) {
+  const now = Date.now();
+  return (Array.isArray(list) ? list : []).filter(t => {
+    if (!t || !t.id || t.stage === 'done') return false;
+    const ttlMs = Math.max(2, Number(t.ttlMinutes) || 25) * 60 * 1000;
+    const ts = Date.parse(t.updatedAt || t.startedAt || '');
+    return Number.isFinite(ts) ? (now - ts < ttlMs) : true;
+  });
+}
+
+export async function upsertOfficeLiveTask({
+  id,
+  agentId = 'babi',
+  stage = 'working',
+  title = '',
+  detail = '',
+  assignedBy = 'babi',
+  source = 'pc_worker',
+  moduleUrl = '',
+  ttlMinutes = 25
+} = {}) {
+  const taskId = String(id || `live_${Date.now().toString(36)}`).trim();
+  const nowIso = new Date().toISOString();
+  await updateMeta(meta => {
+    const clean = pruneExpiredOfficeTasks(meta.officeLiveTasks);
+    const idx = clean.findIndex(t => t.id === taskId);
+    const prev = idx >= 0 ? clean[idx] : {};
+    const nextItem = {
+      ...prev,
+      id: taskId,
+      agentId: String(agentId || prev.agentId || 'babi').trim(),
+      stage: String(stage || prev.stage || 'working').trim(),
+      title: String(title || prev.title || '').trim(),
+      detail: String(detail || prev.detail || title || '').trim(),
+      assignedBy: String(assignedBy || prev.assignedBy || 'babi').trim(),
+      source: String(source || prev.source || 'pc_worker').trim(),
+      moduleUrl: String(moduleUrl || prev.moduleUrl || '').trim(),
+      ttlMinutes: Number(ttlMinutes) || 25,
+      startedAt: prev.startedAt || nowIso,
+      updatedAt: nowIso,
+      updatedLabel: kstLabel()
+    };
+    if (idx >= 0) clean[idx] = nextItem;
+    else clean.unshift(nextItem);
+    meta.officeLiveTasks = clean.slice(0, 20);
+    meta.babiLiveState = {
+      stage: nextItem.stage,
+      task: nextItem.title,
+      assignee: nextItem.agentId,
+      detail: nextItem.detail,
+      updatedAt: nowIso
+    };
+    return meta;
+  }, `Office Live (${agentId})`).catch(() => {});
+  return taskId;
+}
+
+export async function completeOfficeLiveTask(id, { reportSummary = '', who = '총괄 바비 → 대표님', source = 'pc_worker' } = {}) {
+  if (!id) return;
+  const nowIso = new Date().toISOString();
+  await updateMeta(meta => {
+    const clean = pruneExpiredOfficeTasks(meta.officeLiveTasks).filter(t => t.id !== id);
+    meta.officeLiveTasks = clean;
+    if (!clean.length) {
+      meta.babiLiveState = { stage: 'idle', task: '', assignee: '', detail: '', updatedAt: nowIso };
+    }
+    if (reportSummary) {
+      if (!Array.isArray(meta.agentLogs)) meta.agentLogs = [];
+      meta.agentLogs.unshift({
+        id: `live_done_${Date.now().toString(36)}`,
+        kind: source,
+        status: 'done',
+        who,
+        summary: reportSummary,
+        at: kstLabel(),
+        iso: nowIso,
+        reportedAt: nowIso,
+        reportedDateKst: kstDateStr(nowIso)
+      });
+      meta.agentLogs = meta.agentLogs.slice(0, 120);
+    }
+    return meta;
+  }, 'Office Live (완료)').catch(() => {});
+}
+
+export async function uploadFileToDrive({ filePath, fileName, mimeType, folderName, kind, kindLabel, title, brand = '', summary = '' }) {
+  if (!DRIVE_BRIDGE_URL) return { ok: false, error: 'DRIVE_BRIDGE_URL 미설정' };
+  const buf = fs.readFileSync(filePath);
+  const base64 = buf.toString('base64');
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 90000);
+  try {
+    const res = await fetch(DRIVE_BRIDGE_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      redirect: 'follow',
+      signal: ctrl.signal,
+      body: JSON.stringify({
+        secret: STUDIO_SECRET,
+        action: 'upload',
+        folderName: folderName || title || '자동제작',
+        fileName,
+        mimeType,
+        base64,
+        kind,
+        kindLabel,
+        title,
+        brand,
+        actor: 'Ruah PC Auto-Worker',
+        summary
+      })
+    });
+    clearTimeout(timer);
+    const text = await res.text();
+    try {
+      return JSON.parse(text);
+    } catch {
+      return { ok: false, error: `Drive 응답 오류: ${text.slice(0, 120)}` };
+    }
+  } catch (err) {
+    clearTimeout(timer);
+    return { ok: false, error: `Drive 업로드 실패: ${err?.message || err}` };
+  }
+}
+
+function stripAnsi(str) {
+  return String(str || '').replace(/\x1b\[[0-9;]*m/g, '');
+}
+
+function toFsVal(val) {
+  if (Array.isArray(val)) return { arrayValue: { values: val.map(toFsVal) } };
+  if (val && typeof val === 'object') {
+    const fields = {};
+    for (const [k, v] of Object.entries(val)) fields[k] = toFsVal(v);
+    return { mapValue: { fields } };
+  }
+  return { stringValue: String(val ?? '') };
+}
+
+function stripHeavyBase64(obj) {
+  try {
+    return JSON.parse(JSON.stringify(obj || {}, (k, v) => {
+      if (typeof v === 'string' && v.startsWith('data:image/') && v.length > 2000) return '';
+      return v;
+    }));
+  } catch {
+    return {};
+  }
+}
+
+export async function saveArchiveRecord({
+  recordId = '',
+  kind = 'product_bundle',
+  title = '자동 제작 작업',
+  brand = '',
+  category = '',
+  source = 'pc_auto_worker',
+  actor = '🤖 PC 무인 자동제작 워커',
+  summary = '',
+  tags = [],
+  payloadObj = {},
+  driveFolderUrl = '',
+  driveFiles = []
+}) {
+  try {
+    const token = await getFirebaseToken();
+    const nowIso = new Date().toISOString();
+    const validKinds = ['product_bundle', 'topic_bundle', 'detail', 'blog', 'shorts', 'task_done', 'settlement'];
+    const safeKind = validKinds.includes(kind) ? kind : 'product_bundle';
+    const cleanId = (String(recordId || '').replace(/[^a-zA-Z0-9_-]/g, '') || `arc_auto_${nowIso.slice(0, 10).replace(/-/g, '')}_${Math.random().toString(36).slice(2, 8)}`).slice(0, 75);
+    const cleanFolderUrl = /^https?:\/\//i.test(String(driveFolderUrl || '').trim()) ? String(driveFolderUrl).trim().slice(0, 490) : '';
+    const safeFiles = (Array.isArray(driveFiles) ? driveFiles : [])
+      .filter(f => f && f.name)
+      .slice(0, 20)
+      .map(f => ({
+        name: String(f.name || '').slice(0, 140),
+        url: String(f.url || '').slice(0, 480),
+        kind: String(f.kind || safeKind).slice(0, 32)
+      }));
+    const safeTags = (Array.isArray(tags) ? tags : [])
+      .map(t => String(t || '').replace(/^#/, '').trim().slice(0, 32))
+      .filter(Boolean)
+      .slice(0, 20);
+    let payloadStr = JSON.stringify(stripHeavyBase64(payloadObj || {}));
+    if (payloadStr.length > 850000) payloadStr = payloadStr.slice(0, 850000);
+
+    const fields = {
+      id: toFsVal(cleanId),
+      kind: toFsVal(safeKind),
+      title: toFsVal(String(title || '자동 제작 작업').slice(0, 155)),
+      brand: toFsVal(String(brand || '').slice(0, 75)),
+      category: toFsVal(String(category || '').slice(0, 75)),
+      source: toFsVal(String(source || 'pc_auto_worker').slice(0, 38)),
+      actor: toFsVal(String(actor || '🤖 PC 무인 자동제작 워커').slice(0, 75)),
+      summary: toFsVal(String(summary || '').slice(0, 390)),
+      tags: toFsVal(safeTags),
+      payload: toFsVal(payloadStr),
+      driveFolderUrl: toFsVal(cleanFolderUrl),
+      driveFiles: toFsVal(safeFiles),
+      createdAt: toFsVal(nowIso),
+      updatedAt: toFsVal(nowIso)
+    };
+
+    const archiveUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(FB_PROJECT_ID)}/databases/(default)/documents/ruah_workspaces/${encodeURIComponent(WORKSPACE_ID)}/archive/${encodeURIComponent(cleanId)}`;
+    const res = await fetch(archiveUrl, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fields })
+    });
+    if (!res.ok) {
+      const errTxt = await res.text().catch(() => '');
+      console.warn(`[Archive DB save HTTP ${res.status}]:`, errTxt.slice(0, 160));
+      return { ok: false, error: `HTTP ${res.status}` };
+    }
+    return { ok: true, id: cleanId };
+  } catch (err) {
+    console.warn('[Archive DB save error]:', err?.message || err);
+    return { ok: false, error: err?.message || 'error' };
+  }
+}
+
+export async function saveDailyHistoryArchive({ backupDate, summary, payloadObj }) {
+  try {
+    const token = await getFirebaseToken();
+    const nowIso = new Date().toISOString();
+    const cleanDate = String(backupDate || kstDateStr()).replace(/[^0-9]/g, '');
+    const recordId = `arc_daily_${cleanDate}_${Date.now().toString(36).slice(-4)}`;
+    let driveFolderUrl = '';
+    if (DRIVE_BRIDGE_URL) {
+      try {
+        const dRes = await fetch(DRIVE_BRIDGE_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          redirect: 'follow',
+          body: JSON.stringify({
+            secret: STUDIO_SECRET,
+            action: 'log_only',
+            folderName: `일일백업_${backupDate}`,
+            kind: 'task_done',
+            kindLabel: '일일 이력 자동 백업',
+            title: `[일일 업무·AI 처리 이력 백업] ${backupDate}`,
+            brand: '일일 자동 백업',
+            category: '업무·AI 이력',
+            actor: 'Ruah PC Auto-Worker',
+            summary
+          })
+        });
+        const dData = await dRes.json().catch(() => ({}));
+        if (dData?.ok && dData.folderUrl) driveFolderUrl = String(dData.folderUrl);
+      } catch { /* non-fatal */ }
+    }
+    const payloadStr = JSON.stringify(payloadObj || {}).slice(0, 850000);
+    const archiveUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(FB_PROJECT_ID)}/databases/(default)/documents/ruah_workspaces/${encodeURIComponent(WORKSPACE_ID)}/archive/${encodeURIComponent(recordId)}`;
+    const res = await fetch(archiveUrl, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fields: {
+          id: { stringValue: recordId },
+          kind: { stringValue: 'task_done' },
+          title: { stringValue: `[일일 업무·AI 처리 이력 백업] ${backupDate}`.slice(0, 155) },
+          brand: { stringValue: '일일 자동 백업' },
+          category: { stringValue: '업무·AI 이력' },
+          source: { stringValue: 'pc_worker_rollover' },
+          actor: { stringValue: 'Ruah PC Auto-Worker' },
+          summary: { stringValue: String(summary || '').slice(0, 390) },
+          tags: { arrayValue: { values: [{ stringValue: '일일백업' }, { stringValue: String(backupDate) }] } },
+          payload: { stringValue: payloadStr },
+          driveFolderUrl: { stringValue: driveFolderUrl.slice(0, 490) },
+          driveFiles: { arrayValue: { values: [] } },
+          createdAt: { stringValue: nowIso },
+          updatedAt: { stringValue: nowIso }
+        }
+      })
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function notifyTelegram({ type = 'custom', title, detail, pageUrl = '', replyMarkup = null }) {
+  if (!TELEGRAM_WORKER_URL) return false;
+  const bodyObj = {
+    secret: STUDIO_SECRET,
+    type,
+    actor: '🤖 PC 무인 자동제작 워커',
+    title: stripAnsi(title),
+    detail: stripAnsi(detail),
+    pageUrl
+  };
+  if (replyMarkup) bodyObj.replyMarkup = replyMarkup;
+  const payload = JSON.stringify(bodyObj);
+
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 15000);
+    try {
+      const res = await fetch(`${TELEGRAM_WORKER_URL}/api/notify`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Studio-Secret': STUDIO_SECRET
+        },
+        signal: ctrl.signal,
+        body: payload
+      });
+      clearTimeout(timer);
+      if (res.ok) return true;
+      console.warn(`[Telegram notify attempt ${attempt} HTTP ${res.status}]`);
+    } catch (err) {
+      clearTimeout(timer);
+      console.warn(`[Telegram notify attempt ${attempt} error]`, err?.message || err);
+    }
+    if (attempt < 2) await new Promise(r => setTimeout(r, 2000));
+  }
+  return false;
+}
