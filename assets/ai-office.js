@@ -769,7 +769,7 @@
       syncedCards.push({
         id: t.id,
         cmd: t.title || concreteText,
-        scopeTag: t.source === 'babi_muse' ? '바비 실시간' : (t.source === 'pc_worker' ? 'PC 워커' : '실시간 업무'),
+        scopeTag: t.source === 'anti_chat' ? '안티 실시간' : (t.source === 'babi_muse' ? '바비 실시간' : (t.source === 'pc_worker' ? 'PC 워커' : '실시간 업무')),
         at: t.updatedLabel || kstHHMM(),
         stage: ['received', 'assigned', 'working', 'reported_to_babi', 'reported_to_ceo'].includes(stage) ? stage : 'working',
         assigneeLabel: assigneeName,
