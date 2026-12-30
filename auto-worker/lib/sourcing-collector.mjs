@@ -18,16 +18,30 @@ export function isNaverHubConfigured() {
   );
 }
 
+export function isFoodSafetyConfigured() {
+  return Boolean(String(process.env.FOODSAFETY_API_KEY || '').trim());
+}
+
+export function isDataGoKrConfigured() {
+  return Boolean(String(process.env.DATA_GO_KR_API_KEY || '').trim());
+}
+
 export function getSourcingDirectStatus() {
   const naverHub = isNaverHubConfigured();
   const youtube = isYouTubeConfigured();
+  const foodSafety = isFoodSafetyConfigured();
+  const dataGoKr = isDataGoKrConfigured();
   return {
-    connected: naverHub || youtube,
+    connected: naverHub || youtube || foodSafety || dataGoKr,
     naverHub,
     youtube,
+    foodSafety,
+    dataGoKr,
     label: [
       naverHub ? '네이버 API HUB' : '',
-      youtube ? 'YouTube' : ''
+      youtube ? 'YouTube' : '',
+      foodSafety ? '식품안전나라' : '',
+      dataGoKr ? '공공데이터' : ''
     ].filter(Boolean).join(' · ')
   };
 }
@@ -723,6 +737,189 @@ async function analyzeVendorEvidenceWithAi(vendor, evidence) {
   return null;
 }
 
+function extractBizNumbers(text) {
+  const raw = String(text || '');
+  const matches = raw.match(/\b\d{3}-\d{2}-\d{5}\b/g) || [];
+  return Array.from(new Set(matches.map(m => m.replace(/-/g, '')))).slice(0, 3);
+}
+
+function cleanCompanyForOfficialLookup(name) {
+  return String(name || '')
+    .replace(/\(주\)|주식회사|㈜|유한회사|영농조합법인|농업회사법인|영어조합법인|협동조합/g, '')
+    .replace(/[()[\]]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function buildDataGoKrServiceKeyParam(rawKey) {
+  const k = String(rawKey || '').trim();
+  if (!k) return '';
+  // If user pasted already-URL-encoded key (%2B, %2F, %3D), keep as-is; otherwise encode cleanly
+  return /%[0-9A-Fa-f]{2}/.test(k) ? k : encodeURIComponent(k);
+}
+
+async function fetchFoodSafetyService(serviceId, paramKey, paramVal, limit = 5) {
+  const key = String(process.env.FOODSAFETY_API_KEY || '').trim();
+  if (!key || !paramVal) return { ok: false, rows: [] };
+  const url = `https://openapi.foodsafetykorea.go.kr/api/${encodeURIComponent(key)}/${serviceId}/json/1/${limit}/${paramKey}=${encodeURIComponent(paramVal)}`;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 9000);
+  try {
+    const res = await fetch(url, { signal: ctrl.signal });
+    if (!res.ok) return { ok: false, rows: [], error: `HTTP ${res.status}` };
+    const data = await res.json();
+    const block = data?.[serviceId];
+    const code = block?.RESULT?.CODE || '';
+    if (code && code !== 'INFO-000' && code !== 'INFO-200') {
+      return { ok: false, rows: [], error: `${code}: ${block?.RESULT?.MSG || ''}` };
+    }
+    const rows = Array.isArray(block?.row) ? block.row : [];
+    return { ok: true, rows, total: Number(block?.total_count || rows.length) };
+  } catch (err) {
+    return { ok: false, rows: [], error: err?.message || String(err) };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function queryFoodSafetyKorea(companyName) {
+  if (!isFoodSafetyConfigured()) return { configured: false, ok: false };
+  const q = cleanCompanyForOfficialLookup(companyName);
+  if (!q || q.length < 2) return { configured: true, ok: false, error: '업체명 부족' };
+
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+  // 식품안전나라 API는 동일 인증키 동시 호출 시 INFO-500을 반환하므로 순차 호출
+  const licRes = await fetchFoodSafetyService('I1220', 'BSSH_NM', q, 5); // 식품제조·가공업 인허가
+  await sleep(260);
+  const prodRes = await fetchFoodSafetyService('I1250', 'BSSH_NM', q, 5); // 품목제조보고
+
+  const licenses = (licRes.rows || []).map(r => ({
+    name: String(r.BSSH_NM || '').trim(),
+    licenseNo: String(r.LCNS_NO || '').trim(),
+    industry: String(r.INDUTY_NM || '').trim(),
+    address: String(r.LOCP_ADDR || r.SITE_ADDR || '').trim(),
+    phone: String(r.TELNO || '').trim(),
+    owner: String(r.PRSDNT_NM || '').trim()
+  })).filter(x => x.name);
+
+  const products = (prodRes.rows || []).map(r => ({
+    name: String(r.PRDLST_NM || '').trim(),
+    type: String(r.PRDLST_DCNM || '').trim(),
+    reportNo: String(r.PRDLST_REPORT_NO || '').trim(),
+    licenseNo: String(r.LCNS_NO || '').trim(),
+    shelfLife: String(r.POG_DAYCNT || '').trim(),
+    company: String(r.BSSH_NM || '').trim()
+  })).filter(x => x.name);
+
+  // I0470 행정처분은 LCNS_NO(인허가번호)로만 정확 조회 지원 -> 인허가번호가 있을 때만 조회
+  const primaryLicenseNo = licenses[0]?.licenseNo || products[0]?.licenseNo || '';
+  let sancRes = { ok: true, rows: [] };
+  if (primaryLicenseNo) {
+    await sleep(260);
+    sancRes = await fetchFoodSafetyService('I0470', 'LCNS_NO', primaryLicenseNo, 5);
+  }
+
+  const sanctions = (sancRes.rows || [])
+    .filter(r => !primaryLicenseNo || String(r.LCNS_NO || '').trim() === primaryLicenseNo)
+    .map(r => ({
+      company: String(r.PRCSCITYPOINT_BSSHNM || r.BSSH_NM || '').trim(),
+      date: String(r.DSPS_DCSNDT || r.DSPS_BGNDT || '').trim(),
+      reason: String(r.VILTCN || r.DSPSCN || r.DSPS_TYPECD_NM || '').trim(),
+      action: String(r.DSPSCN || r.DSPS_TYPECD_NM || '').trim()
+    }))
+    .filter(x => x.reason);
+
+  return {
+    configured: true,
+    ok: licRes.ok || prodRes.ok || sancRes.ok,
+    query: q,
+    licensedManufacturer: licenses.length > 0 || products.length > 0,
+    licenses,
+    products,
+    sanctions,
+    errors: [licRes.error, prodRes.error, sancRes.error].filter(Boolean)
+  };
+}
+
+export async function queryDataGoKrOfficial({ companyName = '', bizNo = '' } = {}) {
+  if (!isDataGoKrConfigured()) return { configured: false, ok: false };
+  const rawKey = String(process.env.DATA_GO_KR_API_KEY || '').trim();
+  const encKey = buildDataGoKrServiceKeyParam(rawKey);
+  const cleanBiz = String(bizNo || '').replace(/\D/g, '');
+  const out = { configured: true, ok: false, bizNo: cleanBiz, ntsStatus: null, mailOrder: null, errors: [] };
+
+  // 1) 국세청 사업자등록 상태조회 API (사업자번호 10자리 확인 시)
+  if (cleanBiz.length === 10) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 8000);
+    try {
+      const res = await fetch(`https://api.odcloud.kr/api/nts-businessman/v1/status?serviceKey=${encKey}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ b_no: [cleanBiz] }),
+        signal: ctrl.signal
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const row = Array.isArray(data?.data) ? data.data[0] : null;
+        if (row) {
+          out.ntsStatus = {
+            bizNo: cleanBiz,
+            status: String(row.b_stt || '').trim(),       // 계속사업자 / 휴업자 / 폐업자
+            statusCode: String(row.b_stt_cd || '').trim(), // 01=계속, 02=휴업, 03=폐업
+            taxType: String(row.tax_type || '').trim(),
+            endDate: String(row.end_dt || '').trim()
+          };
+          out.ok = true;
+        }
+      } else {
+        out.errors.push(`국세청 HTTP ${res.status}`);
+      }
+    } catch (err) {
+      out.errors.push(`국세청: ${err?.message || err}`);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  // 2) 공정거래위원회 통신판매사업자 정보 API (MllBs_2Service/getMllBsBiznoInfo_2)
+  if (cleanBiz.length === 10) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 8000);
+    try {
+      const url = `https://apis.data.go.kr/1130000/MllBs_2Service/getMllBsBiznoInfo_2?serviceKey=${encKey}&pageNo=1&numOfRows=3&resultType=json&brno=${cleanBiz}`;
+      const res = await fetch(url, { signal: ctrl.signal });
+      if (res.ok) {
+        const data = await res.json();
+        const rawItems = data?.items || data?.response?.body?.items?.item || [];
+        const items = Array.isArray(rawItems) ? rawItems : (rawItems ? [rawItems] : []);
+        const top = items[0];
+        if (top) {
+          out.mailOrder = {
+            company: String(top.bzmnNm || top.corpNm || companyName || '').trim(),
+            reportNo: String(top.prmmiMnno || '').trim(),
+            status: String(top.operSttusCdNm || top.opnSnm || '').trim(),
+            domain: String(top.dmnNm || '').trim(),
+            email: String(top.bzmnEml || top.email || '').trim(),
+            phone: String(top.telno || '').trim(),
+            address: String(top.lctnRnAddr || top.lctnAddr || '').trim()
+          };
+          out.ok = true;
+        }
+      } else {
+        out.errors.push(`공정위 HTTP ${res.status}`);
+      }
+    } catch (err) {
+      out.errors.push(`공정위: ${err?.message || err}`);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  return out;
+}
+
 export async function verifySingleVendorLive(vendor) {
   const todayStr = formatKstDate(0);
   const company = String(vendor?.company || '').trim();
@@ -757,10 +954,21 @@ export async function verifySingleVendorLive(vendor) {
     ...(blogRes.items || []).map(i => `${i.title} ${i.description}`)
   ].join('\n');
   const regexContacts = extractRegexContacts(combinedRaw);
+  const detectedBizNos = extractBizNumbers(`${vendor?.bizNo || ''} ${vendor?.mailOrder || ''} ${combinedRaw}`);
+  const primaryBizNo = detectedBizNos[0] || '';
+
+  // 1-B. Official public API verification (식품안전나라 + 공공데이터 국세청/공정위) when keys are configured
+  const [foodSafetyRes, dataGoKrRes] = await Promise.all([
+    isFoodSafetyConfigured() ? queryFoodSafetyKorea(company) : Promise.resolve({ configured: false, ok: false }),
+    isDataGoKrConfigured() ? queryDataGoKrOfficial({ companyName: company, bizNo: primaryBizNo }) : Promise.resolve({ configured: false, ok: false })
+  ]);
 
   const evidence = {
     fetchedPages: pageTexts.filter(p => p.text.length > 40),
     extractedContactsFromPages: regexContacts,
+    detectedBizNos,
+    foodSafetyKorea: foodSafetyRes.ok ? foodSafetyRes : undefined,
+    dataGoKrOfficial: dataGoKrRes.ok ? dataGoKrRes : undefined,
     naverWeb: (webRes.items || []).slice(0, 4),
     naverBlog: (blogRes.items || []).slice(0, 3),
     naverNews: (newsRes.items || []).slice(0, 3)
@@ -769,9 +977,27 @@ export async function verifySingleVendorLive(vendor) {
   const aiRes = await analyzeVendorEvidenceWithAi(vendor, evidence);
   const existingEmail = String(vendor?.contact?.email || '').trim();
   const existingPhone = String(vendor?.contact?.phone || '').trim();
-  const bestEmail = String(aiRes?.contact?.email || existingEmail || regexContacts.emails[0] || '').trim();
-  const bestPhone = String(aiRes?.contact?.phone || existingPhone || regexContacts.phones[0] || '').trim();
+  const officialEmail = String(dataGoKrRes?.mailOrder?.email || '').trim();
+  const officialPhone = String(dataGoKrRes?.mailOrder?.phone || '').trim();
+  const bestEmail = String(aiRes?.contact?.email || existingEmail || officialEmail || regexContacts.emails[0] || '').trim();
+  const bestPhone = String(aiRes?.contact?.phone || existingPhone || officialPhone || regexContacts.phones[0] || '').trim();
   const bestHomepage = String(aiRes?.contact?.homepage || vendor?.contact?.homepage || '').trim();
+
+  // Official cert/facility/mailOrder enrichment from real public APIs
+  const officialCertNotes = [];
+  if (foodSafetyRes.ok && foodSafetyRes.licensedManufacturer) {
+    const lic = foodSafetyRes.licenses[0];
+    officialCertNotes.push(`식품안전나라 인허가 확인(${lic.industry || '식품제조·가공업'} · ${lic.licenseNo || '등록'})`);
+  }
+  if (foodSafetyRes.ok && foodSafetyRes.sanctions?.length) {
+    officialCertNotes.push(`⚠️ 식약처 행정처분 이력 ${foodSafetyRes.sanctions.length}건 확인 필요`);
+  }
+  if (dataGoKrRes.ok && dataGoKrRes.ntsStatus?.status) {
+    officialCertNotes.push(`국세청 사업자상태: ${dataGoKrRes.ntsStatus.status}`);
+  }
+  if (dataGoKrRes.ok && dataGoKrRes.mailOrder?.reportNo) {
+    officialCertNotes.push(`공정위 통신판매업: ${dataGoKrRes.mailOrder.reportNo}`);
+  }
 
   const existingSources = Array.isArray(vendor.sources) ? vendor.sources : [];
   const validEvidenceUrls = new Set([
@@ -785,25 +1011,42 @@ export async function verifySingleVendorLive(vendor) {
     .filter(s => s && s.url && validEvidenceUrls.has(s.url) && !existingSources.some(e => e.url === s.url))
     .map(s => ({ label: s.label || '안티 자동 검증 출처', url: s.url, checkedAt: todayStr }));
 
+  if (foodSafetyRes.ok && foodSafetyRes.licensedManufacturer && !existingSources.some(e => String(e.url || '').includes('foodsafetykorea.go.kr'))) {
+    extraSources.push({ label: '식품안전나라 Open API 자동 확인', url: 'https://www.foodsafetykorea.go.kr', checkedAt: todayStr });
+  }
+  if (dataGoKrRes.ok && !existingSources.some(e => String(e.url || '').includes('data.go.kr'))) {
+    extraSources.push({ label: '공공데이터포털(국세청·공정위) 자동 확인', url: 'https://www.data.go.kr', checkedAt: todayStr });
+  }
+
   const mergedSources = [...existingSources, ...extraSources];
   const hasContact = Boolean(bestEmail || bestPhone);
   const hasSource = mergedSources.length > 0 || (webRes.items || []).length > 0;
+  const closedBiz = dataGoKrRes?.ntsStatus?.statusCode === '02' || dataGoKrRes?.ntsStatus?.statusCode === '03';
 
-  // Deterministic guard: allow '확인 완료' only when real single company + contact + source exist!
-  const verifiedOk = hasContact && hasSource && (aiRes?.verifyStatus === '확인 완료' || (existingSources.length > 0 && hasContact));
+  // Deterministic guard: allow '확인 완료' only when real single company + contact + source exist & not closed!
+  const verifiedOk = !closedBiz && hasContact && hasSource && (aiRes?.verifyStatus === '확인 완료' || (existingSources.length > 0 && hasContact));
+
+  const baseCert = String(aiRes?.certification || vendor.certification || '').trim();
+  const mergedCert = [baseCert, ...officialCertNotes.filter(n => !baseCert.includes(n))].filter(Boolean).join(' / ');
+  const officialFacility = String(foodSafetyRes?.licenses?.[0]?.address || dataGoKrRes?.mailOrder?.address || '').trim();
+  const officialMailOrder = dataGoKrRes?.mailOrder?.reportNo
+    ? `${dataGoKrRes.mailOrder.company || company} (${dataGoKrRes.mailOrder.reportNo})`
+    : String(vendor.mailOrder || '').trim();
 
   return {
     id: vendor.id,
     company,
     productName,
     verifyStatus: verifiedOk ? '확인 완료' : '추가 확인 필요',
-    producerConfirmed: Boolean(aiRes?.producerConfirmed || vendor.producerConfirmed),
+    producerConfirmed: Boolean(aiRes?.producerConfirmed || vendor.producerConfirmed || foodSafetyRes.licensedManufacturer),
     roles: Array.isArray(aiRes?.roles) && aiRes.roles.length ? aiRes.roles : (vendor.roles || ['역할 확인 필요']),
     origin: String(aiRes?.origin || vendor.origin || '').trim(),
     producer: String(aiRes?.producer || vendor.producer || '').trim(),
-    manufacturer: String(aiRes?.manufacturer || vendor.manufacturer || '').trim(),
+    manufacturer: String(aiRes?.manufacturer || vendor.manufacturer || (foodSafetyRes.licensedManufacturer ? foodSafetyRes.licenses[0].name : '') || '').trim(),
     seller: String(aiRes?.seller || vendor.seller || '').trim(),
-    certification: String(aiRes?.certification || vendor.certification || '').trim(),
+    mailOrder: officialMailOrder,
+    facility: String(vendor.facility || officialFacility || '').trim(),
+    certification: mergedCert,
     certScope: String(aiRes?.certScope || vendor.certScope || '').trim(),
     contact: {
       ...(vendor.contact || {}),
@@ -820,7 +1063,11 @@ export async function verifySingleVendorLive(vendor) {
     unknowns: Array.isArray(aiRes?.unknowns) && aiRes.unknowns.length ? aiRes.unknowns : (vendor.unknowns || []),
     sources: mergedSources,
     updatedAt: todayStr,
-    verifyNote: String(aiRes?.verifyNote || (verifiedOk ? '공식 출처·연락처·역할 교차 검증 완료' : '공식 연락처 또는 단일 업체 근거 부족')).trim()
+    verifyNote: String(
+      closedBiz
+        ? `⚠️ 국세청 조회 결과 ${dataGoKrRes.ntsStatus.status} — 거래 보류 필요`
+        : (officialCertNotes.length ? `${officialCertNotes.join(' · ')}` : (aiRes?.verifyNote || (verifiedOk ? '공식 출처·연락처·역할 교차 검증 완료' : '공식 연락처 또는 단일 업체 근거 부족')))
+    ).trim()
   };
 }
 
