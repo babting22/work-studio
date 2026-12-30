@@ -31,19 +31,20 @@ if (cmd === 'start') {
   }
   await upsertOfficeLiveTask({ id, stage, detail, source: 'anti_chat' });
   console.log(JSON.stringify({ ok: true, id, stage, detail }));
-} else if (cmd === 'done') {
+} else if (cmd === 'done' || cmd === 'fail') {
   const [id, reportSummary = '', whoArg = ''] = args;
   if (!id) {
-    console.error('Usage: node scripts/office-status.mjs done <taskId> ["<reportSummary>"] ["<who>"]');
+    console.error(`Usage: node scripts/office-status.mjs ${cmd} <taskId> ["<reportSummary>"] ["<who>"]`);
     process.exit(1);
   }
+  const outcome = cmd === 'fail' ? 'blocked' : 'done';
   const who = whoArg || '개발 안티 → 대표님';
-  await completeOfficeLiveTask(id, { reportSummary, who, source: 'anti_chat' });
-  console.log(JSON.stringify({ ok: true, done: id, who }));
+  await completeOfficeLiveTask(id, { reportSummary, who, source: 'anti_chat', outcome });
+  console.log(JSON.stringify({ ok: true, id, outcome, who }));
 } else if (cmd === 'list') {
   const meta = await readMeta();
-  console.log(JSON.stringify({ count: (meta.officeLiveTasks || []).length, tasks: meta.officeLiveTasks || [] }, null, 2));
+  console.log(JSON.stringify({ count: (meta.officeLiveTasks || []).length, tasks: meta.officeLiveTasks || [], historyCount: (meta.officeWorkHistory || []).length }, null, 2));
 } else {
-  console.log('Usage: node scripts/office-status.mjs <start|stage|done|list>');
+  console.log('Usage: node scripts/office-status.mjs <start|stage|done|fail|list>');
   process.exit(1);
 }
