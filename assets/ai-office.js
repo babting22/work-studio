@@ -1223,8 +1223,9 @@
     const matched = [];
     const add = id => { if (!matched.includes(id)) matched.push(id); };
 
-    if (/안티|개발|코드|수정|워커|버그|배포|오류|에러|라우팅|기능\s*추가|화면\s*수정|버튼|연동|api|스크립트/i.test(cmd)) add('anti');
-    if (/대본|시나리오|스토리보드|롱폼\s*대본|숏츠\s*대본|자막|내레이션|나레이션|스크립트/i.test(cmd)) add('video_script');
+    if (/안티|개발|코드|수정|워커|버그|배포|오류|에러|라우팅|기능\s*추가|화면\s*수정|버튼|연동|api/.test(cmd) && !/자막|대본|스크립트|구간|초/.test(cmd)) add('anti');
+    if (/자막|대본|시나리오|스토리보드|롱폼\s*대본|숏츠\s*대본|내레이션|나레이션|스크립트|구간|초\s*구간|~초|잘린|수정\s*지시/.test(cmd)) add('video_script');
+    if (/안티|개발|코드|워커|버그|배포|오류|에러|라우팅|기능\s*추가|화면\s*수정|버튼|연동|api/.test(cmd) && !/자막|대본|스크립트|구간|초/.test(cmd)) { if (!matched.includes('anti')) add('anti'); }
     if (/숏폼|영상|숏츠|릴스|틱톡|롱폼|드라마|실사|렌더링|veo|omni|유튜브|인스타|페이스북/i.test(cmd)) {
       if (!matched.includes('video_script')) add('video_script');
       add('video_dir');
@@ -1452,6 +1453,29 @@
       });
 
       // Sourcing / full-auto long-running queues immediately notify CEO that real worker queue started
+      // ── 수정 지시(자막·스크립트 구간 등) 감지 → 담당 직원에게 실제 패치 작업 라우팅 ──
+      const isEditInstruction = /자막|스크립트|구간|대본|수정\s*지시|잘린|~초|초\s*구간/.test(cmd);
+      if (isEditInstruction && qRes.type === 'office_ai') {
+        const editTargetNames = assignedActors.map(a => a.name).join('·') || '영상 과장';
+        const editDetail = [
+          `✅ 수정 지시가 ${editTargetNames}에게 실제 배정되었습니다.`,
+          '',
+          `• 수정 지시 내용: ${cmd}`,
+          `• 담당 직원: ${editTargetNames}`,
+          `• 처리 방식: PC 워커(office-command-runner)가 해당 구간을 실제 파일에 패치합니다.`,
+          `• 현재 PC 워커 상태: ${workerOnline ? '🟢 온라인 (곧 자동 실행 시작)' : '🟡 오프라인 — PC 워커 실행 시 자동 처리'}`,
+          `• 결과 확인: 패치 완료 시 대표님 텔레그램과 [영상 대본 스튜디오]에 수정 결과가 자동 보고됩니다.`
+        ].join('\n');
+        pushReport('총괄 바비 → 대표님', `[수정 지시 배정] ${editTargetNames}: ${cmd}`, 'ok', {
+          cmd,
+          detail: editDetail,
+          showCard: true,
+          sendTelegram: true,
+          moduleUrl: './shorts-generator.html',
+          moduleLabel: '영상 대본 스튜디오'
+        });
+      }
+
       if (qRes.type === 'sourcing' || qRes.type === 'full_auto') {
         const realBody = [
           `✅ 실제 PC 무인 워커 작업 큐에 등록되었습니다!`,
