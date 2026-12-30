@@ -1046,7 +1046,7 @@ async function processApprovedPublish(item) {
   };
 
   let videoPath = item.files?.shortsVideoPath || item.externalVideoPath || '';
-  const publicVideoUrl = item.files?.shortsDriveUrl || item.externalVideoUrl || '';
+  let publicVideoUrl = item.files?.shortsDriveUrl || item.externalVideoUrl || '';
   const needsVideoFile = channels.some(ch => ['youtube', 'instagram', 'tiktok', 'facebook'].includes(ch));
   if (needsVideoFile && (!videoPath || !fs.existsSync(videoPath)) && publicVideoUrl) {
     try {
@@ -1064,6 +1064,27 @@ async function processApprovedPublish(item) {
       }
     } catch (dlErr) {
       console.error(`   ❌ 외부 영상 로컬 다운로드 오류:`, dlErr.message);
+    }
+  }
+  // Ensure Instagram Graph API gets a publicly accessible HTTPS MP4 URL even if source was local/127.0.0.1
+  if (channels.includes('instagram') && videoPath && fs.existsSync(videoPath) && (!publicVideoUrl || /127\.0\.0\.1|localhost/i.test(publicVideoUrl))) {
+    try {
+      const igUp = await uploadWithRetry({
+        filePath: videoPath,
+        fileName: path.basename(videoPath),
+        mimeType: 'video/mp4',
+        folderName: item.productName || 'RuahPick_Shorts',
+        kind: 'shorts',
+        kindLabel: item.source === 'ruahpick_autocommerce' ? '루아픽 숏폼 영상' : '숏츠 영상',
+        title: item.productName || '숏폼 영상',
+        brand: item.productBrand || '루아픽',
+        summary: 'Instagram Reels 공개 URL 확보용 드라이브 백업'
+      });
+      if (igUp?.ok && igUp.fileUrl) {
+        publicVideoUrl = igUp.fileUrl;
+      }
+    } catch (igUpErr) {
+      console.warn(`   ⚠️ Instagram용 공개 URL 백업 스킵:`, igUpErr?.message || igUpErr);
     }
   }
   const stripShortsTag = s => String(s || '').replace(/\s*#(shorts|쇼츠|숏츠)\b/gi, '').replace(/[ \t]{2,}/g, ' ').trim();
@@ -1250,9 +1271,10 @@ async function processApprovedPublish(item) {
   const notifySubject = isNaverOnlyNotify
     ? String(item.blogTitle || item.editedBlogDraft?.title || item.productName || '네이버 블로그').trim()
     : String(item.productName || item.blogTitle || '자동 발행').trim();
+  const isRuahPickItem = item.source === 'ruahpick_autocommerce' || /루아픽|ruah\s*pick/i.test(String(item.productBrand || ''));
   const notifyPrefix = isNaverOnlyNotify
     ? `네이버 블로그 발행 보고${item.naverCategory ? ` · ${item.naverCategory}` : ''}`
-    : '5채널 자동 발행 보고';
+    : (isRuahPickItem ? '루아픽 오토커머스 4채널 SNS 발행 보고' : '5채널 자동 발행 보고');
 
   pubOutcome = (channels.length > 0 && successCount === channels.length) ? 'done' : 'blocked';
   pubDetail = `${notifySubject} (${successCount}/${channels.length} 성공)${summaryLines.length ? ' · ' + summaryLines.slice(0, 2).join(' / ') : ''}`;
