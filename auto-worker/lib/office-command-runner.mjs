@@ -385,6 +385,9 @@ export async function processOfficeCommand(cmdJob) {
     }, `Office Command (${primaryId})`).catch(() => {});
   };
 
+  let finalOutcome = 'done';
+  let finalDetail = '';
+
   try {
     // STEP 1: 바비 선접수 -> 담당 배정
     await markCmd({ status: 'running', stage: 'assigned', assigneeNames, primaryAgentId: primaryId });
@@ -533,14 +536,24 @@ export async function processOfficeCommand(cmdJob) {
       pageUrl: 'https://babting22.github.io/work-studio/ai-office.html'
     }).catch(() => {});
 
+    finalOutcome = 'done';
+    finalDetail = `[${scopeLabel}] ${assigneeNames} 실행 결과 보고 완료 (${aiRes.model}, ${cleanAiText.length}자)`;
     console.log(`✅ [사무실 지시 실실행 완료] #${cmdId} [${scopeLabel}] (${aiRes.model}, ${cleanAiText.length}자) → 사무실 + 텔레그램 보고 완료`);
     return { ok: true, id: cmdId, scopeLabel, model: aiRes.model, length: cleanAiText.length };
   } catch (err) {
     const errMsg = String(err?.message || err).slice(0, 260);
+    finalOutcome = 'blocked';
+    finalDetail = `실행 막힘: ${errMsg}`;
     console.error(`❌ [사무실 지시 실행 오류] #${cmdId}: ${errMsg}`);
     await markCmd({ status: 'error', stage: 'error', error: errMsg });
     return { ok: false, id: cmdId, error: errMsg };
   } finally {
-    await completeOfficeLiveTask(liveTaskId);
+    await completeOfficeLiveTask(liveTaskId, {
+      outcome: finalOutcome,
+      agentId: primaryId,
+      title: cmdText,
+      detail: finalDetail || cmdText,
+      source: 'pc_worker'
+    });
   }
 }
