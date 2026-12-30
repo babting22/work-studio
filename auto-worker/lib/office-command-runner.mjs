@@ -828,7 +828,7 @@ export async function processOfficeCommand(cmdJob) {
       `• AI 에이전트 사무실 (https://babting22.github.io/work-studio/ai-office.html): 여기서 대표님이 "무드등 2L 영상 생성해줘" 또는 "방금 만든 시나리오로 영상 만들어줘"라고 지시하면, PC 무인 워커가 직접 9:16 MP4 영상(한국어 AI 성우 + 상단 안전영역 자막 y=144px + BGM)을 렌더링해 구글 드라이브에 백업하고 [최종 검수 · 5채널 발행]에 자동 등록한 뒤 텔레그램으로 완료 보고합니다.`,
       `• 영상 자동제작 스튜디오 (https://babting22.github.io/work-studio/shorts-generator.html): 4컷 대본·상단 자막·AI 성우·BGM을 직접 수정하고 실제 상품 사진을 첨부해 9:16 MP4 영상을 미리보기/다운로드/재렌더링하는 자체 제작 화면입니다.`,
       `• 최종 검수 · 5채널 발행 (https://babting22.github.io/work-studio/review.html): 자동 생성된 영상·블로그·상세페이지를 최종 검수하고 YouTube Shorts · Instagram Reels · TikTok · Facebook Reels · 네이버 블로그로 원클릭 자동 발행하는 화면입니다.`,
-      `• 루아픽 오토커머스 (https://babting22.github.io/ruahpick-autocommerce/): 루아픽 오토커머스 상품 관리 및 전용 숏폼 드라마 영상 생성 화면입니다.`,
+      `• 루아픽 오토커머스 (https://babting22.github.io/ruahpick-autocommerce/content/): 루아픽 오토커머스 [상세페이지·숏폼 스튜디오]에서 4인 에이전트 실사 드라마 MP4 생성 및 YouTube·Instagram·TikTok·Facebook 4채널 원클릭 SNS 자동 업로드까지 바로 실행 가능합니다.`,
       `• 절대 금지: 대표님이 "영상 생성은 어디서 해?"처럼 제작 방법·위치를 물었을 때 우리 스튜디오의 자체 영상 자동제작 기능을 무시하고 Runway·Pika·Sora·Kling·CapCut·VLLO 같은 외부 툴 추천 가이드를 임의로 지어내지 마세요! (대표님이 외부 툴 비교를 명시적으로 요청한 경우에만 안내)`,
       '',
       `[필수 브랜드·운영 원칙]`,
