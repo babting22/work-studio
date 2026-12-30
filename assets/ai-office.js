@@ -252,6 +252,7 @@
   let currentReplyReport = null;
   let modalReport = null;
   let officeTasks = []; // Real-time Babi intake -> assignment -> work -> Babi review -> CEO report pipeline
+  const announcedCmdIds = new Set(); // Track PC-worker completed officeCommands already shown to CEO
   let seqTimers = [];
   let toastTimer = null;
 
@@ -746,9 +747,64 @@
     const autoJobs = Array.isArray(liveMeta.autoJobs) ? liveMeta.autoJobs : [];
     const sourcingJobs = Array.isArray(liveMeta.sourcingJobs) ? liveMeta.sourcingJobs : [];
     const reviewQueue = Array.isArray(liveMeta.reviewQueue) ? liveMeta.reviewQueue : [];
+    const officeCommands = Array.isArray(liveMeta.officeCommands) ? liveMeta.officeCommands : [];
     const openMetaTasks = (Array.isArray(liveMeta.tasks) ? liveMeta.tasks : []).filter(t => t && !t.done && t.status !== 'done' && t.status !== 'completed');
     const rawLiveTasks = Array.isArray(liveMeta.officeLiveTasks) ? liveMeta.officeLiveTasks : [];
     const orch = liveMeta.orchestration || null;
+
+    // 0) Watch real PC-worker completed/errored officeCommands and deliver the ACTUAL result card immediately!
+    officeCommands.slice(0, 10).forEach(c => {
+      if (!c || !c.id) return;
+      const localTask = officeTasks.find(t => t.cmdId === c.id);
+      if (c.status === 'running' && localTask) {
+        localTask.stage = 'working';
+        localTask.assigneeLabel = c.assigneeNames || localTask.assigneeLabel;
+        localTask.statusNote = `${c.assigneeNames || '담당 직원'}이(가) 실제 자료 조회 후 결과물을 작성 중입니다…`;
+      } else if (c.status === 'done' && !announcedCmdIds.has(c.id)) {
+        const doneMs = Date.parse(c.completedAt || c.updatedAt || '');
+        const isFresh = Number.isFinite(doneMs) && (nowMs - doneMs < 10 * 60 * 1000);
+        announcedCmdIds.add(c.id);
+        if (localTask) {
+          localTask.stage = 'reported_to_ceo';
+          localTask.statusNote = `실제 결과물 생성 및 보고 완료 (${c.modelUsed || 'AI'})`;
+        }
+        if (localTask || isFresh) {
+          const babi = getActor('babi');
+          emitPulse(babi, { x: 53.0, y: 18.0 }, '#fbbf24');
+          setActorState(babi, 'reporting', {
+            x: 52.5, y: 29.0,
+            taskText: `[실행 결과 보고] ${String(c.cmd || '').slice(0, 22)}`,
+            bubble: '대표님! 요청하신 실제 결과물 보고 올렸습니다 ✅',
+            tone: 'ok',
+            holdSec: 8
+          });
+          const rec = pushReport('총괄 바비 → 대표님', `[실행 완료 · ${c.assigneeNames || '바비'}] ${c.cmd}`, 'ok', {
+            cmd: c.cmd,
+            detail: c.resultBody || '실행 완료',
+            showCard: true,
+            sendTelegram: false, // PC worker already sent real Telegram report!
+            moduleUrl: c.moduleUrl || './ai-office.html',
+            moduleLabel: c.moduleLabel || '담당 스튜디오'
+          });
+          rec.tgSent = true;
+          saveReports();
+          $('#babi-reply-tg-badge')?.classList.remove('hidden');
+          showToast(`✅ ${c.assigneeNames || '바비'} 실제 실행 결과 도착! (화면 + 텔레그램)`);
+        }
+      } else if (c.status === 'error' && !announcedCmdIds.has(c.id)) {
+        announcedCmdIds.add(c.id);
+        if (localTask) {
+          localTask.stage = 'reported_to_ceo';
+          localTask.statusNote = `실행 오류: ${c.error || '알 수 없는 오류'}`;
+          pushReport('총괄 바비 (오류 보고)', `[실행 실패] ${c.cmd}`, 'err', {
+            cmd: c.cmd,
+            detail: `죄송합니다, 대표님. PC 워커 실행 중 오류가 발생했습니다.\n\n• 오류 내용: ${c.error || '알 수 없는 오류'}\n• 확인: auto-worker/.env의 OPENROUTER_API_KEY 잔액 또는 워커 상태를 확인해 주세요.`,
+            showCard: true,
+            sendTelegram: false
+          });
+        }
+      }
+    });
 
     const runningAuto = autoJobs.find(j => j.status === 'running' || j.status === 'queued');
     const erroredAuto = autoJobs.find(j => j.status === 'error');
@@ -1085,16 +1141,16 @@
         const sTs = parseSortTs(l);
         return {
           id: `log_${l.id || i}`,
-          who: l.who || (l.kind === 'full_auto' ? '자동화 Gemini' : (l.kind === 'external_upload' ? '총괄 바비 · 검수실' : (l.kind === 'anti_chat' ? '개발 안티 → 대표님' : '스튜디오 기록'))),
+          who: l.who || (l.kind === 'full_auto' ? '자동화 Gemini' : (l.kind === 'external_upload' ? '총괄 바비 · 검수실' : (l.kind === 'anti_chat' ? '개발 안티 → 대표님' : (l.kind === 'office_result' ? '총괄 바비 → 대표님' : '스튜디오 기록')))),
           text: l.summary || '',
-          detail: `${l.summary || ''}\n\n• 기록 시각: ${l.at || (sTs > 1e12 ? kstMMDDHHMM(sTs) : '-')}\n• 구분: ${l.kind || '실제 업무 기록'}`,
-          cmd: '',
-          moduleUrl: l.kind === 'external_upload' ? './review.html' : '',
-          moduleLabel: l.kind === 'external_upload' ? '검수실 열기' : '',
+          detail: l.detail || `${l.summary || ''}\n\n• 기록 시각: ${l.at || (sTs > 1e12 ? kstMMDDHHMM(sTs) : '-')}\n• 구분: ${l.kind || '실제 업무 기록'}`,
+          cmd: l.cmd || '',
+          moduleUrl: l.moduleUrl || (l.kind === 'external_upload' ? './review.html' : ''),
+          moduleLabel: l.moduleLabel || (l.kind === 'external_upload' ? '검수실 열기' : ''),
           at: l.at || (sTs > 1e12 ? kstMMDDHHMM(sTs) : ''),
           sortTs: sTs,
           tone: l.status === 'done' ? 'ok' : 'info',
-          tgSent: false
+          tgSent: l.kind === 'office_result'
         };
       });
       const orchHistRows = (Array.isArray(liveMeta.orchestration?.history) ? liveMeta.orchestration.history : []).slice(0, 10).map((h, i) => {
@@ -1163,22 +1219,23 @@
       return ['detail', 'design', 'blog', 'video_script', 'video_dir', 'qa'];
     }
 
-    // 3) Task-nature priority routing (NEVER dump unrelated tasks onto 리서치 대리!)
+    // 3) Task-nature priority routing (deliverable intent takes priority over generic shop words like "오토커머스"!)
     const matched = [];
     const add = id => { if (!matched.includes(id)) matched.push(id); };
 
     if (/안티|개발|코드|수정|워커|버그|배포|오류|에러|라우팅|기능\s*추가|화면\s*수정|버튼|연동|api|스크립트/i.test(cmd)) add('anti');
-    if (/소싱|입점|공급|업체|후보|재검증|네이버\s*트렌드|제철|도매|산지|제안서|상품\s*발굴/i.test(cmd)) add('sourcing');
-    if (/상세페이지|상세\s*페이지|상세\s*카피|상세|카피|faq|8섹션|오토커머스|상품\s*등록|스마트스토어/i.test(cmd)) add('detail');
-    if (/디자인|화보|누끼|배경\s*합성|이미지\s*생성|이미지\s*편집|썸네일|배너|카드뉴스|포스터|로고/i.test(cmd)) add('design');
-    if (/블로그|원고|포스팅|seo|네이버\s*블로그|스튜디오카드|여행|맛집/i.test(cmd)) add('blog');
     if (/대본|시나리오|스토리보드|롱폼\s*대본|숏츠\s*대본|자막|내레이션|나레이션|스크립트/i.test(cmd)) add('video_script');
-    if (/영상|숏츠|릴스|틱톡|롱폼|드라마|실사|렌더링|veo|omni|유튜브|인스타|페이스북/i.test(cmd)) {
-      if (/제작|만들|기획|구성/.test(cmd) && !matched.includes('video_script')) add('video_script');
+    if (/숏폼|영상|숏츠|릴스|틱톡|롱폼|드라마|실사|렌더링|veo|omni|유튜브|인스타|페이스북/i.test(cmd)) {
+      if (!matched.includes('video_script')) add('video_script');
       add('video_dir');
     }
+    if (/블로그|원고|포스팅|seo|네이버\s*블로그|스튜디오카드|여행|맛집/i.test(cmd)) add('blog');
+    if (/디자인|화보|누끼|배경\s*합성|이미지\s*생성|이미지\s*편집|썸네일|배너|카드뉴스|포스터|로고/i.test(cmd)) add('design');
+    if (/상세페이지|상세\s*페이지|상세\s*카피|카피|faq|8섹션|상품\s*등록|스마트스토어/i.test(cmd)) add('detail');
+    if (/소싱|입점|공급|업체|후보|재검증|네이버\s*트렌드|제철|도매|산지|제안서|상품\s*발굴/i.test(cmd)) add('sourcing');
     if (/검수|품질|발행|승인|점검|체크|팩트체크/i.test(cmd)) add('qa');
     if (/리서치|자료\s*조사|시장\s*조사|키워드\s*조사|키워드\s*분석|ocr|문서\s*추출|분류|이미지\s*분석|경쟁사\s*조사/i.test(cmd)) add('research');
+    if (!matched.length && /오토커머스|상세/i.test(cmd)) add('detail');
 
     if (matched.length) return matched.slice(0, 3);
 
@@ -1236,19 +1293,24 @@
       return { type: 'full_auto', msg: `PC 워커 완전자동 3종 큐 등록 (${subject})` };
     }
 
-    if (!Array.isArray(meta.agentLogs)) meta.agentLogs = [];
-    meta.agentLogs.unshift({
-      id: `office_${Date.now().toString(36)}`,
-      kind: 'office',
-      status: 'done',
-      summary: `${scopeLabel} 사무실 지시 → ${targetIds.map(id => getActor(id)?.name || id).join(', ')}: ${cmd}`,
-      at: kstHHMM(),
-      iso: nowIso
+    // Real AI Office Command Queue -> PC Worker picks up within 5s, executes real AI work & delivers full report!
+    const cmdId = `ocmd_${Date.now().toString(36)}`;
+    if (!Array.isArray(meta.officeCommands)) meta.officeCommands = [];
+    meta.officeCommands.unshift({
+      id: cmdId,
+      cmd,
+      bizScope,
+      targetIds: targetIds.length ? targetIds : ['babi'],
+      status: 'queued',
+      stage: 'received',
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      createdLabel: kstMMDDHHMM()
     });
-    meta.agentLogs = meta.agentLogs.slice(0, 80);
+    meta.officeCommands = meta.officeCommands.slice(0, 20);
     localStorage.setItem(META_KEY, JSON.stringify(meta));
-    if (window.RuahWorkspaceSync?.pushAllLocalToCloud) window.RuahWorkspaceSync.pushAllLocalToCloud().catch(() => {});
-    return { type: 'dispatch', msg: '담당 직원 배정 및 작업 기록 완료' };
+    if (window.RuahWorkspaceSync?.pushAllLocalToCloud) await window.RuahWorkspaceSync.pushAllLocalToCloud().catch(() => {});
+    return { type: 'office_ai', cmdId, msg: 'PC 워커 AI 실실행 큐 등록 완료 (5~20초 내 실제 결과 보고)' };
   }
 
   function buildLiveStatusAnswer(cmd) {
@@ -1359,105 +1421,37 @@
     showToast(`총괄 바비 접수 완료 · 내용 확인 후 담당 배정 중…`);
 
     const qRes = await enqueueWorkStudioJob(cmd, targetIds.length ? targetIds : ['babi']);
+    if (qRes.cmdId) taskRecord.cmdId = qRes.cmdId;
 
-    // Case A: 일반 지시(특정 전문 부서 미지정) -> 바비가 직접 현황 확인 후 실제 답변 카드 + 텔레그램 보고
-    if (!targets.length) {
-      seqTimers.push(setTimeout(() => {
-        taskRecord.stage = 'working';
-        taskRecord.assigneeLabel = '총괄 바비 (직접 확인)';
-        taskRecord.statusNote = '특정 전문 부서 키워드가 없어 총괄 바비가 직접 확인·정리 중입니다.';
-        setActorState(babi, 'working', {
-          x: babi.homeX, y: babi.homeY,
-          taskText: `[직접 확인] ${cmd}`,
-          bubble: '제가 직접 확인해서 보고서로 올려드릴게요 📋',
-          tone: 'work',
-          holdSec: 12
-        });
-        renderAuxDrawer();
-      }, 1500));
-
-      seqTimers.push(setTimeout(() => {
-        taskRecord.stage = 'reported_to_ceo';
-        taskRecord.statusNote = '총괄 바비가 보고서를 작성해 화면 보고서함과 텔레그램으로 전달했습니다.';
-        emitPulse(babi, { x: 53.0, y: 18.0 }, '#fbbf24');
-        setActorState(babi, 'reporting', {
-          x: 52.5, y: 29.0,
-          taskText: `대표님 보고 완료: ${cmdShort}`,
-          bubble: '대표님, 보고서 올려드렸습니다! 아래에서 확인해 주세요 ✅',
-          tone: 'ok',
-          holdSec: 8
-        });
-        const reportBody = [
-          `대표님 지시("${cmd}")를 총괄 바비가 직접 확인해 보고드립니다.`,
-          '',
-          `• 판정 결과: 특정 자동화 모듈(소싱/완전자동/상세/블로그/영상/코드)이 지정되지 않은 일반 지시입니다.`,
-          `• 실제 실행 방법:`,
-          `  - 실시간 소싱: "제주 감귤 소싱 조사해줘"`,
-          `  - 3종 완전자동: "유정란 완전자동 제작해줘"`,
-          `  - 담당 지정: "상세 과장, 신상품 카피 써줘"`,
-          '',
-          buildLiveStatusAnswer(cmd)
-        ].join('\n');
-        pushReport('총괄 바비 → 대표님', `[${scopeTag}] "${cmd}" 확인 보고서 도착 (클릭해 전문 보기)`, 'ok', {
-          cmd,
-          detail: reportBody,
-          showCard: true,
-          sendTelegram: true,
-          moduleUrl: './review.html',
-          moduleLabel: '검수실 · 작업 현황'
-        });
-        renderAuxDrawer();
-      }, 4200));
-
-      seqTimers.push(setTimeout(() => {
-        setActorState(babi, 'idle', { x: babi.homeX, y: babi.homeY, taskText: babi.defaultIdleTask, bubble: '', holdSec: 0 });
-      }, 9000));
-      return;
-    }
-
-    // ── STEP 2 (1.4s): 바비가 업무 성격 확인 후 적합한 담당 직원(들)에게 배정 ──
-    const primary = targets[0];
+    // ── STEP 2 (1.2s): 바비가 업무 성격 확인 후 적합한 담당 직원(들)에게 배정 & PC 워커 실제 AI 실행 대기 ──
+    const assignedActors = targets.length ? targets : [babi];
     seqTimers.push(setTimeout(() => {
       taskRecord.stage = 'assigned';
       taskRecord.assigneeLabel = targetNames;
-      taskRecord.statusNote = `총괄 바비가 업무 성격을 확인해 ${targetNames}에게 배정했습니다.`;
+      taskRecord.statusNote = qRes.type === 'office_ai'
+        ? `총괄 바비가 ${targetNames}에게 배정 완료 — PC 워커가 실제 자료 조회 후 결과물을 작성 중입니다.`
+        : `총괄 바비가 ${targetNames}에게 배정 완료 — ${qRes.msg}`;
       setActorState(babi, 'working', {
         x: babi.homeX, y: babi.homeY,
-        taskText: `[배정 완료] ${targetNames} → "${cmdShort}"`,
-        bubble: `확인 완료! ${targetNames}에게 배정할게요 📋`,
+        taskText: `[배정·실행 대기] ${targetNames} → "${cmdShort}"`,
+        bubble: `확인 완료! ${targetNames}에게 실제 작성 맡겼어요 📋`,
         tone: 'ok',
-        holdSec: 16
+        holdSec: 25
       });
-      showToast(`바비 배정 완료 → ${targetNames}`);
+      showToast(`바비 배정 완료 → ${targetNames} 실제 작업 시작 (완료 시 결과 보고)`);
 
-      targets.forEach(a => {
-        emitPulse(babi, a, a.dotColor);
-        setActorState(a, 'receiving', {
-          x: a.homeX, y: a.homeY,
-          taskText: `[바비 배정] ${cmd}`,
-          bubble: '네, 바비님! 자리로 이동하겠습니다 🫡',
-          tone: 'info',
-          holdSec: 16
-        });
-      });
-      renderAuxDrawer();
-    }, 1400));
-
-    // ── STEP 3 (3.4s): 담당 직원이 자기 의자에 앉아 업무 진행 ──
-    seqTimers.push(setTimeout(() => {
-      taskRecord.stage = 'working';
-      taskRecord.statusNote = `${targetNames}이(가) 담당 책상 의자에 앉아 업무를 진행 중입니다.`;
-      targets.forEach(a => {
+      assignedActors.forEach(a => {
+        if (!a.isHub) emitPulse(babi, a, a.dotColor);
         setActorState(a, 'working', {
           x: a.homeX, y: a.homeY,
-          taskText: `[${scopeTag}] ${cmd} 진행 중`,
-          bubble: `${a.name} 작업 진행 중 💻`,
+          taskText: `[바비 배정 · 실제 작성 중] ${cmd}`,
+          bubble: a.isHub ? '실제 자료 확인하며 작성 중…' : '네, 바비님! 바로 작성 시작합니다 💻',
           tone: 'work',
-          holdSec: qRes.type === 'dispatch' ? 12 : 45
+          holdSec: 45
         });
       });
 
-      // If this is a REAL PC worker queue job (sourcing or full_auto), report honestly that it's queued & running!
+      // Sourcing / full-auto long-running queues immediately notify CEO that real worker queue started
       if (qRes.type === 'sourcing' || qRes.type === 'full_auto') {
         const realBody = [
           `✅ 실제 PC 무인 워커 작업 큐에 등록되었습니다!`,
@@ -1478,72 +1472,7 @@
         });
       }
       renderAuxDrawer();
-    }, 3400));
-
-    // ── STEP 4 & 5: 스튜디오 연계/배정 업무는 바비 검수 후 실제 보고서 카드 + 텔레그램 보고 + 스튜디오 바로가기 제공 ──
-    if (qRes.type === 'dispatch' && primary) {
-      seqTimers.push(setTimeout(() => {
-        taskRecord.stage = 'reported_to_babi';
-        taskRecord.statusNote = `${primary.name}이(가) 바비에게 처리 내역을 보고했고, 바비가 검수 중입니다.`;
-        emitPulse(primary, babi, '#34d399');
-        setActorState(primary, 'completed', {
-          x: babi.homeX + 5.8, y: babi.homeY - 4.2,
-          taskText: `총괄 바비에게 보고 (${cmdShort})`,
-          bubble: '바비님, 정리해서 보고드립니다! ✅',
-          tone: 'ok',
-          holdSec: 7
-        });
-        setActorState(babi, 'working', {
-          x: babi.homeX, y: babi.homeY,
-          taskText: `[바비 검수 중] ${primary.name} 보고 내용 확인 중`,
-          bubble: `${primary.name} 보고 확인! 검수 후 대표님께 올릴게요 🔍`,
-          tone: 'work',
-          holdSec: 10
-        });
-        renderAuxDrawer();
-      }, 7200));
-
-      seqTimers.push(setTimeout(() => {
-        taskRecord.stage = 'reported_to_ceo';
-        taskRecord.statusNote = `총괄 바비가 검수를 마치고 보고서를 대표님께 전달했습니다.`;
-        emitPulse(babi, { x: 53.0, y: 18.0 }, '#fbbf24');
-        setActorState(babi, 'reporting', {
-          x: 52.5, y: 29.0,
-          taskText: `[대표님 보고 완료] ${targetNames} · ${cmdShort}`,
-          bubble: '대표님, 보고서 올려드렸습니다! 아래에서 확인해 주세요 ✅',
-          tone: 'ok',
-          holdSec: 8
-        });
-
-        const isAntiCode = primary.id === 'anti';
-        const fullDetail = [
-          `📋 [${scopeTag}] 업무 배정 · 확인 보고서`,
-          '',
-          `• 대표님 지시: ${cmd}`,
-          `• 배정 담당자: ${targetNames} (${primary.tierLabel})`,
-          `• 담당 엔진: ${primary.engine}`,
-          `• 처리 상태: 사무실 배정 및 작업 로그 기록 완료`,
-          isAntiCode
-            ? `• 실제 코드 수정 안내: 코드 수정·배포는 뮤즈(바비) 채팅에서 GitHub 수정 이슈를 등록하거나 PC 안티에게 직접 지시하시면 10초 내 자동 감지·배포됩니다.`
-            : `• 실제 산출물 제작: 아래 [${primary.moduleLabel} 열기 ↗] 버튼으로 바로 이동해 생성·편집하거나, "상품명 완전자동 제작해줘" / "키워드 소싱 조사해줘"로 입력하시면 PC 워커가 무인으로 즉시 실행합니다.`
-        ].join('\n');
-
-        pushReport('총괄 바비 → 대표님', `[${scopeTag}] "${cmd}" — ${targetNames} 배정 보고서 도착`, 'ok', {
-          cmd,
-          detail: fullDetail,
-          showCard: true,
-          sendTelegram: true,
-          moduleUrl: primary.moduleUrl,
-          moduleLabel: primary.moduleLabel
-        });
-        showToast(`✅ 바비 보고서 도착 — 화면 하단 카드 & 최근 보고에서 확인하세요`);
-        renderAuxDrawer();
-      }, 10200));
-
-      seqTimers.push(setTimeout(() => {
-        setActorState(babi, 'idle', { x: babi.homeX, y: babi.homeY, taskText: babi.defaultIdleTask, bubble: '', holdSec: 0 });
-      }, 14800));
-    }
+    }, 1200));
   }
 
   /* ── Character Popover ──────────────────────────────────── */
@@ -2021,6 +1950,16 @@
     const closeRepModal = () => { modalReport = null; $('#report-detail-modal')?.classList.add('hidden'); };
     $('#rep-modal-close')?.addEventListener('click', closeRepModal);
     $('#rep-modal-ok')?.addEventListener('click', closeRepModal);
+    $('#rep-modal-copy')?.addEventListener('click', async () => {
+      const txt = modalReport?.detail || modalReport?.text || '';
+      if (!txt) return;
+      try {
+        await navigator.clipboard.writeText(txt);
+        showToast('📋 보고서 전문을 클립보드에 복사했습니다!');
+      } catch {
+        showToast('복사 권한이 필요합니다. 본문을 드래그해 복사해 주세요.');
+      }
+    });
     $('#rep-modal-send-tg')?.addEventListener('click', async () => {
       if (!modalReport) return;
       const res = await sendReportToTelegram(modalReport);
