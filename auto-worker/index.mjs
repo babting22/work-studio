@@ -22,6 +22,7 @@ import { isNaverBlogConnected, publishToNaverBlog } from './publishers/naver-blo
 import { isOpenRouterQaConfigured, isOpenAiQaConfigured, isQaReviewerConfigured, reviewProductionWithChatGPT } from './lib/qa-reviewer.mjs';
 import { isBabiAutoFixEnabled, autoFixBabiIssue } from './lib/babi-auto-fixer.mjs';
 import { getSourcingDirectStatus, runLiveSourcingResearch, runAutoVerifyVendors } from './lib/sourcing-collector.mjs';
+import { processOfficeCommand } from './lib/office-command-runner.mjs';
 
 loadEnvFile();
 
@@ -1389,6 +1390,7 @@ async function pollOnce() {
   try {
     const meta = await readMeta();
     const hasPendingAction =
+      (meta.officeCommands || []).some(c => c.status === 'queued') ||
       (meta.reviewQueue || []).some(r => r.status === 'approved' || r.status === 'rebuilding_shorts') ||
       (meta.sourcingJobs || []).some(j => j.status === 'queued') ||
       (meta.autoJobs || []).some(j => j.status === 'queued');
@@ -1506,6 +1508,20 @@ async function pollOnce() {
     try {
       await sendHeartbeat(true);
       await processShortsRebuild(rebuildItem);
+    } finally {
+      isBusy = false;
+      await sendHeartbeat(true);
+    }
+    return;
+  }
+
+  // Priority 0-D: AI Office natural-language commands (실제 AI 실행 + 결과물 보고서 생성 + 텔레그램 보고)
+  const officeCmd = (meta.officeCommands || []).find(c => c.status === 'queued');
+  if (officeCmd) {
+    isBusy = true;
+    try {
+      await sendHeartbeat(true);
+      await processOfficeCommand(officeCmd);
     } finally {
       isBusy = false;
       await sendHeartbeat(true);
