@@ -866,10 +866,17 @@
 
       syncedCards.push({
         id: t.id,
+        agentId: aid,
         cmd: t.title || concreteText,
         scopeTag: t.source === 'anti_chat' ? '안티 실시간' : (t.source === 'babi_muse' ? '바비 실시간' : (t.source === 'pc_worker' ? 'PC 워커' : '실시간 업무')),
+        source: t.source || 'pc_worker',
         at: t.updatedLabel || kstMMDDHHMM(),
         ts: parseSortTs(t) || nowMs,
+        startedAt: t.startedAt || t.updatedAt || new Date(nowMs).toISOString(),
+        updatedAt: t.updatedAt || t.startedAt || new Date(nowMs).toISOString(),
+        progress: Number.isFinite(Number(t.progress)) ? Number(t.progress) : null,
+        stepLabel: String(t.stepLabel || '').trim(),
+        expectedSec: Number(t.expectedSec) || 0,
         stage: ['received', 'assigned', 'working', 'reported_to_babi', 'reported_to_ceo'].includes(stage) ? stage : 'working',
         assigneeLabel: assigneeName,
         statusNote: concreteText
@@ -1025,6 +1032,106 @@
     if (selectedId) refreshPopover();
   }
 
+  function formatElapsedSecKo(sec) {
+    const s = Math.max(0, Math.floor(sec));
+    if (s < 60) return `${s}초`;
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return r ? `${m}분 ${r}초` : `${m}분`;
+  }
+
+  function computeLiveCardProgress(t, nowMs = Date.now()) {
+    const startMs = Date.parse(t.startedAt || '') || (Number.isFinite(Number(t.ts)) ? Number(t.ts) : nowMs);
+    const updMs = Date.parse(t.updatedAt || '') || startMs;
+    const elapsedSec = Math.max(0, Math.floor((nowMs - startMs) / 1000));
+    const ageSec = Math.max(0, Math.floor((nowMs - updMs) / 1000));
+    const stageDefault = { received: 12, assigned: 24, working: 52, reported_to_babi: 88, reported_to_ceo: 100 };
+
+    let pct = Number.isFinite(Number(t.progress)) && t.progress !== null
+      ? Math.max(4, Math.min(100, Math.round(Number(t.progress))))
+      : (stageDefault[t.stage] || 40);
+
+    // If working without explicit numeric progress, give a gentle realistic curve capped at 85%
+    if ((t.progress === null || t.progress === undefined) && t.stage === 'working') {
+      const exp = Number(t.expectedSec) > 0 ? Number(t.expectedSec) : 150;
+      pct = Math.min(85, Math.max(25, Math.round(25 + (1 - Math.exp(-elapsedSec / exp)) * 60)));
+    }
+
+    const isPcTask = t.source === 'pc_worker' || t.scopeTag === 'PC 워커';
+    let health = 'healthy'; // 'healthy' | 'slow' | 'stalled'
+    let healthText = ageSec < 12 ? '🟢 정상 진행 중 · 방금 갱신' : `🟢 정상 진행 중 · ${formatElapsedSecKo(ageSec)} 전 갱신`;
+    let healthCls = 'text-emerald-300 bg-emerald-500/15 border-emerald-400/35';
+    let barCls = 'from-cyan-400 via-sky-400 to-emerald-400';
+
+    if (isPcTask && !workerOnline) {
+      health = 'stalled';
+      healthText = '🔴 PC 워커 오프라인 · 막힘 의심';
+      healthCls = 'text-rose-200 bg-rose-500/20 border-rose-400/50';
+      barCls = 'from-rose-500 to-pink-400';
+    } else if (ageSec >= 180) {
+      health = 'stalled';
+      healthText = `🔴 응답 없음 (${formatElapsedSecKo(ageSec)} 정체 · 막힘 의심)`;
+      healthCls = 'text-rose-200 bg-rose-500/20 border-rose-400/50';
+      barCls = 'from-rose-500 to-amber-500';
+    } else if (ageSec >= 45) {
+      health = 'slow';
+      healthText = `🟡 작업 처리 대기 중 · ${formatElapsedSecKo(ageSec)} 전 갱신`;
+      healthCls = 'text-amber-200 bg-amber-500/20 border-amber-400/45';
+      barCls = 'from-amber-400 to-cyan-400';
+    }
+
+    return {
+      pct,
+      elapsedText: formatElapsedSecKo(elapsedSec),
+      ageSec,
+      health,
+      healthText,
+      healthCls,
+      barCls
+    };
+  }
+
+  async function forceMarkLiveTaskBlocked(taskId) {
+    if (!taskId) return;
+    const meta = readMeta();
+    const list = Array.isArray(meta.officeLiveTasks) ? meta.officeLiveTasks : [];
+    const target = list.find(t => t && t.id === taskId);
+    if (!target) {
+      showToast('해당 진행 업무가 이미 종료되었습니다.');
+      return;
+    }
+    const nowIso = new Date().toISOString();
+    const nowLabel = kstMMDDHHMM();
+    meta.officeLiveTasks = list.filter(t => t && t.id !== taskId);
+    if (!Array.isArray(meta.officeWorkHistory)) meta.officeWorkHistory = [];
+    const histItem = {
+      id: `wh_${taskId}`,
+      agentId: target.agentId || 'babi',
+      agentName: getActor(target.agentId)?.fullName || target.agentId || '총괄 바비',
+      title: target.title || target.detail || '중단된 업무',
+      detail: `대표님 수동 막힘 전환 (응답 정체로 중단 · ${target.detail || ''})`,
+      startedAt: target.startedAt || nowIso,
+      startedLabel: target.startedAt ? kstMMDDHHMM(Date.parse(target.startedAt)) : nowLabel,
+      endedAt: nowIso,
+      endedLabel: nowLabel,
+      durationText: formatDurationKo(target.startedAt, nowIso),
+      outcome: 'blocked',
+      outcomeLabel: '막힘',
+      source: target.source || 'pc_worker',
+      jobType: taskId.startsWith('ocmd_') ? 'office_command' : (taskId.startsWith('src_') ? 'sourcing' : (taskId.startsWith('pub_') ? 'publish' : '')),
+      jobId: taskId.replace(/^(ocmd_|src_|pub_)/, ''),
+      cmd: target.title || ''
+    };
+    meta.officeWorkHistory = [histItem, ...meta.officeWorkHistory.filter(x => x && x.id !== histItem.id)].slice(0, 150);
+    localStorage.setItem(META_KEY, JSON.stringify(meta));
+    liveMeta = meta;
+    if (window.RuahWorkspaceSync?.pushAllLocalToCloud) {
+      await window.RuahWorkspaceSync.pushAllLocalToCloud().catch(() => {});
+    }
+    syncLiveWorkspace();
+    showToast('⛔ 해당 정체 업무를 [업무 이력 → 막힘]으로 전환했습니다. 필요 시 체크 후 재개할 수 있습니다.');
+  }
+
   function renderAuxDrawer() {
     const autoJobs = Array.isArray(liveMeta.autoJobs) ? liveMeta.autoJobs : [];
     const sourcingJobs = Array.isArray(liveMeta.sourcingJobs) ? liveMeta.sourcingJobs : [];
@@ -1051,8 +1158,12 @@
       ]
         .sort((a, b) => parseSortTs(b) - parseSortTs(a))
         .slice(0, 8);
+      const nowMs = Date.now();
+      const agentProgressMap = new Map();
       mergedLiveCards.forEach(t => {
         const sm = stageMeta[t.stage] || stageMeta.received;
+        const prog = computeLiveCardProgress(t, nowMs);
+        if (t.agentId) agentProgressMap.set(t.agentId, prog.pct);
         const stepPills = stepNames.map((label, idx) => {
           const done = idx + 1 < sm.step;
           const cur = idx + 1 === sm.step;
@@ -1064,13 +1175,23 @@
           return `<span class="px-1.5 py-0.5 rounded text-[9px] ${pillCls}">${label}</span>`;
         }).join('');
         blocks.push(`
-          <div class="rounded-xl bg-slate-900/90 border ${sm.cls.split(' ').find(c => c.startsWith('border-')) || 'border-amber-400/40'} p-2.5 flex flex-col gap-1.5">
+          <div class="rounded-xl bg-slate-900/90 border ${prog.health === 'stalled' ? 'border-rose-400/60' : (sm.cls.split(' ').find(c => c.startsWith('border-')) || 'border-amber-400/40')} p-2.5 flex flex-col gap-1.5">
             <div class="flex items-center justify-between gap-1.5">
               <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${sm.cls}">${sm.badge}</span>
-              <span class="text-[10px] text-slate-400">${esc(t.at)}</span>
+              <span class="text-[10px] font-bold text-cyan-200 tabular-nums">${prog.pct}% · ⏱ ${esc(prog.elapsedText)}</span>
             </div>
             <div class="text-xs font-semibold text-white leading-snug">[${esc(t.scopeTag)}] ${esc(t.cmd)}</div>
-            <div class="text-[11px] text-amber-200/90">총괄 바비 → <strong class="text-cyan-200">${esc(t.assigneeLabel)}</strong></div>
+            <div class="text-[11px] text-amber-200/90 flex items-center justify-between gap-1">
+              <span>총괄 바비 → <strong class="text-cyan-200">${esc(t.assigneeLabel)}</strong></span>
+              ${t.stepLabel ? `<span class="text-[10px] text-slate-300 truncate">${esc(t.stepLabel)}</span>` : ''}
+            </div>
+            <div class="w-full h-2 rounded-full bg-slate-800 overflow-hidden border border-white/10">
+              <div class="h-full rounded-full bg-gradient-to-r ${prog.barCls} transition-all duration-500" style="width:${prog.pct}%"></div>
+            </div>
+            <div class="flex items-center justify-between gap-1.5 flex-wrap">
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold border ${prog.healthCls}">${esc(prog.healthText)}</span>
+              ${prog.health === 'stalled' && t.id ? `<button type="button" data-force-block-live="${esc(t.id)}" class="px-2 py-0.5 rounded-md bg-rose-500/25 hover:bg-rose-500/40 border border-rose-400/50 text-rose-100 text-[10px] font-bold cursor-pointer">⛔ 막힘 전환</button>` : ''}
+            </div>
             <div class="text-[11px] text-slate-300">${esc(t.statusNote)}</div>
             <div class="flex flex-wrap gap-1 pt-0.5">${stepPills}</div>
           </div>`);
@@ -1103,13 +1224,14 @@
         .filter(a => a.state !== 'idle')
         .sort((a, b) => (a.isHub ? -1 : b.isHub ? 1 : 0));
       activeActors.forEach(a => {
+        const pctTag = agentProgressMap.has(a.id) ? ` · ${agentProgressMap.get(a.id)}%` : '';
         blocks.push(`
           <div class="rounded-xl ${a.isHub ? 'bg-amber-500/10 border-amber-400/35' : 'bg-white/5 border-white/10'} border p-2.5 flex items-center gap-2.5 cursor-pointer hover:border-sky-400/50" data-focus-id="${a.id}">
             <img src="${a.sprite}" alt="${esc(a.name)}" class="w-9 h-9 object-contain shrink-0">
             <div class="min-w-0 flex-1">
               <div class="flex justify-between items-center">
                 <strong class="${a.isHub ? 'text-amber-200' : 'text-white'}">${esc(a.fullName)}</strong>
-                <span class="text-[10px] ${a.state === 'blocked' ? 'text-rose-300' : a.isHub ? 'text-amber-300' : 'text-cyan-300'}">${stateLabels[a.state] || '진행'}</span>
+                <span class="text-[10px] ${a.state === 'blocked' ? 'text-rose-300' : a.isHub ? 'text-amber-300' : 'text-cyan-300'}">${stateLabels[a.state] || '진행'}${pctTag}</span>
               </div>
               <p class="text-[11px] text-slate-300 truncate">${esc(a.taskText)}</p>
             </div>
@@ -2514,6 +2636,12 @@
     });
 
     $('#panel-active')?.addEventListener('click', e => {
+      const forceBtn = e.target.closest('[data-force-block-live]');
+      if (forceBtn) {
+        e.stopPropagation();
+        forceMarkLiveTaskBlocked(forceBtn.dataset.forceBlockLive);
+        return;
+      }
       const card = e.target.closest('[data-focus-id]');
       if (card) openPopover(card.dataset.focusId);
     });
@@ -2676,6 +2804,13 @@
       syncLiveWorkspace();
     }
   }, 3500);
+
+  // Live 1-second elapsed timer & health badge ticker while any task is active!
+  setInterval(() => {
+    if (activePanelTab === 'active' && (cloudLiveTaskCards.length > 0 || officeTasks.some(t => t.stage !== 'reported_to_ceo'))) {
+      renderAuxDrawer();
+    }
+  }, 1000);
 
   requestAnimationFrame(frame);
 })();
