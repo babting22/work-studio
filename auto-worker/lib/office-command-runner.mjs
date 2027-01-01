@@ -8,6 +8,8 @@
  * ============================================================================ */
 import fs from 'node:fs';
 import path from 'node:path';
+import http from 'node:http';
+import https from 'node:https';
 import { STUDIO_ROOT } from './env.mjs';
 import {
   readMeta, updateMeta, readStateDoc, writeStateDoc, uploadFileToDrive, saveArchiveRecord,
@@ -489,6 +491,41 @@ function extractJsonObject(rawText) {
   try { return JSON.parse(candidate.slice(start, end + 1)); } catch { return null; }
 }
 
+// Long-running JSON POST without Undici's 300s default headersTimeout (supports up to 8 min video generation!)
+function postJsonLong(urlStr, payload, timeoutMs = 480000) {
+  return new Promise((resolve, reject) => {
+    const u = new URL(urlStr);
+    const body = JSON.stringify(payload);
+    const mod = u.protocol === 'https:' ? https : http;
+    const req = mod.request({
+      hostname: u.hostname,
+      port: u.port || (u.protocol === 'https:' ? 443 : 80),
+      path: `${u.pathname}${u.search}`,
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Content-Length': Buffer.byteLength(body)
+      },
+      timeout: timeoutMs
+    }, res => {
+      const chunks = [];
+      res.on('data', c => chunks.push(c));
+      res.on('end', () => {
+        const raw = Buffer.concat(chunks).toString('utf8');
+        let json = {};
+        try { json = JSON.parse(raw); } catch { json = { raw }; }
+        resolve({ ok: res.statusCode >= 200 && res.statusCode < 300, status: res.statusCode || 0, json });
+      });
+    });
+    req.on('timeout', () => {
+      req.destroy(new Error(`영상 생성 응답 시간 초과 (${Math.round(timeoutMs / 60000)}분)`));
+    });
+    req.on('error', reject);
+    req.write(body);
+    req.end();
+  });
+}
+
 async function executeRuahPickDramaVideo({
   cmdId, cmdText, brandInfo, scopeLabel, ctxRes, recentCtx, liveTaskId, markCmd, resumeCheckpoint = null, onCheckpoint = null
 }) {
@@ -543,6 +580,9 @@ async function executeRuahPickDramaVideo({
       assignedBy: 'babi',
       source: 'pc_worker',
       moduleUrl: RUAHPICK_STUDIO_URL,
+      progress: 22,
+      stepLabel: '2/4 · 시나리오·연출 기획',
+      expectedSec: 210,
       ttlMinutes: 20
     });
 
@@ -600,29 +640,59 @@ async function executeRuahPickDramaVideo({
   if (typeof onCheckpoint === 'function') onCheckpoint(cp);
   await markCmd({ checkpoint: cp });
 
-  // Step 2: Generate REAL live-action drama MP4 via RuahPick's 4-agent drama engine!
+  // Step 2: Generate REAL live-action drama MP4 via RuahPick's 4-agent drama engine (with 15s live progress heartbeat!)
+  const genStartMs = Date.now();
   await upsertOfficeLiveTask({
     id: liveTaskId,
     agentId: 'video_dir',
     stage: 'working',
     title: `${productName} — 루아픽 실사 드라마 MP4 생성`,
     detail: resumingFromGenerate
-      ? `[${scopeLabel}] 🔄 막힘 해제 재개 · 저장된 시나리오부터 실사 드라마 MP4 생성 중…`
-      : `[${scopeLabel}] 루아픽 4인 에이전트가 실제 상품 이미지 기반 실사 드라마 MP4 제작 중 (약 1~3분)…`,
+      ? `[${scopeLabel}] 🔄 막힘 해제 재개 · 저장된 시나리오부터 실사 드라마 MP4 생성 시작 (보통 1~4분 소요)…`
+      : `[${scopeLabel}] 루아픽 4인 에이전트가 실제 상품 이미지 기반 실사 드라마 MP4 제작 시작 (보통 1~4분 소요)…`,
     assignedBy: 'babi',
     source: 'pc_worker',
     moduleUrl: RUAHPICK_STUDIO_URL,
+    progress: 38,
+    stepLabel: '3/4 · 실사 드라마 MP4 생성',
+    expectedSec: 210,
     ttlMinutes: 20
   });
 
-  const genCtrl = new AbortController();
-  const genTimer = setTimeout(() => genCtrl.abort(), 420000); // up to 7 min for live-action video
+  const hbTimer = setInterval(() => {
+    const elSec = Math.max(1, Math.round((Date.now() - genStartMs) / 1000));
+    const elMin = Math.floor(elSec / 60);
+    const elRem = elSec % 60;
+    const elTxt = elMin > 0 ? `${elMin}분 ${elRem}초` : `${elSec}초`;
+    const estPct = Math.min(88, Math.round(38 + (1 - Math.exp(-elSec / 130)) * 50));
+    const phaseTxt = elSec < 35
+      ? '1막 실사 컷 생성 중'
+      : elSec < 95
+        ? '2막 실사 컷 생성 중'
+        : elSec < 160
+          ? 'BGM·루아픽 엔딩 합성 및 MP4 인코딩 중'
+          : '고화질 MP4 최종 인코딩 마무리 중';
+    upsertOfficeLiveTask({
+      id: liveTaskId,
+      agentId: 'video_dir',
+      stage: 'working',
+      title: `${productName} — 루아픽 실사 드라마 MP4 생성`,
+      detail: `[${scopeLabel}] ${phaseTxt} (경과 ${elTxt} · 워커 정상 응답 중)`,
+      assignedBy: 'babi',
+      source: 'pc_worker',
+      moduleUrl: RUAHPICK_STUDIO_URL,
+      progress: estPct,
+      stepLabel: `3/4 · ${phaseTxt}`,
+      expectedSec: 210,
+      ttlMinutes: 20
+    }).catch(() => {});
+  }, 15000);
+
   let genJson = null;
   try {
-    const genRes = await fetch(`${apiBase}/api/contents/${encodeURIComponent(target.id)}/shortform/generate`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
+    const genRes = await postJsonLong(
+      `${apiBase}/api/contents/${encodeURIComponent(target.id)}/shortform/generate`,
+      {
         drama_title: planned?.drama_title || undefined,
         scenario_text: planned?.scenario_summary || undefined,
         store_cta_text: planned?.store_cta_text || '루아픽 스토어에서 지금 확인하기 →',
@@ -631,16 +701,31 @@ async function executeRuahPickDramaVideo({
         aspect_ratio: '9:16',
         include_dialogue: false,
         include_subtitles: false
-      }),
-      signal: genCtrl.signal
-    });
-    genJson = await genRes.json().catch(() => ({}));
+      },
+      480000
+    );
+    genJson = genRes.json || {};
     if (!genRes.ok) {
       throw new Error(genJson?.detail || `루아픽 실사 숏폼 생성 실패 (HTTP ${genRes.status})`);
     }
   } finally {
-    clearTimeout(genTimer);
+    clearInterval(hbTimer);
   }
+
+  await upsertOfficeLiveTask({
+    id: liveTaskId,
+    agentId: 'video_dir',
+    stage: 'working',
+    title: `${productName} — 루아픽 실사 드라마 MP4 생성`,
+    detail: `[${scopeLabel}] 실사 MP4 생성 완료! 구글 드라이브 백업 및 검수실 등록 중…`,
+    assignedBy: 'babi',
+    source: 'pc_worker',
+    moduleUrl: RUAHPICK_STUDIO_URL,
+    progress: 92,
+    stepLabel: '4/4 · 드라이브 백업 · 검수실 등록',
+    expectedSec: 210,
+    ttlMinutes: 20
+  });
 
   const sf = genJson?.shortform || genJson?.builder_state?.top_shortform || {};
   const rawVideoUrl = String(sf.video_url || '').trim();
@@ -1148,6 +1233,9 @@ export async function processOfficeCommand(cmdJob) {
       assignedBy: 'babi',
       source: 'pc_worker',
       moduleUrl: outModuleUrl,
+      progress: 15,
+      stepLabel: '1/4 · 데이터 조회 · 작업 착수',
+      expectedSec: isVideoRender ? 210 : 35,
       ttlMinutes: 15
     });
 
