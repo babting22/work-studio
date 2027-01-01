@@ -490,39 +490,42 @@ function extractJsonObject(rawText) {
 }
 
 async function executeRuahPickDramaVideo({
-  cmdId, cmdText, brandInfo, scopeLabel, ctxRes, recentCtx, liveTaskId, markCmd
+  cmdId, cmdText, brandInfo, scopeLabel, ctxRes, recentCtx, liveTaskId, markCmd, resumeCheckpoint = null, onCheckpoint = null
 }) {
-  const apiBase = ctxRes.apiBase;
+  const apiBase = ctxRes.apiBase || resumeCheckpoint?.apiBase || '';
   const rpItems = (Array.isArray(ctxRes.items) ? ctxRes.items : []).filter(p => p && p.id);
-  if (!apiBase || !rpItems.length) {
+  if (!apiBase || (!rpItems.length && !resumeCheckpoint?.productId)) {
     throw new Error('루아픽 오토커머스 백엔드에 연결되지 않아 실사 숏폼을 생성할 수 없습니다. 빈 화면 영상 생성을 차단했으니 루아픽 서버 실행 후 다시 지시해 주세요.');
   }
 
-  // Pick matching RuahPick product (by keyword in command/recent scenario, or prefer hasContent=true with real image)
-  const searchTokens = `${cmdText} ${recentCtx?.latestScenario?.cmd || ''}`
-    .toLowerCase()
-    .replace(/(루아픽|오토커머스|숏폼|영상|생성|제작|진행|시나리오|구성|하나|찾아서|골라서|만들어|해줘|해)/g, ' ')
-    .split(/\s+/)
-    .filter(w => w.length >= 2);
-  let target = rpItems.find(p => searchTokens.some(tok => p.name.toLowerCase().includes(tok)))
-    || rpItems.find(p => p.hasContent && p.imageUrl)
-    || rpItems.find(p => p.imageUrl)
-    || rpItems[0];
+  let target = null;
+  let planned = null;
+  const resumingFromGenerate = Boolean(resumeCheckpoint?.stage === 'shortform_generate' && resumeCheckpoint?.productId);
+
+  if (resumingFromGenerate) {
+    target = rpItems.find(p => p.id === resumeCheckpoint.productId) || {
+      id: resumeCheckpoint.productId,
+      name: resumeCheckpoint.productName || '루아픽 상품',
+      hasContent: true
+    };
+    planned = resumeCheckpoint.planned || null;
+    console.log(`🔄 [루아픽 체크포인트 재개] 멈췄던 단계(실사 MP4 생성)부터 이어서 진행: ${target.name} (id=${target.id})`);
+  } else {
+    // Pick matching RuahPick product (by keyword in command/recent scenario, or prefer hasContent=true with real image)
+    const searchTokens = `${cmdText} ${recentCtx?.latestScenario?.cmd || ''}`
+      .toLowerCase()
+      .replace(/(루아픽|오토커머스|숏폼|영상|생성|제작|진행|시나리오|구성|하나|찾아서|골라서|만들어|해줘|해)/g, ' ')
+      .split(/\s+/)
+      .filter(w => w.length >= 2);
+    target = rpItems.find(p => searchTokens.some(tok => p.name.toLowerCase().includes(tok)))
+      || rpItems.find(p => p.hasContent && p.imageUrl)
+      || rpItems.find(p => p.imageUrl)
+      || rpItems[0];
+  }
 
   const productName = target.name;
-  console.log(`🎬 [루아픽 4인 에이전트 실사 엔진 직접 호출] ${productName} (id=${target.id}, backend=${apiBase})`);
+  console.log(`🎬 [루아픽 4인 에이전트 실사 엔진 직접 호출] ${productName} (id=${target.id}, backend=${apiBase}${resumingFromGenerate ? ', 체크포인트 재개' : ''})`);
 
-  await upsertOfficeLiveTask({
-    id: liveTaskId,
-    agentId: 'video_script',
-    stage: 'working',
-    title: `${productName} — 루아픽 실사 드라마 숏폼 기획`,
-    detail: `[${scopeLabel}] 루아픽 4인 에이전트 시나리오·실사 연출 기획 중…`,
-    assignedBy: 'babi',
-    source: 'pc_worker',
-    moduleUrl: RUAHPICK_STUDIO_URL,
-    ttlMinutes: 20
-  });
   await markCmd({
     status: 'running',
     stage: 'working',
@@ -530,42 +533,72 @@ async function executeRuahPickDramaVideo({
     primaryAgentId: 'video_dir'
   });
 
-  // Ensure 8-section content exists for this product
-  if (!target.hasContent) {
-    const genContentRes = await fetch(`${apiBase}/api/contents/${encodeURIComponent(target.id)}/generate`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ dispatch_webhook: false, tone: 'brand' })
+  if (!resumingFromGenerate) {
+    await upsertOfficeLiveTask({
+      id: liveTaskId,
+      agentId: 'video_script',
+      stage: 'working',
+      title: `${productName} — 루아픽 실사 드라마 숏폼 기획`,
+      detail: `[${scopeLabel}] 루아픽 4인 에이전트 시나리오·실사 연출 기획 중…`,
+      assignedBy: 'babi',
+      source: 'pc_worker',
+      moduleUrl: RUAHPICK_STUDIO_URL,
+      ttlMinutes: 20
     });
-    if (!genContentRes.ok) {
-      const errTxt = await genContentRes.text().catch(() => '');
-      throw new Error(`루아픽 8섹션 기초 콘텐츠 생성 실패 (HTTP ${genContentRes.status}: ${errTxt.slice(0, 120)})`);
+
+    // Ensure 8-section content exists for this product
+    if (!target.hasContent) {
+      const genContentRes = await fetch(`${apiBase}/api/contents/${encodeURIComponent(target.id)}/generate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ dispatch_webhook: false, tone: 'brand' })
+      });
+      if (!genContentRes.ok) {
+        const errTxt = await genContentRes.text().catch(() => '');
+        throw new Error(`루아픽 8섹션 기초 콘텐츠 생성 실패 (HTTP ${genContentRes.status}: ${errTxt.slice(0, 120)})`);
+      }
+    }
+
+    // Step 1: Plan drama scenario via RuahPick's own drama planner
+    try {
+      const planCtrl = new AbortController();
+      const planTimer = setTimeout(() => planCtrl.abort(), 90000);
+      const planRes = await fetch(`${apiBase}/api/contents/${encodeURIComponent(target.id)}/shortform/plan`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          user_concept: cmdText,
+          store_cta_text: '루아픽 스토어에서 지금 확인하기 →',
+          bgm_mood: 'warm_drama'
+        }),
+        signal: planCtrl.signal
+      });
+      clearTimeout(planTimer);
+      if (planRes.ok) {
+        const planData = await planRes.json();
+        planned = planData?.scenario || null;
+      }
+    } catch (e) {
+      console.warn(`⚠️ [루아픽 시나리오 자동 기획 스킵]: ${e?.message || e}`);
     }
   }
 
-  // Step 1: Plan drama scenario via RuahPick's own drama planner
-  let planned = null;
-  try {
-    const planCtrl = new AbortController();
-    const planTimer = setTimeout(() => planCtrl.abort(), 90000);
-    const planRes = await fetch(`${apiBase}/api/contents/${encodeURIComponent(target.id)}/shortform/plan`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        user_concept: cmdText,
-        store_cta_text: '루아픽 스토어에서 지금 확인하기 →',
-        bgm_mood: 'warm_drama'
-      }),
-      signal: planCtrl.signal
-    });
-    clearTimeout(planTimer);
-    if (planRes.ok) {
-      const planData = await planRes.json();
-      planned = planData?.scenario || null;
-    }
-  } catch (e) {
-    console.warn(`⚠️ [루아픽 시나리오 자동 기획 스킵]: ${e?.message || e}`);
-  }
+  // Save checkpoint BEFORE Step 2 so if Step 2 fails (e.g. AI credits), "막힘 해제" resumes right here!
+  const cp = {
+    stage: 'shortform_generate',
+    stageLabel: '실사 드라마 MP4 생성 단계',
+    productId: target.id,
+    productName,
+    apiBase,
+    planned: planned ? {
+      drama_title: planned.drama_title || '',
+      scenario_summary: planned.scenario_summary || '',
+      store_cta_text: planned.store_cta_text || '루아픽 스토어에서 지금 확인하기 →',
+      bgm_mood: planned.bgm_mood || 'warm_drama'
+    } : null
+  };
+  if (typeof onCheckpoint === 'function') onCheckpoint(cp);
+  await markCmd({ checkpoint: cp });
 
   // Step 2: Generate REAL live-action drama MP4 via RuahPick's 4-agent drama engine!
   await upsertOfficeLiveTask({
@@ -573,7 +606,9 @@ async function executeRuahPickDramaVideo({
     agentId: 'video_dir',
     stage: 'working',
     title: `${productName} — 루아픽 실사 드라마 MP4 생성`,
-    detail: `[${scopeLabel}] 루아픽 4인 에이전트가 실제 상품 이미지 기반 실사 드라마 MP4 제작 중 (약 1~3분)…`,
+    detail: resumingFromGenerate
+      ? `[${scopeLabel}] 🔄 막힘 해제 재개 · 저장된 시나리오부터 실사 드라마 MP4 생성 중…`
+      : `[${scopeLabel}] 루아픽 4인 에이전트가 실제 상품 이미지 기반 실사 드라마 MP4 제작 중 (약 1~3분)…`,
     assignedBy: 'babi',
     source: 'pc_worker',
     moduleUrl: RUAHPICK_STUDIO_URL,
@@ -756,12 +791,12 @@ async function executeRuahPickDramaVideo({
 }
 
 async function executeVideoGenerationFromOffice({
-  cmdId, cmdText, brandInfo, scopeLabel, ctxRes, recentCtx, liveTaskId, markCmd
+  cmdId, cmdText, brandInfo, scopeLabel, ctxRes, recentCtx, liveTaskId, markCmd, resumeCheckpoint = null, onCheckpoint = null
 }) {
   // RuahPick Auto-Commerce -> ALWAYS route to RuahPick's own 4-agent live-action drama engine (NEVER blank work-studio fallback!)
   if (brandInfo.isAutoCommerce) {
     return await executeRuahPickDramaVideo({
-      cmdId, cmdText, brandInfo, scopeLabel, ctxRes, recentCtx, liveTaskId, markCmd
+      cmdId, cmdText, brandInfo, scopeLabel, ctxRes, recentCtx, liveTaskId, markCmd, resumeCheckpoint, onCheckpoint
     });
   }
 
@@ -1099,6 +1134,7 @@ export async function processOfficeCommand(cmdJob) {
 
   let finalOutcome = 'done';
   let finalDetail = '';
+  let lastCheckpoint = cmdJob.resumeCheckpoint || cmdJob.checkpoint || null;
 
   try {
     // STEP 1: 바비 선접수 -> 담당 배정
@@ -1122,7 +1158,9 @@ export async function processOfficeCommand(cmdJob) {
     // STEP 2-b: 실제 영상 생성/제작 지시인 경우 -> 텍스트 가이드가 아닌 진짜 9:16 MP4 렌더링 + 드라이브 + 검수실 등록 실행!
     if (isVideoRender) {
       const vidRes = await executeVideoGenerationFromOffice({
-        cmdId, cmdText, brandInfo, scopeLabel, ctxRes, recentCtx, liveTaskId, markCmd
+        cmdId, cmdText, brandInfo, scopeLabel, ctxRes, recentCtx, liveTaskId, markCmd,
+        resumeCheckpoint: lastCheckpoint,
+        onCheckpoint: cp => { lastCheckpoint = cp; }
       });
       finalOutcome = 'done';
       finalDetail = vidRes.detail;
@@ -1286,7 +1324,12 @@ export async function processOfficeCommand(cmdJob) {
       agentId: primaryId,
       title: cmdText,
       detail: finalDetail || cmdText,
-      source: 'pc_worker'
+      source: 'pc_worker',
+      jobType: 'office_command',
+      jobId: cmdId,
+      cmd: cmdText,
+      bizScope: cmdJob.bizScope || '',
+      checkpoint: finalOutcome === 'blocked' ? lastCheckpoint : null
     });
   }
 }
