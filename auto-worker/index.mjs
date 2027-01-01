@@ -1027,6 +1027,9 @@ async function processApprovedPublish(item) {
     detail: `${pubLabel} 진행 중 (${channels.join(', ')})`,
     source: 'pc_worker',
     moduleUrl: './review.html',
+    progress: 15,
+    stepLabel: `발행 준비 (0/${channels.length} 채널)`,
+    expectedSec: Math.max(30, channels.length * 35),
     ttlMinutes: 20
   });
   let pubOutcome = 'blocked';
@@ -1358,6 +1361,9 @@ async function processSourcingJob(job) {
     detail: isVerifyOnly ? '식품안전나라·공공데이터·네이버 교차 검증 진행 중' : 'NAVER API HUB·YouTube 실시간 데이터 수집 중',
     source: 'pc_worker',
     moduleUrl: './sourcing.html',
+    progress: 15,
+    stepLabel: '1/3 · 공식 API 수집 시작',
+    expectedSec: 75,
     ttlMinutes: 20
   });
   let srcOutcome = 'done';
@@ -1381,6 +1387,7 @@ async function processSourcingJob(job) {
         onProgress: async msg => {
           console.log(`   • [자동 검증] ${msg}`);
           await updateJob({ progressText: msg });
+          await upsertOfficeLiveTask({ id: srcLiveId, agentId: 'sourcing', stage: 'working', title: srcTaskTitle, detail: msg, source: 'pc_worker', moduleUrl: './sourcing.html', progress: 55, stepLabel: '2/3 · 공식 API 교차 검증' }).catch(() => {});
         }
       });
       await updateJob({
@@ -1402,6 +1409,7 @@ async function processSourcingJob(job) {
       onProgress: async msg => {
         console.log(`   • [소싱 수집] ${msg}`);
         await updateJob({ progressText: msg });
+        await upsertOfficeLiveTask({ id: srcLiveId, agentId: 'sourcing', stage: 'working', title: srcTaskTitle, detail: msg, source: 'pc_worker', moduleUrl: './sourcing.html', progress: 55, stepLabel: '2/3 · 실시간 소싱 수집·분석' }).catch(() => {});
       }
     });
 
