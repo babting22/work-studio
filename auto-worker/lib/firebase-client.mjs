@@ -240,7 +240,12 @@ export async function completeOfficeLiveTask(id, {
   outcome = 'done',
   agentId = '',
   title = '',
-  detail = ''
+  detail = '',
+  jobType = '',
+  jobId = '',
+  checkpoint = null,
+  cmd = '',
+  bizScope = ''
 } = {}) {
   if (!id) return;
   const nowIso = new Date().toISOString();
@@ -254,7 +259,7 @@ export async function completeOfficeLiveTask(id, {
       meta.babiLiveState = { stage: 'idle', task: '', assignee: '', detail: '', updatedAt: nowIso };
     }
 
-    // Automatically log per-staff work history with exact start/end timestamps & outcome (완료/막힘)!
+    // Automatically log per-staff work history with exact start/end timestamps, outcome (완료/막힘) & resume checkpoint!
     const histAgentId = String(agentId || finished?.agentId || 'babi').trim();
     const histTitle = String(title || finished?.title || reportSummary || '').trim();
     const histDetail = String(detail || reportSummary || finished?.detail || histTitle).trim();
@@ -275,7 +280,12 @@ export async function completeOfficeLiveTask(id, {
         outcome: isBlocked ? 'blocked' : 'done',
         outcomeLabel: isBlocked ? '막힘' : '완료',
         source: String(finished?.source || source || 'pc_worker'),
-        moduleUrl: String(finished?.moduleUrl || '')
+        moduleUrl: String(finished?.moduleUrl || ''),
+        ...(jobType ? { jobType: String(jobType) } : {}),
+        ...(jobId ? { jobId: String(jobId) } : {}),
+        ...(cmd ? { cmd: String(cmd) } : {}),
+        ...(bizScope ? { bizScope: String(bizScope) } : {}),
+        ...(checkpoint && typeof checkpoint === 'object' ? { checkpoint } : {})
       };
       meta.officeWorkHistory = [histItem, ...meta.officeWorkHistory.filter(x => x && x.id !== histItem.id)].slice(0, 150);
     }
