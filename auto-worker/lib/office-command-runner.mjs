@@ -688,6 +688,7 @@ async function executeRuahPickDramaVideo({
     }).catch(() => {});
   }, 15000);
 
+  const beforeGenMs = Date.now();
   let genJson = null;
   try {
     const genRes = await postJsonLong(
@@ -708,6 +709,34 @@ async function executeRuahPickDramaVideo({
     if (!genRes.ok) {
       throw new Error(genJson?.detail || `루아픽 실사 숏폼 생성 실패 (HTTP ${genRes.status})`);
     }
+  } catch (genErr) {
+    // Proxy/network drop recovery: Render proxy may close idle HTTP after ~5m while backend still finishes Veo MP4!
+    const isProxyDrop = /socket hang up|ECONNRESET|timeout|fetch failed|502|504/i.test(String(genErr?.message || genErr));
+    if (!isProxyDrop) throw genErr;
+    console.warn(`⚠️ [루아픽 연결 끊김 → 백엔드 완성 여부 최대 3분 자동 회수 조회]: ${genErr.message}`);
+    let recovered = null;
+    for (let poll = 0; poll < 12; poll++) {
+      await new Promise(r => setTimeout(r, 15000));
+      try {
+        const chk = await fetch(`${apiBase}/api/contents/${encodeURIComponent(target.id)}`).then(r => r.ok ? r.json() : null);
+        const tsf = chk?.builder_state?.top_shortform;
+        if (tsf?.status === 'COMPLETED' && tsf?.video_url) {
+          const vMatch = String(tsf.video_url).match(/[?&]v=(\d+)/);
+          const vSec = vMatch ? Number(vMatch[1]) : 0;
+          if (!vSec || vSec * 1000 >= beforeGenMs - 60000) {
+            recovered = { shortform: tsf, builder_state: chk.builder_state };
+            console.log(`✅ [백엔드 완성 영상 자동 회수 성공] ${tsf.video_url}`);
+            break;
+          }
+        } else if (tsf?.status === 'FAILED' && tsf?.failure_reason) {
+          throw new Error(tsf.failure_reason);
+        }
+      } catch (pollErr) {
+        if (/크레딧|실패|402/.test(String(pollErr?.message || ''))) throw pollErr;
+      }
+    }
+    if (!recovered) throw genErr;
+    genJson = recovered;
   } finally {
     clearInterval(hbTimer);
   }
