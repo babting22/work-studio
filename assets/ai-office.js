@@ -240,6 +240,7 @@
   let activePanelTab = 'active';
   let historyAgentFilter = 'all';
   let historyOutcomeFilter = 'all';
+  const selectedBlockedIds = new Set();
   let liveMeta = {};
   let workerOnline = false;
   let officeReports = (() => {
@@ -1215,20 +1216,30 @@
   function buildUnifiedWorkHistory() {
     const items = [];
     const seen = new Set();
+    const seenIds = new Set();
+    const seenJobs = new Set();
     const pushItem = (raw) => {
       if (!raw || !raw.title) return;
+      const itemId = String(raw.id || `wh_${items.length}`);
+      const jobKey = (raw.jobType && raw.jobId) ? `${raw.jobType}:${raw.jobId}` : '';
+      if (seenIds.has(itemId)) return;
+      if (jobKey && seenJobs.has(jobKey)) return;
       const aid = resolveLiveAgentId(raw.agentId, raw.title);
       const actor = getActor(aid);
       const endMs = Number.isFinite(Date.parse(raw.endedAt || '')) ? Date.parse(raw.endedAt) : parseSortTs(raw);
       const startMs = Number.isFinite(Date.parse(raw.startedAt || '')) ? Date.parse(raw.startedAt) : endMs;
       const startedLabel = raw.startedLabel || (startMs > 1e12 ? kstMMDDHHMM(startMs) : '-');
       const endedLabel = raw.endedLabel || (endMs > 1e12 ? kstMMDDHHMM(endMs) : '-');
-      const outcome = (raw.outcome === 'blocked' || raw.outcome === 'error') ? 'blocked' : 'done';
+      const outcome = (raw.outcome === 'blocked' || raw.outcome === 'error')
+        ? 'blocked'
+        : (raw.outcome === 'resumed' ? 'resumed' : 'done');
       const sig = `${aid}|${String(raw.title).trim().slice(0, 40)}|${endedLabel}|${outcome}`;
       if (seen.has(sig)) return;
       seen.add(sig);
+      seenIds.add(itemId);
+      if (jobKey) seenJobs.add(jobKey);
       items.push({
-        id: raw.id || `wh_${items.length}`,
+        id: itemId,
         agentId: aid,
         agentName: raw.agentName || actor?.fullName || aid,
         sprite: actor?.sprite || './assets/images/office/babi.png?v=20261228f',
@@ -1240,15 +1251,20 @@
         endedLabel,
         durationText: raw.durationText || formatDurationKo(raw.startedAt, raw.endedAt),
         outcome,
-        outcomeLabel: outcome === 'blocked' ? '막힘' : '완료',
+        outcomeLabel: outcome === 'blocked' ? '막힘' : (outcome === 'resumed' ? '재개됨' : '완료'),
         source: raw.source || 'pc_worker',
+        jobType: raw.jobType || '',
+        jobId: raw.jobId || '',
+        cmd: raw.cmd || '',
+        bizScope: raw.bizScope || '',
+        checkpoint: raw.checkpoint || null,
         moduleUrl: raw.moduleUrl || actor?.moduleUrl || '',
         moduleLabel: raw.moduleLabel || actor?.moduleLabel || '',
         sortTs: endMs || startMs || 0
       });
     };
 
-    // 1) Primary Firestore per-staff work history (completed & blocked)
+    // 1) Primary Firestore per-staff work history (completed, blocked & resumed)
     (Array.isArray(liveMeta.officeWorkHistory) ? liveMeta.officeWorkHistory : []).forEach(pushItem);
 
     // 2) Fallback: completed/errored officeCommands (for entries created before officeWorkHistory)
@@ -1263,6 +1279,11 @@
         endedAt: c.completedAt || c.updatedAt || c.createdAt,
         outcome: c.status === 'error' ? 'blocked' : 'done',
         source: 'office_command',
+        jobType: 'office_command',
+        jobId: c.id,
+        cmd: c.cmd || '',
+        bizScope: c.bizScope || '',
+        checkpoint: c.checkpoint || null,
         moduleUrl: c.moduleUrl || '',
         moduleLabel: c.moduleLabel || ''
       });
@@ -1280,6 +1301,8 @@
         endedAt: j.updatedAt || j.createdAt,
         outcome: j.status === 'error' ? 'blocked' : 'done',
         source: 'sourcing',
+        jobType: 'sourcing',
+        jobId: j.id,
         moduleUrl: './sourcing.html',
         moduleLabel: '입점 후보 소싱'
       });
@@ -1297,6 +1320,8 @@
         endedAt: j.updatedAt || j.createdAt,
         outcome: j.status === 'error' ? 'blocked' : 'done',
         source: 'full_auto',
+        jobType: 'full_auto',
+        jobId: j.id,
         moduleUrl: './review.html',
         moduleLabel: '검수·발행실'
       });
@@ -1305,9 +1330,180 @@
     return items.sort((a, b) => (b.sortTs || 0) - (a.sortTs || 0)).slice(0, 150);
   }
 
+  async function unblockAndResumeHistoryItems(itemsToResume) {
+    const targets = (Array.isArray(itemsToResume) ? itemsToResume : []).filter(it => it && it.outcome === 'blocked');
+    if (!targets.length) {
+      showToast('막힘 해제할 업무를 1건 이상 체크해 주세요.');
+      return;
+    }
+
+    const meta = readMeta();
+    const nowIso = new Date().toISOString();
+    const nowLabel = kstMMDDHHMM();
+    const resumedLabels = [];
+    const resumedAgents = new Set();
+
+    if (!Array.isArray(meta.officeWorkHistory)) meta.officeWorkHistory = [];
+    if (!Array.isArray(meta.officeCommands)) meta.officeCommands = [];
+    if (!Array.isArray(meta.sourcingJobs)) meta.sourcingJobs = [];
+    if (!Array.isArray(meta.autoJobs)) meta.autoJobs = [];
+    if (!Array.isArray(meta.reviewQueue)) meta.reviewQueue = [];
+
+    targets.forEach(item => {
+      selectedBlockedIds.delete(item.id);
+      resumedAgents.add(item.agentId || 'babi');
+
+      // 1) Mark blocked history item as resumed (clears ⛔ 막힘 status cleanly!)
+      const histIdx = meta.officeWorkHistory.findIndex(h => h && h.id === item.id);
+      if (histIdx >= 0) {
+        meta.officeWorkHistory[histIdx] = {
+          ...meta.officeWorkHistory[histIdx],
+          outcome: 'resumed',
+          outcomeLabel: '재개됨',
+          unblockedAt: nowIso,
+          unblockedLabel: nowLabel
+        };
+      }
+
+      // 2) Infer exact queue type & resume from where it stopped!
+      const rawId = String(item.id || '');
+      let jType = item.jobType || '';
+      let jId = item.jobId || '';
+      if (!jType) {
+        if (rawId.startsWith('wh_ocmd_')) { jType = 'office_command'; jId = rawId.replace(/^wh_ocmd_/, ''); }
+        else if (rawId.startsWith('wh_src_')) { jType = 'sourcing'; jId = rawId.replace(/^wh_src_/, ''); }
+        else if (rawId.startsWith('wh_auto_')) { jType = 'full_auto'; jId = rawId.replace(/^wh_auto_/, ''); }
+        else if (rawId.startsWith('wh_pub_')) { jType = 'publish'; jId = rawId.replace(/^wh_pub_/, ''); }
+      }
+      // Handle double-prefixed liveTaskId (`wh_ocmd_ocmd_xxx`)
+      const cleanCmdId = jId.replace(/^ocmd_ocmd_/, 'ocmd_');
+
+      if (jType === 'sourcing') {
+        const srcJob = meta.sourcingJobs.find(j => j && (j.id === jId || `src_${j.id}` === jId));
+        if (srcJob) {
+          srcJob.status = 'queued';
+          srcJob.error = '';
+          srcJob.updatedAt = nowIso;
+          srcJob.updatedLabel = nowLabel;
+          srcJob.progressText = '🔓 막힘 해제 → 멈췄던 소싱 작업 재개 대기';
+          resumedLabels.push(`소싱 재개: ${item.title}`);
+          return;
+        }
+      }
+
+      if (jType === 'full_auto') {
+        const autoJob = meta.autoJobs.find(j => j && j.id === jId);
+        if (autoJob) {
+          autoJob.status = 'queued';
+          autoJob.error = '';
+          autoJob.updatedAt = nowIso;
+          autoJob.updatedLabel = nowLabel;
+          autoJob.progressText = '🔓 막힘 해제 → 멈췄던 완전자동 작업 재개 대기';
+          resumedLabels.push(`완전자동 재개: ${autoJob.productName || item.title}`);
+          return;
+        }
+      }
+
+      if (jType === 'publish') {
+        const revItem = meta.reviewQueue.find(r => r && (r.id === jId || `pub_${r.id}` === jId));
+        if (revItem) {
+          const prevChs = Array.isArray(revItem.selectedChannels) ? revItem.selectedChannels : [];
+          const pr = revItem.publishResults || {};
+          const failedOnly = prevChs.filter(ch => pr[ch]?.status !== 'done');
+          if (failedOnly.length) revItem.selectedChannels = failedOnly;
+          revItem.status = 'approved';
+          revItem.updatedAt = nowIso;
+          revItem.updatedLabel = nowLabel;
+          revItem.summary = `🔓 막힘 해제 → 미완료 채널(${(revItem.selectedChannels || []).join('·')}) 이어서 발행 대기`;
+          resumedLabels.push(`발행 재개: ${revItem.productName || item.title}`);
+          return;
+        }
+      }
+
+      // Default / office_command -> re-queue exact command with saved checkpoint so PC worker continues from stopped step!
+      const origCmd = meta.officeCommands.find(c => c && (c.id === cleanCmdId || c.id === jId || c.cmd === (item.cmd || item.title)));
+      const savedCheckpoint = origCmd?.checkpoint || item.checkpoint || null;
+      const resumeCmdText = origCmd?.cmd || item.cmd || item.title;
+
+      if (origCmd) {
+        announcedCmdIds.delete(origCmd.id);
+        origCmd.status = 'queued';
+        origCmd.stage = 'received';
+        origCmd.error = '';
+        origCmd.resumeCheckpoint = savedCheckpoint;
+        origCmd.resumedAt = nowIso;
+        origCmd.updatedAt = nowIso;
+        origCmd.updatedLabel = nowLabel;
+      } else {
+        const newId = `ocmd_res_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`;
+        meta.officeCommands.unshift({
+          id: newId,
+          cmd: resumeCmdText,
+          bizScope: item.bizScope || bizScope,
+          targetIds: item.agentId ? [item.agentId] : ['babi'],
+          status: 'queued',
+          stage: 'received',
+          resumeCheckpoint: savedCheckpoint,
+          resumedFromHistoryId: item.id,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+          createdLabel: nowLabel
+        });
+        meta.officeCommands = meta.officeCommands.slice(0, 25);
+      }
+
+      const cpNote = savedCheckpoint?.stageLabel ? ` (${savedCheckpoint.stageLabel}부터 이어서)` : '';
+      resumedLabels.push(`${resumeCmdText}${cpNote}`);
+    });
+
+    localStorage.setItem(META_KEY, JSON.stringify(meta));
+    liveMeta = meta;
+    if (window.RuahWorkspaceSync?.pushAllLocalToCloud) {
+      await window.RuahWorkspaceSync.pushAllLocalToCloud().catch(() => {});
+    }
+
+    // Animate Babi & resumed staff back to work immediately
+    const babi = getActor('babi');
+    setActorState(babi, 'working', {
+      x: babi.homeX, y: babi.homeY,
+      taskText: `막힘 해제 ${targets.length}건 재개 지시 완료`,
+      bubble: `막힘 해제 ${targets.length}건 이어서 재개합니다! 🔓`,
+      tone: 'ok',
+      holdSec: 12
+    });
+    resumedAgents.forEach(aid => {
+      const a = getActor(aid);
+      if (a && !a.isHub) {
+        emitPulse(babi, a, '#34d399');
+        setActorState(a, 'working', {
+          x: a.homeX, y: a.homeY,
+          taskText: '막힘 해제 완료 · 멈췄던 지점부터 이어서 작업 재개 중…',
+          bubble: '막힘 해제! 이어서 진행할게요 🚀',
+          tone: 'ok',
+          holdSec: 15
+        });
+      }
+    });
+
+    pushReport(
+      '총괄 바비 → 대표님',
+      `🔓 막힘 해제 ${targets.length}건 — 멈췄던 지점부터 이어서 재개 시작`,
+      'ok',
+      {
+        detail: `대표님 지시로 막혀 있던 업무 ${targets.length}건을 해제하고 PC 무인 워커에 즉시 재개 등록했습니다.\n\n${resumedLabels.map((l, i) => `${i + 1}. ${l}`).join('\n')}`,
+        showCard: false,
+        sendTelegram: false
+      }
+    );
+
+    renderAuxDrawer();
+    if (selectedId) refreshPopover();
+    showToast(`🔓 ${targets.length}건 막힘 해제 완료! 멈췄던 부분부터 이어서 재개합니다.`);
+  }
+
   function openWorkHistoryDetail(item) {
     if (!item) return;
-    const badgeTxt = item.outcome === 'blocked' ? '⛔ 막힘' : '✅ 완료';
+    const badgeTxt = item.outcome === 'blocked' ? '⛔ 막힘' : (item.outcome === 'resumed' ? '🔄 재개됨' : '✅ 완료');
     const timeLine = `시작 ${item.startedLabel} → 종료 ${item.endedLabel}${item.durationText ? ` (${item.durationText})` : ''}`;
     openReportDetailModal({
       who: `${item.agentName} · 업무 이력 (${badgeTxt})`,
@@ -1318,6 +1514,7 @@
         `• 처리 결과: ${badgeTxt}`,
         `• 시작 시각: ${item.startedLabel}`,
         `• 종료 시각: ${item.endedLabel}${item.durationText ? ` (소요 ${item.durationText})` : ''}`,
+        ...(item.checkpoint?.stageLabel ? [`• 저장된 재개 지점: ${item.checkpoint.stageLabel} (${item.checkpoint.productName || ''})`] : []),
         `────────────────────`,
         item.detail || item.title
       ].join('\n'),
@@ -1343,6 +1540,15 @@
     });
     histEl._renderedHistory = filtered;
 
+    // Prune stale checked IDs that are no longer blocked
+    const visibleBlocked = filtered.filter(it => it.outcome === 'blocked');
+    const visibleBlockedIds = new Set(visibleBlocked.map(it => it.id));
+    Array.from(selectedBlockedIds).forEach(id => {
+      if (!allItems.some(it => it.id === id && it.outcome === 'blocked')) selectedBlockedIds.delete(id);
+    });
+    const checkedVisibleCount = visibleBlocked.filter(it => selectedBlockedIds.has(it.id)).length;
+    const allVisibleChecked = visibleBlocked.length > 0 && checkedVisibleCount === visibleBlocked.length;
+
     const agentPills = [
       `<button type="button" data-hist-agent="all" class="px-2 py-0.5 rounded-full text-[10px] border transition-colors ${historyAgentFilter === 'all' ? 'bg-sky-500/35 border-sky-400/70 text-sky-100 font-bold' : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'}">전체 (${allItems.length})</button>`,
       ...CHARACTER_DEFS.map(c => {
@@ -1352,10 +1558,11 @@
       })
     ].join('');
 
+    const blockedTotalCount = allItems.filter(it => it.outcome === 'blocked').length;
     const outcomePills = [
       { key: 'all', label: '전체 결과' },
       { key: 'done', label: '✅ 완료' },
-      { key: 'blocked', label: '⛔ 막힘' }
+      { key: 'blocked', label: `⛔ 막힘${blockedTotalCount ? ` ${blockedTotalCount}` : ''}` }
     ].map(o => {
       const on = historyOutcomeFilter === o.key;
       const onCls = o.key === 'blocked'
@@ -1366,26 +1573,60 @@
       return `<button type="button" data-hist-outcome="${o.key}" class="px-2 py-0.5 rounded-full text-[10px] border transition-colors ${on ? onCls : 'bg-white/5 border-white/10 text-slate-400 hover:text-slate-200'}">${o.label}</button>`;
     }).join('');
 
+    // Unblock & Resume bulk control bar (appears whenever there is at least 1 blocked task!)
+    const unblockBarHtml = visibleBlocked.length > 0 ? `
+      <div class="rounded-xl bg-rose-950/45 border border-rose-400/35 p-2 flex flex-col gap-1.5">
+        <div class="flex items-center justify-between gap-2 text-[10px]">
+          <label class="inline-flex items-center gap-1.5 text-slate-200 cursor-pointer select-none font-semibold">
+            <input type="checkbox" id="hist-select-all-blocked" ${allVisibleChecked ? 'checked' : ''} class="rounded border-rose-400/60 bg-slate-900 text-cyan-400 focus:ring-cyan-400 w-3.5 h-3.5 cursor-pointer">
+            <span>막힘 전체 선택 (${checkedVisibleCount}/${visibleBlocked.length})</span>
+          </label>
+          <span class="text-rose-200/80">체크 후 재개</span>
+        </div>
+        <button type="button" id="hist-unblock-selected-btn" ${checkedVisibleCount === 0 ? 'disabled' : ''} class="w-full py-1.5 px-2.5 rounded-lg text-[11px] font-bold transition-all flex items-center justify-center gap-1.5 ${checkedVisibleCount > 0 ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-lg cursor-pointer' : 'bg-white/10 text-slate-400 cursor-not-allowed'}">
+          <span>🔓</span>
+          <span>${checkedVisibleCount > 0 ? `선택 ${checkedVisibleCount}건 막힘 해제 · 이어서 재개` : '재개할 막힘 업무를 체크해 주세요'}</span>
+        </button>
+      </div>
+    ` : '';
+
     const cardsHtml = filtered.length
       ? filtered.slice(0, 40).map((it, idx) => {
           const isBlocked = it.outcome === 'blocked';
+          const isResumed = it.outcome === 'resumed';
+          const isChecked = isBlocked && selectedBlockedIds.has(it.id);
           const badgeCls = isBlocked
             ? 'bg-rose-500/25 text-rose-200 border-rose-400/50'
-            : 'bg-emerald-500/25 text-emerald-200 border-emerald-400/50';
-          const cardBorder = isBlocked ? 'border-rose-400/30 hover:border-rose-400/60' : 'border-white/10 hover:border-cyan-400/45';
+            : isResumed
+              ? 'bg-sky-500/25 text-sky-200 border-sky-400/50'
+              : 'bg-emerald-500/25 text-emerald-200 border-emerald-400/50';
+          const badgeText = isBlocked ? '⛔ 막힘' : (isResumed ? '🔄 재개됨' : '✅ 완료');
+          const cardBorder = isChecked
+            ? 'border-cyan-400/80 bg-cyan-500/10'
+            : isBlocked
+              ? 'border-rose-400/35 bg-white/5 hover:border-rose-400/65'
+              : 'border-white/10 bg-white/5 hover:border-cyan-400/45';
           return `
-            <button type="button" data-hist-idx="${idx}" class="w-full text-left rounded-xl bg-white/5 hover:bg-white/10 border ${cardBorder} p-2.5 transition-colors cursor-pointer flex flex-col gap-1">
+            <div data-hist-card="${idx}" class="w-full text-left rounded-xl border ${cardBorder} p-2.5 transition-colors flex flex-col gap-1.5">
               <div class="flex items-center justify-between gap-1.5">
                 <div class="flex items-center gap-1.5 min-w-0">
+                  ${isBlocked ? `<input type="checkbox" data-hist-check="${esc(it.id)}" ${isChecked ? 'checked' : ''} aria-label="막힘 해제 선택" class="rounded border-rose-400/70 bg-slate-900 text-cyan-400 focus:ring-cyan-400 w-3.5 h-3.5 shrink-0 cursor-pointer">` : ''}
                   <img src="${it.sprite}" alt="${esc(it.agentName)}" class="w-5 h-5 object-contain shrink-0">
                   <span class="text-[11px] font-bold text-white truncate">${esc(it.agentName)}</span>
                 </div>
-                <span class="px-1.5 py-0.5 rounded-full text-[9px] font-bold border shrink-0 ${badgeCls}">${isBlocked ? '⛔ 막힘' : '✅ 완료'}</span>
+                <span class="px-1.5 py-0.5 rounded-full text-[9px] font-bold border shrink-0 ${badgeCls}">${badgeText}</span>
               </div>
-              <div class="text-[11px] font-semibold text-slate-100 leading-snug line-clamp-2">${esc(it.title)}</div>
-              <div class="text-[10px] text-cyan-200/85">시작 ${esc(it.startedLabel)} → 종료 ${esc(it.endedLabel)}${it.durationText ? ` (${esc(it.durationText)})` : ''}</div>
-              ${it.detail && it.detail !== it.title ? `<p class="text-[10px] text-slate-300 line-clamp-2 leading-snug">${esc(it.detail)}</p>` : ''}
-            </button>`;
+              <button type="button" data-hist-idx="${idx}" class="w-full text-left flex flex-col gap-1 cursor-pointer">
+                <div class="text-[11px] font-semibold text-slate-100 leading-snug line-clamp-2">${esc(it.title)}</div>
+                <div class="text-[10px] text-cyan-200/85">시작 ${esc(it.startedLabel)} → 종료 ${esc(it.endedLabel)}${it.durationText ? ` (${esc(it.durationText)})` : ''}</div>
+                ${it.checkpoint?.stageLabel ? `<div class="text-[10px] text-amber-200/90">📍 재개 지점: ${esc(it.checkpoint.stageLabel)}</div>` : ''}
+                ${it.detail && it.detail !== it.title ? `<p class="text-[10px] text-slate-300 line-clamp-2 leading-snug">${esc(it.detail)}</p>` : ''}
+              </button>
+              ${isBlocked ? `
+              <div class="flex items-center justify-end pt-1 border-t border-white/10">
+                <button type="button" data-hist-unblock-one="${esc(it.id)}" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/50 text-emerald-200 text-[10px] font-bold transition-colors cursor-pointer">🔓 막힘 해제 · 이어서 재개</button>
+              </div>` : ''}
+            </div>`;
         }).join('')
       : `<div class="rounded-xl bg-white/5 border border-white/10 p-4 text-center text-[11px] text-slate-400">선택한 조건의 업무 이력이 아직 없습니다.</div>`;
 
@@ -1393,6 +1634,7 @@
       <div class="flex flex-col gap-1.5 pb-1.5 border-b border-white/10">
         <div class="flex flex-wrap gap-1">${agentPills}</div>
         <div class="flex items-center gap-1">${outcomePills}</div>
+        ${unblockBarHtml}
       </div>
       <div class="flex flex-col gap-1.5">${cardsHtml}</div>
     `;
@@ -2199,8 +2441,41 @@
       btn.addEventListener('click', () => switchAuxTab(btn.dataset.panelTab));
     });
 
-    // Work history panel filters & detail modal open
+    // Work history panel filters, multi-select unblock checkboxes & detail modal open
+    $('#panel-history')?.addEventListener('change', e => {
+      const selAll = e.target.closest('#hist-select-all-blocked');
+      if (selAll) {
+        const rows = ($('#panel-history')._renderedHistory || []).filter(it => it.outcome === 'blocked');
+        if (selAll.checked) rows.forEach(it => selectedBlockedIds.add(it.id));
+        else rows.forEach(it => selectedBlockedIds.delete(it.id));
+        renderWorkHistoryPanel();
+        return;
+      }
+      const chk = e.target.closest('[data-hist-check]');
+      if (chk) {
+        const id = chk.dataset.histCheck;
+        if (chk.checked) selectedBlockedIds.add(id);
+        else selectedBlockedIds.delete(id);
+        renderWorkHistoryPanel();
+      }
+    });
+
     $('#panel-history')?.addEventListener('click', e => {
+      if (e.target.closest('input[type="checkbox"], label')) return;
+      const bulkBtn = e.target.closest('#hist-unblock-selected-btn');
+      if (bulkBtn) {
+        const rows = ($('#panel-history')._renderedHistory || []).filter(it => it.outcome === 'blocked' && selectedBlockedIds.has(it.id));
+        unblockAndResumeHistoryItems(rows);
+        return;
+      }
+      const singleUnblockBtn = e.target.closest('[data-hist-unblock-one]');
+      if (singleUnblockBtn) {
+        const id = singleUnblockBtn.dataset.histUnblockOne;
+        const rows = $('#panel-history')._renderedHistory || [];
+        const item = rows.find(it => it.id === id);
+        if (item) unblockAndResumeHistoryItems([item]);
+        return;
+      }
       const agentBtn = e.target.closest('[data-hist-agent]');
       if (agentBtn) {
         historyAgentFilter = agentBtn.dataset.histAgent || 'all';
