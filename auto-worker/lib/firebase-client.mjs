@@ -130,7 +130,10 @@ export async function upsertOfficeLiveTask({
   assignedBy = 'babi',
   source = 'pc_worker',
   moduleUrl = '',
-  ttlMinutes = 25
+  ttlMinutes = 25,
+  progress = null,
+  stepLabel = '',
+  expectedSec = 0
 } = {}) {
   const taskId = String(id || `live_${Date.now().toString(36)}`).trim();
   const nowIso = new Date().toISOString();
@@ -138,6 +141,9 @@ export async function upsertOfficeLiveTask({
     const clean = pruneExpiredOfficeTasks(meta.officeLiveTasks);
     const idx = clean.findIndex(t => t.id === taskId);
     const prev = idx >= 0 ? clean[idx] : {};
+    const parsedProg = (progress !== null && progress !== undefined && Number.isFinite(Number(progress)))
+      ? Math.max(0, Math.min(100, Math.round(Number(progress))))
+      : (Number.isFinite(Number(prev.progress)) ? Number(prev.progress) : null);
     const nextItem = {
       ...prev,
       id: taskId,
@@ -149,6 +155,9 @@ export async function upsertOfficeLiveTask({
       source: String(source || prev.source || 'pc_worker').trim(),
       moduleUrl: String(moduleUrl || prev.moduleUrl || '').trim(),
       ttlMinutes: Number(ttlMinutes) || 25,
+      ...(parsedProg !== null ? { progress: parsedProg } : {}),
+      ...(stepLabel || prev.stepLabel ? { stepLabel: String(stepLabel || prev.stepLabel).trim() } : {}),
+      ...(Number(expectedSec || prev.expectedSec) > 0 ? { expectedSec: Number(expectedSec || prev.expectedSec) } : {}),
       startedAt: prev.startedAt || nowIso,
       updatedAt: nowIso,
       updatedLabel: kstLabel()
