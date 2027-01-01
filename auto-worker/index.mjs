@@ -1290,7 +1290,9 @@ async function processApprovedPublish(item) {
       agentId: pubAgentId,
       title: pubTaskTitle,
       detail: pubDetail || `${pubLabel} 종료`,
-      source: 'pc_worker'
+      source: 'pc_worker',
+      jobType: 'publish',
+      jobId: item.id || ''
     });
   }
 }
@@ -1427,7 +1429,9 @@ async function processSourcingJob(job) {
       agentId: 'sourcing',
       title: srcTaskTitle,
       detail: srcDetail || srcTaskTitle,
-      source: 'pc_worker'
+      source: 'pc_worker',
+      jobType: 'sourcing',
+      jobId: job.id || ''
     });
   }
 }
